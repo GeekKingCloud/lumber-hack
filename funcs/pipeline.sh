@@ -1,0 +1,479 @@
+#!/usr/bin/env bash
+# pipeline.sh — shared orchestration and prerequisite helpers for lumberhack
+#
+# Pipeline commands run other Lumberhack stages as child shell processes. The
+# watchdog helpers are the only place that owns timeout enforcement and process
+# registry records for those child commands.
+
+if [[ -n "${_PIPELINE_SH_LOADED:-}" ]]; then
+  return 0
+fi
+_PIPELINE_SH_LOADED=1
+
+_timeout_is_positive_integer() {
+  [[ "${1:-}" =~ ^[0-9]+$ ]] && [[ "$1" -gt 0 ]]
+}
+
+_wait_for_pid_until() {
+  local pid="$1"
+  local deadline_epoch="$2"
+
+  while kill -0 "$pid" >/dev/null 2>&1; do
+    if (( $(date +%s) >= deadline_epoch )); then
+      return 1
+    fi
+    sleep 1
+  done
+
+  return 0
+}
+
+# Run a stage-like command with combined log output. The registry record lets
+# `lumberhack cancel` stop only Lumberhack-owned live work for this project.
+_watchdog_run_to_log() {
+  local timeout_seconds="$1"
+  local wrapup_seconds="$2"
+  local log_file="$3"
+  shift 3
+
+  local pid=""
+  local record_file=""
+  local status=0
+  local deadline_epoch=0
+  local wrapup_deadline_epoch=0
+
+  if ! _timeout_is_positive_integer "$timeout_seconds"; then
+    (
+      export LUMBERHACK_ACTIVE_TIMEOUT_SECONDS="$timeout_seconds"
+      export LUMBERHACK_ACTIVE_WRAPUP_SECONDS="$wrapup_seconds"
+      "$@"
+    ) >>"$log_file" 2>&1
+    return $?
+  fi
+
+  (
+    _watchdog_child_pid=""
+    _watchdog_forward_signal() {
+      local signal_name="$1"
+      if [[ -n "$_watchdog_child_pid" ]]; then
+        kill -s "$signal_name" "$_watchdog_child_pid" >/dev/null 2>&1 || true
+      fi
+    }
+
+    trap '_watchdog_forward_signal TERM' TERM
+    trap '_watchdog_forward_signal INT' INT
+    export LUMBERHACK_ACTIVE_TIMEOUT_SECONDS="$timeout_seconds"
+    export LUMBERHACK_ACTIVE_WRAPUP_SECONDS="$wrapup_seconds"
+    "$@" &
+    _watchdog_child_pid=$!
+    wait "$_watchdog_child_pid"
+  ) >>"$log_file" 2>&1 &
+  pid=$!
+  record_file="$(_register_watchdog_process "$pid" "$log_file" "" "" "$@")"
+  deadline_epoch=$(( $(date +%s) + timeout_seconds ))
+
+  if _wait_for_pid_until "$pid" "$deadline_epoch"; then
+    wait "$pid"
+    status=$?
+    _unregister_watchdog_process "$record_file"
+    return $status
+  fi
+
+  kill -TERM "$pid" >/dev/null 2>&1 || true
+  if _timeout_is_positive_integer "$wrapup_seconds"; then
+    wrapup_deadline_epoch=$(( $(date +%s) + wrapup_seconds ))
+    if _wait_for_pid_until "$pid" "$wrapup_deadline_epoch"; then
+      wait "$pid" 2>/dev/null || true
+      _unregister_watchdog_process "$record_file"
+      return 124
+    fi
+  fi
+
+  kill -KILL "$pid" >/dev/null 2>&1 || true
+  wait "$pid" 2>/dev/null || true
+  _unregister_watchdog_process "$record_file"
+  return 124
+}
+
+# Run an adapter/coding-agent command with split stdout/stderr files. This is
+# used when callers need structured output and a precise error channel.
+_watchdog_run_to_files() {
+  local timeout_seconds="$1"
+  local wrapup_seconds="$2"
+  local stdin_file="$3"
+  local stdout_file="$4"
+  local stderr_file="$5"
+  shift 5
+
+  local pid=""
+  local record_file=""
+  local deadline_epoch=0
+  local wrapup_deadline_epoch=0
+  local rc=0
+
+  if ! _timeout_is_positive_integer "$timeout_seconds"; then
+    (
+      export LUMBERHACK_ACTIVE_TIMEOUT_SECONDS="$timeout_seconds"
+      export LUMBERHACK_ACTIVE_WRAPUP_SECONDS="$wrapup_seconds"
+      if [[ -n "$stdin_file" ]]; then
+        "$@" <"$stdin_file"
+      else
+        "$@"
+      fi
+    ) >"$stdout_file" 2>"$stderr_file"
+    return $?
+  fi
+
+  (
+    _watchdog_child_pid=""
+    _watchdog_forward_signal() {
+      local signal_name="$1"
+      if [[ -n "$_watchdog_child_pid" ]]; then
+        kill -s "$signal_name" "$_watchdog_child_pid" >/dev/null 2>&1 || true
+      fi
+    }
+
+    trap '_watchdog_forward_signal TERM' TERM
+    trap '_watchdog_forward_signal INT' INT
+    export LUMBERHACK_ACTIVE_TIMEOUT_SECONDS="$timeout_seconds"
+    export LUMBERHACK_ACTIVE_WRAPUP_SECONDS="$wrapup_seconds"
+    if [[ -n "$stdin_file" ]]; then
+      "$@" <"$stdin_file" &
+    else
+      "$@" &
+    fi
+    _watchdog_child_pid=$!
+    wait "$_watchdog_child_pid"
+  ) >"$stdout_file" 2>"$stderr_file" &
+  pid=$!
+  record_file="$(_register_watchdog_process "$pid" "" "$stdout_file" "$stderr_file" "$@")"
+  deadline_epoch=$(( $(date +%s) + timeout_seconds ))
+
+  if _wait_for_pid_until "$pid" "$deadline_epoch"; then
+    wait "$pid"
+    rc=$?
+    _unregister_watchdog_process "$record_file"
+    return $rc
+  fi
+
+  kill -TERM "$pid" >/dev/null 2>&1 || true
+  if _timeout_is_positive_integer "$wrapup_seconds"; then
+    wrapup_deadline_epoch=$(( $(date +%s) + wrapup_seconds ))
+    if _wait_for_pid_until "$pid" "$wrapup_deadline_epoch"; then
+      wait "$pid" 2>/dev/null || true
+      _unregister_watchdog_process "$record_file"
+      return 124
+    fi
+  fi
+
+  kill -KILL "$pid" >/dev/null 2>&1 || true
+  wait "$pid" 2>/dev/null || true
+  _unregister_watchdog_process "$record_file"
+  return 124
+}
+
+_pipeline_stage_cmd() {
+  local stage="$1"
+  shift
+  local log_dir="${RUN_DIR:-${LH_DIR:?}/runtime}/logs"
+  local log_file="${log_dir}/${stage}.log"
+  local separator='==============================='
+  local stage_status=0
+  local timeout_seconds=""
+  local command_timeout_seconds=""
+  local wrapup_seconds=""
+  local -a stage_args=("$@")
+
+  mkdir -p "$log_dir"
+  printf '%s\n' "$separator" "[stage=${stage}] started at $(date -u +%Y-%m-%dT%H:%M:%SZ)" "[run=${RUN_ID:-unknown}]" "" >> "$log_file"
+  timeout_seconds=$(_pipeline_stage_timeout_seconds "$stage")
+  command_timeout_seconds=$(_pipeline_stage_command_timeout_seconds "$stage")
+  wrapup_seconds=$(_pipeline_stage_wrapup_seconds "$stage")
+
+  if [[ "$timeout_seconds" =~ ^[0-9]+$ && "$timeout_seconds" -gt 0 ]]; then
+    printf '%s\n' "[soft-timeout=${timeout_seconds}s]" >> "$log_file"
+  fi
+  if [[ "$wrapup_seconds" =~ ^[0-9]+$ && "$wrapup_seconds" -gt 0 ]]; then
+    printf '%s\n' "[wrap-up-window=${wrapup_seconds}s]" >> "$log_file"
+  fi
+
+  if [[ "${LUMBERHACK_OUTPUT_QUIET:-0}" == "1" ]]; then
+    stage_args=(--quiet "${stage_args[@]+"${stage_args[@]}"}")
+  fi
+
+  if _timeout_is_positive_integer "$command_timeout_seconds"; then
+    printf '%s\n' "[cmd=${LUMBERHACK_DIR}/${stage}.sh $*]" "[watchdog-timeout=${command_timeout_seconds}s]" >> "$log_file"
+  else
+    printf '%s\n' "[cmd=${LUMBERHACK_DIR}/${stage}.sh $*]" >> "$log_file"
+  fi
+
+  set +e
+  LUMBERHACK_WATCHDOG_STAGE="$stage" _watchdog_run_to_log "$command_timeout_seconds" "$wrapup_seconds" "$log_file" \
+    bash "$LUMBERHACK_DIR/${stage}.sh" "${stage_args[@]}"
+  stage_status=$?
+  set -e
+
+  printf '%s\n' "" "[stage=${stage}] finished with status ${stage_status} at $(date -u +%Y-%m-%dT%H:%M:%SZ)" "${separator}" >> "$log_file"
+  _PIPELINE_LAST_STAGE_LOG="$log_file"
+  return "${stage_status}"
+}
+
+# Stage timeout values are visible project config, not hidden environment
+# overrides. Command watchdogs add the wrap-up window around the soft timeout.
+_pipeline_stage_timeout_seconds() {
+  local stage="$1"
+  local custom_timeout=""
+  local custom_key
+
+  custom_key="PIPELINE_TIMEOUT_${stage^^}"
+  custom_timeout="${!custom_key:-}"
+
+  if [[ -n "$custom_timeout" ]]; then
+    printf '%s' "$custom_timeout"
+    return 0
+  fi
+
+  case "$stage" in
+    scan)
+      printf '%s' "${PIPELINE_TIMEOUT_SCAN:-1800}"
+      ;;
+    assess)
+      printf '%s' "${PIPELINE_TIMEOUT_ASSESS:-900}"
+      ;;
+    delegate)
+      printf '%s' "${PIPELINE_TIMEOUT_DELEGATE:-1200}"
+      ;;
+    slice)
+      printf '%s' "${PIPELINE_TIMEOUT_SLICE:-900}"
+      ;;
+    ticketer)
+      printf '%s' "${PIPELINE_TIMEOUT_TICKETER:-900}"
+      ;;
+    realign)
+      printf '%s' "${PIPELINE_TIMEOUT_REALIGN:-900}"
+      ;;
+    apply)
+      printf '%s' "${PIPELINE_TIMEOUT_APPLY:-1200}"
+      ;;
+    *)
+      printf '%s' "${PIPELINE_TIMEOUT_GENERAL:-900}"
+      ;;
+  esac
+}
+
+_pipeline_wrapup_timeout_seconds() {
+  printf '%s' "${PIPELINE_WRAPUP_TIMEOUT_SECONDS:-120}"
+}
+
+_pipeline_stage_supports_wrapup() {
+  local stage="$1"
+
+  case "$stage" in
+    scan|assess|delegate|slice|ticketer|realign|apply)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+_pipeline_stage_wrapup_seconds() {
+  local stage="$1"
+  local wrapup_seconds
+
+  if ! _pipeline_stage_supports_wrapup "$stage"; then
+    printf '0'
+    return 0
+  fi
+
+  wrapup_seconds=$(_pipeline_wrapup_timeout_seconds)
+  if [[ "$wrapup_seconds" =~ ^[0-9]+$ ]]; then
+    printf '%s' "$wrapup_seconds"
+    return 0
+  fi
+
+  printf '0'
+}
+
+_pipeline_stage_command_timeout_seconds() {
+  local stage="$1"
+  local soft_timeout_seconds=""
+  local wrapup_seconds=""
+
+  soft_timeout_seconds=$(_pipeline_stage_timeout_seconds "$stage")
+  if [[ ! "$soft_timeout_seconds" =~ ^[0-9]+$ ]]; then
+    printf '%s' "$soft_timeout_seconds"
+    return 0
+  fi
+
+  wrapup_seconds=$(_pipeline_stage_wrapup_seconds "$stage")
+  if [[ ! "$wrapup_seconds" =~ ^[0-9]+$ || "$wrapup_seconds" -le 0 ]]; then
+    printf '%s' "$soft_timeout_seconds"
+    return 0
+  fi
+
+  printf '%s' "$((soft_timeout_seconds + wrapup_seconds))"
+}
+
+_pipeline_json_file_value() {
+  local path="$1"
+  if [[ -f "$path" ]]; then
+    printf '"%s"' "$path"
+  else
+    printf 'null'
+  fi
+}
+
+_pipeline_json_expected_label() {
+  case "${1:-}" in
+    array)
+      printf 'JSON array'
+      ;;
+    object)
+      printf 'JSON object'
+      ;;
+    *)
+      printf 'valid JSON %s' "$1"
+      ;;
+  esac
+}
+
+_pipeline_json_file_has_type() {
+  local path="$1"
+  local expected_type="$2"
+
+  [[ -f "$path" ]] || return 1
+  jq -e --arg expected_type "$expected_type" 'type == $expected_type' "$path" >/dev/null 2>&1
+}
+
+_pipeline_require_json_artifact() {
+  local filename="$1"
+  local producer_cmd="$2"
+  local expected_type="$3"
+  local path
+
+  path=$(_require_run_artifact "$filename" "$producer_cmd")
+  if ! _pipeline_json_file_has_type "$path" "$expected_type"; then
+    _error "Invalid ${filename} in run ${RUN_ID}: expected $(_pipeline_json_expected_label "$expected_type"). Run: ${producer_cmd}"
+  fi
+
+  printf '%s' "$path"
+}
+
+_pipeline_require_ticketer_flags_artifact() {
+  local json_path md_path
+
+  json_path=$(_get_run_file "ticketer-flags.json")
+  md_path=$(_get_run_file "ticketer-flags.md")
+
+  if [[ -f "$json_path" ]]; then
+    if ! _pipeline_json_file_has_type "$json_path" "array"; then
+      _error "Invalid ticketer-flags.json in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Run: lumberhack ticketer"
+    fi
+    return 0
+  fi
+
+  if [[ -f "$md_path" ]]; then
+    return 0
+  fi
+
+  _error "Missing ticketer-flags.md (or ticketer-flags.json) in run ${RUN_ID}. Run: lumberhack ticketer"
+}
+
+_pipeline_has_valid_draft_queue() {
+  local path
+
+  path=$(_get_draft_tickets_file)
+  _pipeline_json_file_has_type "$path" "array"
+}
+
+_require_run_artifact() {
+  local filename="$1"
+  local producer_cmd="$2"
+  local path
+
+  path=$(_get_run_file "$filename")
+  if [[ ! -f "$path" ]]; then
+    _error "Missing ${filename} in run ${RUN_ID}. Run: ${producer_cmd}"
+  fi
+
+  printf '%s' "$path"
+}
+
+_pipeline_require_assess_inputs() {
+  _require_run_artifact "project-context/analysis.md" "lumberhack scan" > /dev/null
+  _require_run_artifact "project-context/metadata.json" "lumberhack scan" > /dev/null
+  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
+  _require_run_artifact "scan_metadata.json" "lumberhack scan" > /dev/null
+}
+
+_pipeline_require_delegate_inputs() {
+  local assessment_file
+
+  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
+  assessment_file=$(_require_run_artifact "development_plan.md" "lumberhack assess")
+
+  if ! _assessment_is_delegatable "$assessment_file"; then
+    local unanswered
+    unanswered=$(_assessment_unanswered_count "$assessment_file")
+    if [[ "$unanswered" -gt 0 ]]; then
+      printf 'Hint: run "lumberhack assess --answer --run %s"\n' "$RUN_ID" >&2
+      _error "Cannot delegate: $unanswered questions unanswered in development_plan.md"
+    fi
+    _error "Assessment is not ready for delegation. Run: lumberhack assess --run ${RUN_ID}"
+  fi
+}
+
+_pipeline_require_slice_inputs() {
+  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
+  _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
+  _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
+}
+
+_pipeline_require_ticketer_inputs() {
+  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
+  _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
+  _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
+  _pipeline_require_json_artifact "slices.json" "lumberhack slice" "array" > /dev/null
+  _pipeline_require_json_artifact "slice-flags.json" "lumberhack slice" "array" > /dev/null
+}
+
+_pipeline_require_realign_inputs() {
+  local draft_queue_path=""
+
+  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
+  _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
+  _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
+  _pipeline_require_json_artifact "slices.json" "lumberhack slice" "array" > /dev/null
+  draft_queue_path=$(_get_draft_tickets_file)
+  if _pipeline_has_valid_draft_queue; then
+    :
+  elif [[ -f "$draft_queue_path" ]]; then
+    _error "Invalid $(basename "$draft_queue_path") in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Run: lumberhack ticketer"
+  else
+    _error "Missing unapproved_tickets.json in run ${RUN_ID}. Run: lumberhack ticketer"
+  fi
+  _pipeline_require_ticketer_flags_artifact
+}
+
+_pipeline_require_apply_inputs() {
+  _pipeline_require_json_artifact "tickets.json" "lumberhack ticketer" "array" > /dev/null
+}
+
+_pipeline_next_steps() {
+  local pipeline_status="$1"
+  local run_dir="$2"
+
+  if [[ "$pipeline_status" == "assessment_needs_answers" ]]; then
+    printf 'Answer questions with lumberhack assess --answer --run %s' "${RUN_ID}"
+  elif [[ -f "${run_dir}/slices.json" && ! -f "$(_get_draft_tickets_file "$RUN_ID")" ]]; then
+    printf 'Review slices in %s/slices.json or run lumberhack ticketer --run %s' "$run_dir" "${RUN_ID}"
+  elif [[ -f "${run_dir}/unapproved_tickets.json" && ! -f "${run_dir}/tickets.json" ]]; then
+    printf 'Review draft queue in %s/unapproved_tickets.json or run lumberhack realign --run %s' "$run_dir" "${RUN_ID}"
+  elif [[ -f "${run_dir}/tickets.json" ]]; then
+    printf 'Review tickets in %s/tickets.json' "$run_dir"
+  else
+    printf 'Review generated artifacts in %s' "$run_dir"
+  fi
+}

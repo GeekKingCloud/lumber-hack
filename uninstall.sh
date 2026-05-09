@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# uninstall.sh — lumberhack uninstaller
+#
+# Usage:
+#   lumberhack uninstall
+
+# -- Setup ---------------------------------------------------------------------
+set -euo pipefail
+
+INSTALL_DIR="$HOME/.lumberhack"
+BIN_DIR="$HOME/.local/bin"
+quiet=0
+
+for _a in "$@"; do
+  case "$_a" in
+    --quiet|-q)
+      quiet=1
+      ;;
+    --help|-h|--json)
+      printf 'Error: unknown option for uninstall: %s\n' "$_a" >&2
+      exit 1
+      ;;
+    -*)
+      printf 'Error: unknown option for uninstall: %s\n' "$_a" >&2
+      exit 1
+      ;;
+    *)
+      printf 'Error: unexpected argument for uninstall: %s\n' "$_a" >&2
+      exit 1
+      ;;
+  esac
+done
+
+# -- Output helpers ------------------------------------------------------------
+_outf() {
+  [[ "$quiet" == "1" ]] || printf "$@"
+}
+
+_outf '\n'
+_outf '+--------------------------------------------------+\n'
+_outf '|          lumberhack — uninstall                  |\n'
+_outf '+--------------------------------------------------+\n'
+_outf '\n'
+
+# -- Remove bin entries --------------------------------------------------------
+for _cmd in lumberhack lh lumberhack.cmd lh.cmd; do
+  if [[ -e "$BIN_DIR/$_cmd" ]]; then
+    rm "$BIN_DIR/$_cmd"
+    _outf '  [REMOVED]  %s/%s\n' "$BIN_DIR" "$_cmd"
+  else
+    _outf '  [SKIPPED]  %s/%s (not found)\n' "$BIN_DIR" "$_cmd"
+  fi
+done
+
+# -- Remove install directory --------------------------------------------------
+# Optional
+if [[ -d "$INSTALL_DIR" ]]; then
+  if [[ "$quiet" == "1" ]]; then
+    _outf '  [KEPT]     %s\n' "$INSTALL_DIR"
+  else
+    _outf '\n  Remove install directory %s? [y/N] ' "$INSTALL_DIR"
+    ans="n"
+    IFS= read -r ans </dev/tty 2>/dev/null || ans="n"
+    if [[ "${ans,,}" == "y" ]]; then
+      rm -rf "$INSTALL_DIR"
+      _outf '  [REMOVED]  %s\n' "$INSTALL_DIR"
+    else
+      _outf '  [KEPT]     %s\n' "$INSTALL_DIR"
+    fi
+  fi
+fi
+
+_outf '\n  lumberhack uninstalled.\n'
+_outf '  Your project .lumberhack/ folders are untouched.\n\n'

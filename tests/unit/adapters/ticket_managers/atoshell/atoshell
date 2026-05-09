@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Mock atoshell CLI for testing
+
+set -e
+
+_jq_text() {
+  jq -r "$@" | tr -d '\r'
+}
+
+CMD="${1:-}"
+shift || true
+
+case "$CMD" in
+  "init")
+    mkdir -p .atoshell/tickets
+    [[ -f .atoshell/imported_tickets.json ]] || echo '[]' > .atoshell/imported_tickets.json
+    echo '{"status": "initialized"}'
+    exit 0
+    ;;
+  "update")
+    echo '{"status": "updated"}'
+    exit 0
+    ;;
+  "add")
+    IMPORT_FILE=""
+    JSON=0
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        "--import")
+          IMPORT_FILE="$2"
+          shift 2
+          ;;
+        "--json")
+          JSON=1
+          shift
+          ;;
+        *)
+          shift
+          ;;
+      esac
+    done
+
+    if [[ ! -d .atoshell ]]; then
+      echo "ERROR: Project not initialized. Run 'atoshell init' first." >&2
+      exit 1
+    fi
+
+    _emit_json_error() {
+      local payload="$1"
+      if [[ "${ATOSHELL_PRETTY_ERRORS:-0}" == "1" ]]; then
+        printf '%s' "$payload" | jq .
+      else
+        printf '%s\n' "$payload"
+      fi
+    }
+
+    if [[ "$(jq 'length' "$IMPORT_FILE" | tr -d '\r')" -eq 0 ]]; then
+      if [[ "$JSON" == "1" ]]; then
+        printf '{"status": "success", "tickets_created": 0}\n'
+      else
+        echo "Tickets imported successfully"
+      fi
+      exit 0
+    fi
+    
+    # Build ID index for dependency validation
+    declare -A ticket_ids=()
+    if [[ "${ATOSHELL_IMPORT_EXISTING_ONLY:-0}" == "1" && -f .atoshell/imported_tickets.json ]]; then
+      while IFS= read -r ticket; do
+        id=$(printf '%s' "$ticket" | _jq_text '.id // empty')
+        [[ -n "$id" ]] || continue
+        ticket_ids["$id"]=1
+      done < <(jq -c '.[]' .atoshell/imported_tickets.json)
+    else
+      while IFS= read -r ticket; do
+        id=$(printf '%s' "$ticket" | _jq_text '.id // empty')
+        [[ -n "$id" ]] || continue
+        ticket_ids["$id"]=1
+      done < <(jq -c '.[]' "$IMPORT_FILE")
+    fi
+    
+    # Validate tickets and dependencies
+    while IFS= read -r ticket; do
+      title=$(printf '%s' "$ticket" | _jq_text '.title // empty')
+      if [[ -z "$title" ]]; then
+        if [[ "$JSON" == "1" ]]; then
+          _emit_json_error '{"error":"VALIDATION_FAILED","count":1,"errors":[{"type":"MISSING_TITLE","item":"[item 0]"}]}' >&2
+        else
+          echo "ERROR: Missing title" >&2
+        fi
+        exit 1
+      fi
+      
+      deps=$(printf '%s' "$ticket" | _jq_text '.dependencies[]? // empty')
+      for dep_id in $deps; do
+        if [[ -z "${ticket_ids[$dep_id]}" ]]; then
+          if [[ "$JSON" == "1" ]]; then
+            _emit_json_error "$(printf '{"error":"VALIDATION_FAILED","count":1,"errors":[{"type":"DEP_NOT_FOUND","item":"[item 0]","dep":"%s"}]}' "$dep_id")" >&2
+          else
+            echo "ERROR: Invalid dependency $dep_id" >&2
+          fi
+          exit 1
+        fi
+      done
+    done < <(jq -c '.[]' "$IMPORT_FILE")
+    
+    if [[ -f .atoshell/imported_tickets.json ]]; then
+      jq -s '.[0] + .[1]' .atoshell/imported_tickets.json "$IMPORT_FILE" > .atoshell/imported_tickets.json.tmp
+      mv .atoshell/imported_tickets.json.tmp .atoshell/imported_tickets.json
+    else
+      cp "$IMPORT_FILE" .atoshell/imported_tickets.json
+    fi
+    
+    if [[ "$JSON" == "1" ]]; then
+      count=$(jq 'length' "$IMPORT_FILE" | tr -d '\r')
+      printf '{"status": "success", "tickets_created": %d}\n' "$count"
+    else
+      echo "Tickets imported successfully"
+    fi
+    exit 0
+    ;;
+  "list")
+    if [[ -f .atoshell/imported_tickets.json ]]; then
+      cat .atoshell/imported_tickets.json
+    else
+      echo '[]'
+    fi
+    exit 0
+    ;;
+  "show")
+    echo "mock board"
+    exit 0
+    ;;
+  *)
+    echo "ERROR: Unknown command: $CMD" >&2
+    exit 1
+    ;;
+esac

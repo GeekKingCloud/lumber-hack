@@ -1,0 +1,51 @@
+#!/usr/bin/env bats
+# tests/unit/public_config_boundaries.bats — ambient env vars must not control behavior
+
+load '../helpers/setup.bash'
+
+setup() {
+  setup_project
+  cd "$TEST_PROJECT_DIR"
+  MOCK_BIN_DIR="$(create_mock_coding_agent)"
+}
+
+teardown() {
+  teardown_project
+}
+
+@test "ambient LH_QUIET does not make scan quiet" {
+  run env LH_QUIET=1 PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumberhack.sh" scan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Scanning codebase"* ]]
+  [[ "$output" == *"Scan complete"* ]]
+}
+
+@test "ambient LH_JSON does not enable JSON output" {
+  run env LH_JSON=1 PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumberhack.sh" scan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Scan complete"* ]]
+  [[ "$output" != "{"* ]]
+}
+
+@test "ambient LUMBERHACK_RUN_ID does not select a run" {
+  create_run_fixture "001"
+  create_run_fixture "002"
+  cp "$LUMBERHACK_DIR/tests/fixtures/ai_responses/project_context.md" "$TEST_PROJECT_DIR/.lumberhack/runs/001/"
+  cp "$LUMBERHACK_DIR/tests/fixtures/ai_responses/development_plan.md" "$TEST_PROJECT_DIR/.lumberhack/runs/001/"
+  cp "$LUMBERHACK_DIR/tests/fixtures/ai_responses/project_context.md" "$TEST_PROJECT_DIR/.lumberhack/runs/002/"
+
+  run env LUMBERHACK_RUN_ID=001 bash "$LUMBERHACK_DIR/lumberhack.sh" delegate --json
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Missing development_plan.md in run 002"* ]]
+}
+
+@test "ambient dependency override env vars do not replace production dependency map" {
+  LUMBERHACK_DEP_CODING_AGENT_RUN="_fake_coding_agent_run"
+  LUMBERHACK_DEP_POLICY_ADAPTER_LIST="critical"
+  source "$LUMBERHACK_DIR/funcs/helpers.sh"
+  _load_config "$TEST_PROJECT_DIR"
+  buildDeps "$CONFIG_FILE" "lumberhack"
+
+  [[ "${LH_DEP_FN_MAP[coding_agent.run]}" == "_deps_default_coding_agent_run" ]]
+  [[ "${LH_DEP_FN_MAP[adapter.list]}" == "_deps_default_adapter_list" ]]
+}

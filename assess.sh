@@ -1,0 +1,283 @@
+#!/usr/bin/env bash
+# assess.sh — Step 1: Iterative assessment with validation (3 iterations max)
+#
+# Usage:
+#   lumberhack assess [concept]
+#   lumberhack assess --answer
+#   lumberhack assess --assume
+#
+# Options:
+#   --answer    Provide answers (reads from answers.json or prompts interactively)
+#   --assume    Have a coding agent answer unanswered questions automatically
+#   --run <id|latest>  Use a specific run instead of the latest run
+#   --json     Output in JSON format
+#
+# -- Setup ---------------------------------------------------------------------
+set -euo pipefail
+
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
+
+# -- Parse flags ---------------------------------------------------------------
+answer_mode=""
+assume_mode=""
+run_selector=""
+json=0
+quiet=0
+concept=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
+    --answer)
+      answer_mode=1
+      shift ;;
+    --assume)
+      assume_mode=1
+      shift ;;
+    --force)
+      _error "unknown option for assess: $1" ;;
+    --quiet|-q)
+      quiet=1
+      shift ;;
+    --json)
+      json=1
+      shift ;;
+    -j)
+      _error "unknown option for assess: $1" ;;
+    --run)
+      [[ $# -lt 2 ]] && _error "--run requires a value (latest or 3-digit run ID)"
+      run_selector="$2"
+      shift 2 ;;
+    -*)
+      _error "unknown option for assess: $1" ;;
+    *)
+      if [[ -n "$concept" ]]; then
+        concept+=" $1"
+      else
+        concept="$1"
+      fi
+      shift ;;
+  esac
+done
+
+_setup
+_configure_output_mode "$quiet" "$json"
+_acquire_project_command_lock "assess"
+
+# -- Resolve target run --------------------------------------------------------
+_use_run "${run_selector:-latest}"
+_pipeline_require_assess_inputs
+if [[ -z "$concept" && -f "${RUN_DIR}/meta.json" ]]; then
+  concept=$(_jq_text '.concept // empty' "${RUN_DIR}/meta.json" 2>/dev/null || true)
+fi
+
+development_plan_file="${RUN_DIR}/development_plan.md"
+answers_file="${RUN_DIR}/answers.json"
+max_iterations=3
+
+IFS=$'\t' read -r iteration status questions_total questions_answered \
+  <<< "$(_read_assessment_state "$development_plan_file")"
+
+if [[ -n "$answer_mode" && -n "$assume_mode" ]]; then
+  _error "--answer and --assume cannot be used together"
+fi
+
+run_assess_generation() {
+  print_section "Generating assessment (iteration $iteration/$max_iterations)"
+
+  agent_prompt=$(_build_assess_agent_prompt "$RUN_DIR" "$development_plan_file" "$iteration" "$concept")
+
+  if [[ "$quiet" == "1" ]]; then
+    _spinner_start "Analyzing project..."
+    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_ASSESS" "assess")
+    _spinner_stop
+  else
+    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_ASSESS" "assess")
+  fi
+
+  IFS=$'\t' read -r status new_questions <<< "$(_write_initial_assessment "$development_plan_file" "$RUN_ID" "$iteration" "$max_iterations" "$agent_response" "${RUN_DIR}/project_context.md" "$concept")"
+
+  tmp=$(mktemp)
+  jq --arg iteration "$iteration" --arg status "$status" \
+    --arg concept "$concept" \
+    '.iteration = ($iteration | tonumber) | .status = $status | .concept = $concept' \
+    "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
+  _write_execution_memory "$RUN_DIR"
+}
+
+run_assess_answer_cycle() {
+  local answer_strategy="${1:-manual}"
+  local new_answers_count=0
+  local next_iteration=0
+  local followup_questions=0
+  local determined_status="validated"
+  local current_iteration="$iteration"
+
+  _require_run_file "development_plan.md" "lumberhack assess --run ${RUN_ID}" > /dev/null
+  print_section "Processing answers (iteration $iteration/$max_iterations)"
+
+  if [[ "$answer_strategy" == "assume" ]]; then
+    if [[ "$quiet" == "1" ]]; then
+      _spinner_start "Assuming answers..."
+      new_answers_count=$(_assume_answers_with_coding_agent "$RUN_DIR" "$development_plan_file" "$answers_file")
+      _spinner_stop
+    else
+      _outf '  Generating assumed answers with coding agent\n' >&2
+      new_answers_count=$(_assume_answers_with_coding_agent "$RUN_DIR" "$development_plan_file" "$answers_file")
+    fi
+  elif [[ -f "$answers_file" ]]; then
+    _outf '  Reading answers from answers.json\n' >&2
+    new_answers_count=$(_apply_answers_from_json "$development_plan_file" "$answers_file")
+  elif [[ -t 0 ]]; then
+    _outf '  Please answer unanswered questions in %s:\n\n' "$development_plan_file" >&2
+    while IFS=$'\t' read -r question_num question_text question_why question_recommended question_scope; do
+      [[ -z "$question_num" || -z "$question_text" ]] && continue
+      prompt="Q${question_num}: ${question_text}"
+      if [[ -n "$question_recommended" ]]; then
+        prompt+=" [Recommended default: ${question_recommended}]"
+      fi
+      answer=$(ask "$prompt")
+      if [[ -z "${answer//[[:space:]]/}" && -n "$question_recommended" ]]; then
+        answer="Assumed default: ${question_recommended}"
+      fi
+      _apply_answer_to_question "$development_plan_file" "$question_num" "$answer"
+      new_answers_count=$((new_answers_count + 1))
+    done < <(_list_unanswered_questions "$development_plan_file")
+  else
+    printf 'Hint: create answers.json with responses, run in interactive mode, or use --assume to let the coding agent apply recommended defaults\n' >&2
+    _error "Cannot answer: no answers.json found and not in interactive terminal"
+  fi
+
+  questions_total=$(_question_total "$development_plan_file")
+  questions_answered=$(_answered_total "$development_plan_file")
+  _sync_assessment_metadata "$development_plan_file" "$iteration" "$max_iterations" "$status" "$questions_total" "$questions_answered"
+
+  next_iteration=$((iteration + 1))
+  agent_prompt=$(_build_assess_validation_agent_prompt "$RUN_DIR" "$development_plan_file" "$answers_file" "$iteration" "$max_iterations")
+
+  if [[ "$quiet" == "1" ]]; then
+    _spinner_start "Validating understanding..."
+    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_ASSESS" "assess")
+    _spinner_stop
+  else
+    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_ASSESS" "assess")
+  fi
+
+  filtered_followup_questions=$(_assessment_filtered_question_blocks "$agent_response" "${RUN_DIR}/project_context.md")
+  followup_questions=$(printf '%s\n' "$filtered_followup_questions" | grep -c . || true)
+  determined_status="validated"
+  current_iteration="$iteration"
+
+  if [[ "$agent_response" != *"VALIDATED"* ]]; then
+    if [[ "$followup_questions" -gt 0 && "$next_iteration" -le "$max_iterations" ]]; then
+      _append_followup_questions "$development_plan_file" "$next_iteration" "$agent_response" "$questions_total" "${RUN_DIR}/project_context.md"
+      determined_status="questions_generated"
+      current_iteration="$next_iteration"
+    elif [[ "$next_iteration" -gt "$max_iterations" ]]; then
+      determined_status="max_iteration_reached"
+      current_iteration="$max_iterations"
+    fi
+  fi
+
+  _append_iteration_review "$development_plan_file" "$iteration" "$max_iterations" "$determined_status" "$new_answers_count" "$followup_questions"
+
+  questions_total=$(_question_total "$development_plan_file")
+  questions_answered=$(_answered_total "$development_plan_file")
+  _sync_assessment_metadata "$development_plan_file" "$current_iteration" "$max_iterations" "$determined_status" "$questions_total" "$questions_answered"
+
+  tmp=$(mktemp)
+  jq --arg iteration "$current_iteration" --arg status "$determined_status" \
+    '.iteration = ($iteration | tonumber) | .status = $status' \
+    "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
+  _write_execution_memory "$RUN_DIR"
+
+  iteration="$current_iteration"
+  status="$determined_status"
+}
+
+if [[ -n "$assume_mode" ]]; then
+  while true; do
+    IFS=$'\t' read -r iteration status questions_total questions_answered \
+      <<< "$(_read_assessment_state "$development_plan_file")"
+
+    if [[ ! -f "$development_plan_file" ]]; then
+      run_assess_generation
+    fi
+
+    if _assessment_is_delegatable "$development_plan_file"; then
+      break
+    fi
+
+    unanswered=$(_assessment_unanswered_count "$development_plan_file")
+    if [[ "$unanswered" -le 0 ]]; then
+      break
+    fi
+
+    run_assess_answer_cycle "assume"
+
+    if _assessment_is_delegatable "$development_plan_file"; then
+      break
+    fi
+
+    if [[ "$status" == "max_iteration_reached" ]]; then
+      break
+    fi
+  done
+elif [[ -n "$answer_mode" ]]; then
+  run_assess_answer_cycle "manual"
+else
+  run_assess_generation
+fi
+
+# -- Report status -------------------------------------------------------------
+unanswered=0
+if [[ -f "$development_plan_file" ]]; then
+  unanswered=$(_assessment_unanswered_count "$development_plan_file")
+fi
+
+if [[ "$json" == "1" ]]; then
+  next_action="provide answers"
+  if _assessment_is_delegatable "$development_plan_file"; then
+    next_action="proceed to delegate"
+  fi
+
+  cat <<EOF
+{
+  "run_id": "$RUN_ID",
+  "iteration": $iteration,
+  "max_iterations": $max_iterations,
+  "status": "$status",
+  "questions_unanswered": $unanswered,
+  "development_plan_file": "$development_plan_file",
+  "execution_memory_file": "${RUN_DIR}/execution_memory.md",
+  "next_action": "$next_action"
+}
+EOF
+else
+  print_section "Assessment: $status"
+  _outf '  Run ID: %s\n' "$RUN_ID"
+  _outf '  Iteration: %s/%s\n' "$iteration" "$max_iterations"
+  _outf '  Status: %s\n' "$status"
+
+  if [[ "$status" == "validated" || "$status" == "max_iteration_reached" ]]; then
+    _outf '\n  Assessment is ready for delegation.\n'
+    _outf '  Next: lumberhack delegate --run %s\n\n' "$RUN_ID"
+  else
+    _outf '\n  Questions remaining: %s\n' "$unanswered"
+    _outf '\n  Next steps:\n'
+    _outf '    lumberhack assess --answer --run %s    # Provide answers\n' "$RUN_ID"
+    _outf '    lumberhack assess --assume --run %s    # Let a coding agent answer\n' "$RUN_ID"
+  fi
+
+  _outf '  Development plan: %s\n' "$development_plan_file"
+fi
+
+if _assessment_is_delegatable "$development_plan_file"; then
+  exit 0
+fi
+
+if [[ "$unanswered" -gt 0 ]]; then
+  exit 1
+fi
+
+exit 0

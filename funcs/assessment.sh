@@ -1,0 +1,539 @@
+#!/usr/bin/env bash
+# assessment.sh — assessment document helpers for lumberhack
+#
+# Assessment stores the interview, answers, and validation state inside one
+# development_plan.md file. The helpers below keep that file structured enough
+# for later delegation while still accepting plain markdown agent responses.
+
+if [[ -n "${_ASSESSMENT_SH_LOADED:-}" ]]; then
+  return 0
+fi
+_ASSESSMENT_SH_LOADED=1
+
+_assessment_question_is_low_signal() {
+  local question="${1:-}"
+  local why="${2:-}"
+  local recommended="${3:-}"
+  local project_context_file="${4:-}"
+
+  : "$question" "$why" "$recommended" "$project_context_file"
+
+  # Lumberhack does not suppress domain-specific questions in generic core.
+  # Prompt guidance should keep weak questions out; deterministic filters only
+  # reject malformed blocks that lack a recommended default.
+  return 1
+}
+
+# Parse model-produced question blocks, drop malformed questions without a
+# recommended default, then apply the local low-signal filter.
+_assessment_filtered_question_blocks() {
+  local response="$1"
+  local project_context_file="${2:-}"
+  local question=""
+  local why=""
+  local recommended=""
+  local scope=""
+
+  while IFS=$'\t' read -r question why recommended scope; do
+    [[ -z "$question" ]] && continue
+    [[ -n "$recommended" ]] || continue
+    if _assessment_question_is_low_signal "$question" "$why" "$recommended" "$project_context_file"; then
+      continue
+    fi
+    printf '%s\t%s\t%s\t%s\n' "$question" "$why" "$recommended" "$scope"
+  done < <(_extract_clarifying_question_blocks "$response")
+}
+
+# Supports the strict prompt format while tolerating older numbered markdown
+# where the question text was placed directly after "1.".
+_extract_clarifying_question_blocks() {
+  printf '%s\n' "$1" | awk '
+    BEGIN {
+      capture=0
+      current=""
+      first=1
+      block_sep=sprintf("%c", 30)
+    }
+    function flush_block(    n, i, line, question, why, rec, scope, clean) {
+      if (current == "") {
+        return
+      }
+
+      n = split(current, lines, /\n/)
+      question=""
+      why=""
+      rec=""
+      scope=""
+
+      for (i = 1; i <= n; i++) {
+        line = lines[i]
+        gsub(/^[[:space:]]+/, "", line)
+        gsub(/[[:space:]]+$/, "", line)
+        if (line == "") {
+          continue
+        }
+
+        clean = line
+        sub(/^-+[[:space:]]*/, "", clean)
+
+        if (question == "" && clean ~ /^Question:[[:space:]]*/) {
+          question = clean
+          sub(/^Question:[[:space:]]*/, "", question)
+          continue
+        }
+        if (why == "" && clean ~ /^Why this matters:[[:space:]]*/) {
+          why = clean
+          sub(/^Why this matters:[[:space:]]*/, "", why)
+          continue
+        }
+        if (rec == "" && clean ~ /^Recommended default:[[:space:]]*/) {
+          rec = clean
+          sub(/^Recommended default:[[:space:]]*/, "", rec)
+          continue
+        }
+        if (scope == "" && clean ~ /^Scope impact:[[:space:]]*/) {
+          scope = clean
+          sub(/^Scope impact:[[:space:]]*/, "", scope)
+          continue
+        }
+        if (question == "" && line !~ /^-[[:space:]]/) {
+          question = clean
+        }
+      }
+
+      if (question != "" && rec != "") {
+        print question "\t" why "\t" rec "\t" scope
+      }
+      current=""
+    }
+    /^##[[:space:]]+Clarifying Questions/ { capture=1; next }
+    capture && /^##[[:space:]]+/ {
+      flush_block()
+      exit
+    }
+    capture && /^[[:space:]]*[0-9]+\.[[:space:]]+/ {
+      flush_block()
+      sub(/^[[:space:]]*[0-9]+\.[[:space:]]+/, "")
+      current=$0
+      next
+    }
+    capture && current != "" {
+      if ($0 ~ /^[[:space:]]*-[[:space:]]+/ || $0 ~ /^[[:space:]]{2,}\S/ || $0 ~ /^[[:space:]]*$/) {
+        current = current "\n" $0
+      }
+    }
+    END {
+      flush_block()
+    }
+  '
+}
+
+_strip_clarifying_questions_section() {
+  printf '%s\n' "$1" | awk '
+    BEGIN { skip=0 }
+    /^##[[:space:]]+Clarifying Questions/ { skip=1; next }
+    skip && /^##[[:space:]]+/ { skip=0 }
+    !skip { print }
+  '
+}
+
+_render_question_blocks_from_tsv() {
+  local question_blocks_tsv="${1:-}"
+  local offset="${2:-0}"
+  local question
+  local why
+  local recommended
+  local scope
+  local index="$offset"
+
+  while IFS=$'\t' read -r question why recommended scope; do
+    [[ -z "$question" ]] && continue
+    index=$((index + 1))
+    printf '### Q%s\n' "$index"
+    printf '**Question**: %s\n' "$question"
+    if [[ -n "$why" ]]; then
+      printf '**Why This Matters**: %s\n' "$why"
+    fi
+    if [[ -n "$recommended" ]]; then
+      printf '**Recommended Default**: %s\n' "$recommended"
+    fi
+    if [[ -n "$scope" ]]; then
+      printf '**Scope Impact**: %s\n' "$scope"
+    fi
+    printf '**Status**: unanswered\n\n'
+  done <<< "$question_blocks_tsv"
+}
+
+_question_total() {
+  local file="$1"
+  grep -c '^### Q[0-9][0-9]*$' "$file" 2>/dev/null || true
+}
+
+_answered_total() {
+  local file="$1"
+  grep -c '^\*\*Status\*\*: answered$' "$file" 2>/dev/null || true
+}
+
+_assessment_status() {
+  local file="$1"
+  awk '/^- \*\*Status\*\*: / { sub(/^- \*\*Status\*\*: /, ""); print; exit }' "$file"
+}
+
+_assessment_unanswered_count() {
+  local file="$1"
+  grep -c '^\*\*Status\*\*: unanswered$' "$file" 2>/dev/null || true
+}
+
+_assessment_is_delegatable() {
+  local file="$1"
+  local status unanswered
+
+  [[ -f "$file" ]] || return 1
+  status=$(_assessment_status "$file")
+  if [[ "$status" == "validated" || "$status" == "max_iteration_reached" ]]; then
+    return 0
+  fi
+
+  unanswered=$(_assessment_unanswered_count "$file")
+  [[ "$unanswered" -eq 0 ]]
+}
+
+_sync_assessment_metadata() {
+  local file="$1"
+  local iteration="$2"
+  local max_iterations="$3"
+  local status="$4"
+  local total_questions="$5"
+  local answered_questions="$6"
+  local validated="false"
+  local tmp
+
+  [[ "$status" == "validated" ]] && validated="true"
+
+  tmp=$(mktemp)
+  awk \
+    -v iter="${iteration}/${max_iterations}" \
+    -v status="$status" \
+    -v total="$total_questions" \
+    -v answered="$answered_questions" \
+    -v validated="$validated" '
+    /^- \*\*Iteration\*\*:/ { print "- **Iteration**: " iter; next }
+    /^- \*\*Status\*\*:/ { print "- **Status**: " status; next }
+    /^- \*\*Questions\*\*:/ { print "- **Questions**: " total " total, " answered " answered"; next }
+    /^- \*\*Validated\*\*:/ { print "- **Validated**: " validated; next }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file"
+}
+
+_lookup_answer_from_json() {
+  local answers_file="$1"
+  local question_num="$2"
+
+  jq -r --arg key "$question_num" '
+    def root_answers:
+      if type == "object" and has("answers") then .answers else . end;
+    root_answers as $answers
+    | if ($answers | type) == "object" then
+        ($answers[$key]
+         // $answers[("Q" + $key)]
+         // $answers[($key | tonumber | tostring)]
+         // $answers[("Q" + ($key | tonumber | tostring))]
+         // empty)
+      elif ($answers | type) == "array" then
+        ($answers[($key | tonumber) - 1] // empty)
+      else
+        empty
+      end
+  ' "$answers_file" 2>/dev/null
+}
+
+_apply_answer_to_question() {
+  local file="$1"
+  local question_num="$2"
+  local answer_text="$3"
+  local tmp
+
+  tmp=$(mktemp)
+  awk -v target="$question_num" -v answer="$answer_text" '
+    /^### Q[0-9]+$/ {
+      current=$0
+      sub(/^### Q/, "", current)
+      print
+      next
+    }
+    current == target && /^\*\*Status\*\*: unanswered$/ {
+      print "**Status**: answered"
+      print "**Answer**: " answer
+      next
+    }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file"
+}
+
+_apply_answers_from_json() {
+  local file="$1"
+  local answers_file="$2"
+  local total_questions
+  local applied=0
+  local question_num
+  local answer
+  local before_answered
+  local after_answered
+
+  total_questions=$(_question_total "$file")
+  for question_num in $(seq 1 "$total_questions"); do
+    answer=$(_lookup_answer_from_json "$answers_file" "$question_num")
+    [[ -z "$answer" ]] && continue
+    before_answered=$(_answered_total "$file")
+    _apply_answer_to_question "$file" "$question_num" "$answer"
+    after_answered=$(_answered_total "$file")
+    if [[ "$after_answered" -gt "$before_answered" ]]; then
+      applied=$((applied + 1))
+    fi
+  done
+
+  printf '%s' "$applied"
+}
+
+# -- Answer assumption ---------------------------------------------------------
+# Non-interactive runs can ask the configured coding agent to fill unanswered
+# assessment questions. The result is normalized to the same answers.json shape
+# used by manual answer files so the rest of the cycle has one path.
+_assume_answers_with_coding_agent() {
+  local run_dir="$1"
+  local development_plan_file="$2"
+  local answers_file="$3"
+  local unanswered_count=0
+  local project_root=""
+  local prompt=""
+  local response=""
+  local answers_json=""
+  local normalized_json=""
+  local applied=0
+  local assess_timeout=""
+
+  unanswered_count=$(_assessment_unanswered_count "$development_plan_file")
+  if [[ "$unanswered_count" -le 0 ]]; then
+    printf '0'
+    return 0
+  fi
+
+  project_root=$(dirname "$LH_DIR")
+  assess_timeout="$(_pipeline_stage_timeout_seconds assess)"
+  prompt=$(_build_assess_assume_prompt "$run_dir" "$development_plan_file")
+  response=$(_coding_agent_run "inspect" "$project_root" "$prompt" "$assess_timeout" "assess")
+  answers_json=$(_json_extract "$response")
+
+  if ! printf '%s\n' "$answers_json" | jq -e '
+    if type != "object" then
+      false
+    elif has("answers") then
+      (.answers | type) == "object"
+    else
+      true
+    end
+  ' > /dev/null 2>&1; then
+    _error "Coding agent returned invalid assumed answers JSON"
+  fi
+
+  normalized_json=$(printf '%s\n' "$answers_json" | jq -c '
+    if has("answers") then . else {answers: .} end
+  ')
+  printf '%s\n' "$normalized_json" > "$answers_file"
+
+  applied=$(_apply_answers_from_json "$development_plan_file" "$answers_file")
+  if [[ "$applied" -lt "$unanswered_count" ]]; then
+    _error "Coding agent answered only ${applied} of ${unanswered_count} unanswered assessment questions"
+  fi
+
+  printf '%s' "$applied"
+}
+
+_list_unanswered_questions() {
+  local file="$1"
+  awk '
+    /^### Q[0-9]+$/ {
+      q=$0
+      sub(/^### Q/, "", q)
+      question=""
+      why=""
+      rec=""
+      scope=""
+      status=""
+    }
+    /^\*\*Question\*\*: / {
+      question=$0
+      sub(/^\*\*Question\*\*: /, "", question)
+    }
+    /^\*\*Why This Matters\*\*: / {
+      why=$0
+      sub(/^\*\*Why This Matters\*\*: /, "", why)
+    }
+    /^\*\*Recommended Default\*\*: / {
+      rec=$0
+      sub(/^\*\*Recommended Default\*\*: /, "", rec)
+    }
+    /^\*\*Scope Impact\*\*: / {
+      scope=$0
+      sub(/^\*\*Scope Impact\*\*: /, "", scope)
+    }
+    /^\*\*Status\*\*: / {
+      status=$0
+      sub(/^\*\*Status\*\*: /, "", status)
+      if (status == "unanswered") {
+        printf "%s\t%s\t%s\t%s\t%s\n", q, question, why, rec, scope
+      }
+    }
+  ' "$file"
+}
+
+_append_followup_questions() {
+  local file="$1"
+  local iteration="$2"
+  local response="$3"
+  local existing_total="$4"
+  local project_context_file="${5:-}"
+  local blocks
+  local question_blocks_tsv
+
+  question_blocks_tsv=$(_assessment_filtered_question_blocks "$response" "$project_context_file")
+  blocks=$(_render_question_blocks_from_tsv "$question_blocks_tsv" "$existing_total")
+  [[ -z "$blocks" ]] && return 1
+
+  {
+    printf '\n## Open Questions (Iteration %s)\n\n' "$iteration"
+    printf '%s' "$blocks"
+  } >> "$file"
+}
+
+# -- Development-plan writers --------------------------------------------------
+# These functions rewrite only the structured metadata/questions sections; raw
+# assessment analysis remains markdown so later prompts can preserve context.
+_read_assessment_state() {
+  local file="$1"
+  local iteration status total answered
+
+  if [[ -f "$file" ]]; then
+    iteration=$(awk '
+      /^- \*\*Iteration\*\*: [0-9][0-9]*\// {
+        line=$0
+        sub(/^- \*\*Iteration\*\*: /, "", line)
+        sub(/\/.*/, "", line)
+        print line
+        exit
+      }
+    ' "$file")
+    status=$(awk '/^- \*\*Status\*\*: / { sub(/^- \*\*Status\*\*: /, ""); print; exit }' "$file")
+    total=$(awk '
+      /^- \*\*Questions\*\*: [0-9][0-9]* total, [0-9][0-9]* answered$/ {
+        line=$0
+        sub(/^- \*\*Questions\*\*: /, "", line)
+        sub(/ total,.*/, "", line)
+        print line
+        exit
+      }
+    ' "$file")
+    answered=$(awk '
+      /^- \*\*Questions\*\*: [0-9][0-9]* total, [0-9][0-9]* answered$/ {
+        line=$0
+        sub(/^- \*\*Questions\*\*: [0-9][0-9]* total, /, "", line)
+        sub(/ answered$/, "", line)
+        print line
+        exit
+      }
+    ' "$file")
+  fi
+
+  printf '%s\t%s\t%s\t%s\n' \
+    "${iteration:-1}" \
+    "${status:-questions_generated}" \
+    "${total:-0}" \
+    "${answered:-0}"
+}
+
+_write_initial_assessment() {
+  local file="$1"
+  local run_id="$2"
+  local iteration="$3"
+  local max_iterations="$4"
+  local response="$5"
+  local project_context_file="${6:-}"
+  local concept="${7:-}"
+  local question_blocks
+  local question_blocks_tsv
+  local new_questions
+  local determined_status
+  local analysis_sections
+
+  question_blocks_tsv=$(_assessment_filtered_question_blocks "$response" "$project_context_file")
+  question_blocks=$(_render_question_blocks_from_tsv "$question_blocks_tsv")
+  new_questions=$(printf '%s\n' "$question_blocks_tsv" | grep -c . || true)
+  determined_status="questions_generated"
+  [[ "$new_questions" -eq 0 ]] && determined_status="validated"
+  analysis_sections=$(_strip_clarifying_questions_section "$response")
+
+  {
+    printf '# Development Plan\n\n'
+    printf '## Metadata\n'
+    printf -- '- **Run ID**: %s\n' "$run_id"
+    if [[ -n "${concept//[[:space:]]/}" ]]; then
+      printf -- '- **Requested Outcome**: %s\n' "$concept"
+    fi
+    printf -- '- **Iteration**: %s/%s\n' "$iteration" "$max_iterations"
+    printf -- '- **Status**: %s\n' "$determined_status"
+    printf -- '- **Questions**: %s total, 0 answered\n' "$new_questions"
+    if [[ "$determined_status" == "validated" ]]; then
+      printf -- '- **Validated**: true\n\n'
+    else
+      printf -- '- **Validated**: false\n\n'
+    fi
+    printf '%s\n' "$analysis_sections"
+    if [[ -n "$question_blocks" ]]; then
+      printf '\n## Open Questions (Iteration %s)\n\n' "$iteration"
+      printf '%s' "$question_blocks"
+    fi
+  } > "$file"
+
+  printf '%s\t%s\n' "$determined_status" "$new_questions"
+}
+
+_append_iteration_review() {
+  local file="$1"
+  local iteration="$2"
+  local max_iterations="$3"
+  local status="$4"
+  local new_answers_count="$5"
+  local followup_questions="${6:-0}"
+
+  {
+    printf '\n## Iteration Review (%s/%s)\n\n' "$iteration" "$max_iterations"
+    printf '### Outcome\n'
+    case "$status" in
+      validated)
+        printf -- '- Assessment is clear enough for downstream delegation, slicing, and ticket writing.\n'
+        ;;
+      questions_generated)
+        printf -- '- Assessment still needs additional answers before ticket generation.\n'
+        if [[ "$followup_questions" -gt 0 ]]; then
+          printf -- '- Added %s follow-up question(s) for the next iteration.\n' "$followup_questions"
+        fi
+        ;;
+      max_iteration_reached)
+        printf -- '- Maximum assessment iterations were reached. Use the current saved plan as the final downstream planning context.\n'
+        if [[ "$followup_questions" -gt 0 ]]; then
+          printf -- '- No further follow-up questions were appended because the iteration limit was reached.\n'
+        fi
+        ;;
+      *)
+        printf -- '- Assessment review completed.\n'
+        if [[ "$followup_questions" -gt 0 ]]; then
+          printf -- '- Added %s follow-up question(s) for the next iteration.\n' "$followup_questions"
+        fi
+        ;;
+    esac
+    if [[ "$new_answers_count" -gt 0 ]]; then
+      printf '\n### Updates\n'
+      printf 'Recorded %s new answer(s).\n' "$new_answers_count"
+    fi
+  } >> "$file"
+}

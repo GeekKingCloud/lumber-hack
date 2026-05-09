@@ -1,0 +1,63 @@
+[
+  {
+    "discipline": "Architecture",
+    "slice": "Bootstrap Windows Desktop Shell",
+    "flags": []
+  },
+  {
+    "discipline": "Architecture",
+    "slice": "Create Edit Session Model",
+    "flags": []
+  },
+  {
+    "discipline": "Core",
+    "slice": "Implement Media Import and Track Discovery",
+    "flags": []
+  },
+  {
+    "discipline": "Core",
+    "slice": "Build Timeline and Waveform Representation",
+    "flags": []
+  },
+  {
+    "discipline": "Core",
+    "slice": "Apply Point-Based Gain Envelopes for Preview",
+    "flags": []
+  },
+  {
+    "discipline": "Core",
+    "slice": "Implement Corrected Video Render Pipeline",
+    "flags": []
+  },
+  {
+    "discipline": "Frontend",
+    "slice": "Build Video Open Workflow",
+    "flags": []
+  },
+  {
+    "discipline": "Frontend",
+    "slice": "Render Track Timeline View",
+    "flags": []
+  },
+  {
+    "discipline": "Frontend",
+    "slice": "Add Volume Control Point Editing",
+    "flags": []
+  },
+  {
+    "discipline": "Frontend",
+    "slice": "Wire Preview and Export Controls",
+    "flags": [
+      {
+        "kind": "scope_risk",
+        "summary": "Slice mixes preview and export workflow ownership",
+        "details": "Keep preview/playback ownership separate from export/render ownership so downstream tickets stay narrow and avoid overlap."
+      },
+      {
+        "kind": "timing_risk",
+        "summary": "Slice likely needs a larger execution budget or narrower split",
+        "details": "This slice mixes user-visible controls or workflow UI with runtime wiring. Bias the downstream ticket size upward or split it more narrowly."
+      }
+    ]
+  }
+]

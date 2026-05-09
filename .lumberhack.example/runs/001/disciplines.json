@@ -1,0 +1,14 @@
+[
+  {
+    "discipline": "Architecture",
+    "context": "Own only the minimum implementation-enabling decisions and scaffolding for the Windows-local MVP. Bootstrap the simplest desktop shell, define how the renderer talks to the local FFmpeg/media layer, and lock in the edit-session and timeline data shape needed to unblock Core and Frontend. Do not drift into backend, cloud, CI, or broad design memos."
+  },
+  {
+    "discipline": "Core",
+    "context": "Own the in-process media and editing logic. Discover tracks from the imported video, model timeline and gain-envelope data, apply point-based volume changes during preview, and implement the export/render path that writes a corrected video locally. Keep all processing on the user machine with no API boundary."
+  },
+  {
+    "discipline": "Frontend",
+    "context": "Own the user-visible editing workflow. Build the file-open experience, track and timeline visualization, point-based volume editing interactions, playback controls, and export controls for the Windows MVP. Assume the desktop shell and local media pipeline stay in-process and do not introduce backend-oriented UI flows."
+  }
+]

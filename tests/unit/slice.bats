@@ -1,0 +1,162 @@
+#!/usr/bin/env bats
+# tests/unit/slice.bats — tests for slice.sh
+
+load '../helpers/setup.bash'
+
+setup() {
+  setup_project
+  cd "$TEST_PROJECT_DIR"
+  create_mock_coding_agent >/dev/null
+
+  create_run_fixture 001
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumberhack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumberhack/runs/001/
+  export BATS_TEST_DIRNAME
+}
+
+teardown() {
+  teardown_project
+}
+
+@test "slice creates slices.json" {
+  run bash "$LUMBERHACK_DIR/slice.sh" --run 001
+  [ "$status" -eq 0 ]
+
+  [[ -f ".lumberhack/runs/001/slices.json" ]]
+  [[ -f ".lumberhack/runs/001/slice-flags.json" ]]
+  [[ -f ".lumberhack/runs/001/slice-flags.md" ]]
+  [[ -s ".lumberhack/runs/001/slices.json" ]]
+}
+
+@test "slice emits valid compact slice objects" {
+  run bash "$LUMBERHACK_DIR/slice.sh" --run 001
+  [ "$status" -eq 0 ]
+
+  jq -e '. | length > 0' .lumberhack/runs/001/slices.json > /dev/null
+  jq -e '.[0].discipline' .lumberhack/runs/001/slices.json > /dev/null
+  jq -e '.[0].slice' .lumberhack/runs/001/slices.json > /dev/null
+  jq -e '.[0].context' .lumberhack/runs/001/slices.json > /dev/null
+  jq -e 'all(.[]; has("estimated_tickets") | not)' .lumberhack/runs/001/slices.json > /dev/null
+  jq -e 'all(.[]; has("priority") | not)' .lumberhack/runs/001/slices.json > /dev/null
+}
+
+@test "slice preserves workflow-first ordering" {
+  run bash "$LUMBERHACK_DIR/slice.sh" --run 001
+  [ "$status" -eq 0 ]
+
+  actual=$(jq -r '.[].slice' .lumberhack/runs/001/slices.json | tr -d '\r')
+  expected="Bootstrap Windows Desktop Shell
+Create Edit Session Model
+Implement Media Import and Track Discovery
+Build Timeline and Waveform Representation
+Apply Point-Based Gain Envelopes for Preview
+Implement Corrected Video Render Pipeline
+Build Video Open Workflow
+Render Track Timeline View
+Add Volume Control Point Editing
+Wire Preview and Export Controls"
+  [ "$actual" = "$expected" ]
+}
+
+@test "slice updates meta.json" {
+  run bash "$LUMBERHACK_DIR/slice.sh" --run 001
+  [ "$status" -eq 0 ]
+
+  jq -e '.status == "slice_complete"' .lumberhack/runs/001/meta.json > /dev/null
+  jq -e '.slice_count == 10' .lumberhack/runs/001/meta.json > /dev/null
+}
+
+@test "slice writes upstream scope warnings for mixed workflow slices" {
+  run bash "$LUMBERHACK_DIR/slice.sh" --run 001
+  [ "$status" -eq 0 ]
+
+  jq -e 'map(select(.discipline == "Frontend" and .slice == "Wire Preview and Export Controls")) | length == 1' .lumberhack/runs/001/slice-flags.json > /dev/null
+  jq -e 'map(select(.discipline == "Frontend" and .slice == "Wire Preview and Export Controls"))[0].flags | length >= 1' .lumberhack/runs/001/slice-flags.json > /dev/null
+  grep -q '^# Slice Flags' .lumberhack/runs/001/slice-flags.md
+  grep -q 'preview and export workflow ownership' .lumberhack/runs/001/slice-flags.md
+  grep -q 'Wire Preview and Export Controls' .lumberhack/runs/001/slice-flags.md
+}
+
+@test "slice adds timing-risk flags for mixed workflow UI slices" {
+  run bash "$LUMBERHACK_DIR/slice.sh" --run 001
+  [ "$status" -eq 0 ]
+
+  jq -e '
+    any(
+      .[];
+      .discipline == "Frontend"
+      and .slice == "Wire Preview and Export Controls"
+      and any(.flags[]?; .kind == "timing_risk")
+    )
+  ' .lumberhack/runs/001/slice-flags.json > /dev/null
+  grep -q '## Timing Risks' .lumberhack/runs/001/slice-flags.md
+}
+
+@test "slice supports --json output" {
+  run bash "$LUMBERHACK_DIR/lumberhack.sh" --quiet slice --run 001 --json
+  [ "$status" -eq 0 ]
+
+  echo "$output" | jq -e '.run_id == "001"' > /dev/null
+  echo "$output" | jq -e '.slices | length == 10' > /dev/null
+  echo "$output" | jq -e '.slice_flags_json != null' > /dev/null
+  echo "$output" | jq -e '.slice_flags != null' > /dev/null
+}
+
+@test "slice --discipline appends to existing slices and flags" {
+  cat > .lumberhack/runs/001/slices.json <<'EOF'
+[
+  {
+    "discipline": "DevOps",
+    "slice": "Preexisting Baseline Slice",
+    "context": "Keep this artifact while adding new slices."
+  }
+]
+EOF
+  cat > .lumberhack/runs/001/slice-flags.json <<'EOF'
+[
+  {
+    "discipline": "DevOps",
+    "slice": "Preexisting Baseline Slice",
+    "flags": [
+      {
+        "kind": "scope_risk",
+        "summary": "Baseline",
+        "details": "Existing artifact should remain after partial slicing."
+      }
+    ]
+  }
+]
+EOF
+
+  run bash "$LUMBERHACK_DIR/slice.sh" --quiet --run 001 --discipline Architecture
+  [ "$status" -eq 0 ]
+
+  jq -e '. | length == 3' .lumberhack/runs/001/slices.json > /dev/null
+  jq -e '.[] | select(.discipline == "DevOps" and .slice == "Preexisting Baseline Slice")' .lumberhack/runs/001/slices.json > /dev/null
+  jq -e '([.[] | select(.discipline == "Architecture") | .slice] | sort) == ["Bootstrap Windows Desktop Shell","Create Edit Session Model"]' .lumberhack/runs/001/slices.json > /dev/null
+  jq -e '.[] | select(.discipline == "DevOps" and .slice == "Preexisting Baseline Slice") | .flags[0].summary == "Baseline"' .lumberhack/runs/001/slice-flags.json > /dev/null
+}
+
+@test "slice salvages valid slices when only planning flags are malformed" {
+  run env SLICE_INVALID_FLAGS=1 bash "$LUMBERHACK_DIR/slice.sh" --quiet --run 001
+  [ "$status" -eq 0 ]
+
+  jq -e '. | length == 10' .lumberhack/runs/001/slices.json > /dev/null
+  jq -e 'any(.[]; .discipline == "Frontend" and .slice == "Wire Preview and Export Controls")' .lumberhack/runs/001/slice-flags.json > /dev/null
+  jq -e 'all(.[]; all(.flags[]?; (.summary | length) > 0 and (.details | length) > 0))' .lumberhack/runs/001/slice-flags.json > /dev/null
+}
+
+@test "slice passes PIPELINE_TIMEOUT_SLICE to the coding agent" {
+  MOCK_BIN_DIR=$(create_mock_coding_agent)
+  timeout_duration_log="$TEST_PROJECT_DIR/slice-timeout-duration.log"
+  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_SLICE" "65"
+
+  run env \
+    SLICE_INVALID_FLAGS=1 \
+    PATH="$MOCK_BIN_DIR:$PATH" \
+    TIMEOUT_DURATION_LOG="$timeout_duration_log" \
+    bash "$LUMBERHACK_DIR/slice.sh" --run 001
+  [ "$status" -eq 0 ]
+  [[ "$(cat "$timeout_duration_log")" == "65s" ]]
+}

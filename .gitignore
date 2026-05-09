@@ -1,0 +1,10 @@
+# Agents
+.codex
+CLAUDE.md
+.claude/
+
+# Tools
+.lumberhack/
+.atoshell/
+.reef/
+tests/fixtures/.tmp/

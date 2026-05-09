@@ -1,0 +1,268 @@
+#!/usr/bin/env bats
+# tests/unit/assessment_helpers.bats — tests for funcs/assessment.sh helpers
+
+load '../helpers/setup.bash'
+
+setup() {
+  setup_project
+  cd "$TEST_PROJECT_DIR"
+  source "$LUMBERHACK_DIR/funcs/helpers.sh"
+}
+
+teardown() {
+  teardown_project
+}
+
+@test "_extract_clarifying_question_blocks parses structured question metadata" {
+  response="$(cat <<'EOF'
+## Clarifying Questions
+
+1. Question: Which desktop runtime should the MVP use on Windows?
+   - Why this matters: This changes the scaffold and integration boundary for later tickets.
+   - Recommended default: Use Tauri for the MVP unless native constraints force Electron.
+   - Scope impact: Must
+
+## Risks & Unknowns
+
+1. Runtime choice is still open.
+EOF
+)"
+
+  run _extract_clarifying_question_blocks "$response"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'Which desktop runtime should the MVP use on Windows?\tThis changes the scaffold and integration boundary for later tickets.\tUse Tauri for the MVP unless native constraints force Electron.\tMust'* ]]
+}
+
+@test "_assessment_filtered_question_blocks keeps multiple material questions and drops blocks without defaults" {
+  response="$(cat <<'EOF'
+## Clarifying Questions
+
+1. Question: Which checkout flow should be first?
+   - Why this matters: This changes the first runnable path.
+   - Recommended default: Start with staff-assisted checkout.
+   - Scope impact: Must
+
+2. Question: Which reminder channel should be first?
+   - Why this matters: This changes integration dependencies.
+   - Recommended default: Use email first.
+   - Scope impact: Must
+
+3. Question: Which color should the dashboard header use?
+   - Why this matters: This does not affect queue shape.
+   - Scope impact: Could
+
+## Risks & Unknowns
+
+- Reminder integration remains open.
+EOF
+)"
+
+  run _assessment_filtered_question_blocks "$response"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Which checkout flow should be first?"* ]]
+  [[ "$output" == *"Which reminder channel should be first?"* ]]
+  [[ "$output" != *"Which color should the dashboard header use?"* ]]
+  [[ "$(printf '%s\n' "$output" | grep -c .)" -eq 2 ]]
+}
+
+@test "_assessment_filtered_question_blocks keeps all defaulted material questions" {
+  project_context_file="$TEST_PROJECT_DIR/project_context.md"
+  cat > "$project_context_file" <<'EOF'
+# Project Context
+
+## Original Ask
+
+Build a simple Windows desktop MVP for editing local video audio levels.
+
+## Scan Findings
+
+### Classification
+
+`greenfield`
+
+## Planning Implications
+
+- Treat this as a local-first proof-of-concept MVP.
+EOF
+
+  response="$(cat <<'EOF'
+## Clarifying Questions
+
+1. Question: Which desktop runtime should the MVP use on Windows?
+   - Why this matters: This changes the scaffold and native integration boundary.
+   - Recommended default: Use Tauri unless native constraints force Electron.
+   - Scope impact: Must
+
+2. Question: What video formats are supported for import in the MVP?
+   - Why this matters: This would refine codec expectations.
+   - Recommended default: Support a small common set like MP4 and MOV first.
+   - Scope impact: Should
+
+3. Question: Should the MVP support other adjustments like pan, equalization, or effects?
+   - Why this matters: This would broaden the editing surface beyond basic gain changes.
+   - Recommended default: Keep the MVP volume-only.
+   - Scope impact: Won't
+
+## Risks & Unknowns
+
+- Runtime choice remains open.
+EOF
+)"
+
+  run _assessment_filtered_question_blocks "$response" "$project_context_file"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Which desktop runtime should the MVP use on Windows?"* ]]
+  [[ "$output" == *"What video formats are supported for import in the MVP?"* ]]
+  [[ "$output" == *"Should the MVP support other adjustments like pan, equalization, or effects?"* ]]
+}
+
+@test "_write_initial_assessment creates a structured development plan file" {
+  response="$(cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-initial.md")"
+  file="$TEST_PROJECT_DIR/development_plan.md"
+
+  run _write_initial_assessment "$file" "001" "1" "3" "$response"
+  [ "$status" -eq 0 ]
+  grep -q '^# Development Plan' "$file"
+  grep -q '^### Q1' "$file"
+}
+
+@test "_write_initial_assessment records defaulted MVP detail questions" {
+  response="$(cat <<'EOF'
+## Clarifying Questions
+
+1. Question: What video formats are supported for import in the MVP?
+   - Why this matters: This would refine codec expectations.
+   - Recommended default: Support a small common set like MP4 and MOV first.
+   - Scope impact: Should
+
+## Risks & Unknowns
+
+- Runtime choice has already been settled.
+EOF
+)"
+  project_context_file="$TEST_PROJECT_DIR/project_context.md"
+  cat > "$project_context_file" <<'EOF'
+# Project Context
+
+## Scan Findings
+
+### Classification
+
+`greenfield`
+
+## Planning Implications
+
+- Treat this as a local-first proof-of-concept MVP for a Windows desktop tool.
+EOF
+  file="$TEST_PROJECT_DIR/development_plan.md"
+
+  run _write_initial_assessment "$file" "001" "1" "3" "$response" "$project_context_file"
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'questions_generated\t1' ]]
+  grep -q '^- \*\*Status\*\*: questions_generated$' "$file"
+  grep -q '^### Q1$' "$file"
+}
+
+@test "_write_initial_assessment stores why and recommended default when present" {
+  response="$(cat <<'EOF'
+## Clarifying Questions
+
+1. Question: Which desktop runtime should the MVP use on Windows?
+   - Why this matters: This changes the scaffold and integration boundary for later tickets.
+   - Recommended default: Use Tauri for the MVP unless native constraints force Electron.
+   - Scope impact: Must
+
+## Risks & Unknowns
+
+1. Runtime choice is still open.
+
+## Scope & Timeline
+
+- MVP first.
+
+## Technical Requirements
+
+1. Need a desktop shell.
+
+## Business Requirements
+
+1. Ship the first runnable version quickly.
+EOF
+)"
+  file="$TEST_PROJECT_DIR/development_plan.md"
+
+  run _write_initial_assessment "$file" "001" "1" "3" "$response"
+  [ "$status" -eq 0 ]
+  grep -q '^\*\*Why This Matters\*\*: This changes the scaffold and integration boundary for later tickets\.' "$file"
+  grep -q '^\*\*Recommended Default\*\*: Use Tauri for the MVP unless native constraints force Electron\.' "$file"
+  grep -q '^\*\*Scope Impact\*\*: Must$' "$file"
+}
+
+@test "_assessment_is_delegatable accepts the saved validated fixture" {
+  run _assessment_is_delegatable "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" 0
+  [ "$status" -eq 0 ]
+}
+
+@test "_lookup_answer_from_json accepts Q-prefixed keys" {
+  answers_file="$TEST_PROJECT_DIR/answers.json"
+  cat > "$answers_file" <<'EOF'
+{
+  "answers": {
+    "Q1": "Use the simplest local-first stack."
+  }
+}
+EOF
+
+  run _lookup_answer_from_json "$answers_file" "1"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Use the simplest local-first stack." ]]
+}
+
+@test "_list_unanswered_questions includes question context and recommendation fields" {
+  file="$TEST_PROJECT_DIR/development_plan.md"
+  cat > "$file" <<'EOF'
+# Development Plan
+
+## Metadata
+- **Run ID**: 001
+- **Iteration**: 1/3
+- **Status**: questions_generated
+- **Questions**: 1 total, 0 answered
+- **Validated**: false
+
+## Open Questions (Iteration 1)
+
+### Q1
+**Question**: Which desktop runtime should the MVP use on Windows?
+**Why This Matters**: This changes the scaffold and integration boundary for later tickets.
+**Recommended Default**: Use Tauri for the MVP unless native constraints force Electron.
+**Scope Impact**: Must
+**Status**: unanswered
+EOF
+
+  run _list_unanswered_questions "$file"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'1\tWhich desktop runtime should the MVP use on Windows?\tThis changes the scaffold and integration boundary for later tickets.\tUse Tauri for the MVP unless native constraints force Electron.\tMust'* ]]
+}
+
+@test "_append_iteration_review writes a structured summary instead of raw validator markdown" {
+  file="$TEST_PROJECT_DIR/development_plan.md"
+  cat > "$file" <<'EOF'
+# Development Plan
+
+## Metadata
+- **Run ID**: 001
+- **Iteration**: 1/3
+- **Status**: questions_generated
+- **Questions**: 1 total, 1 answered
+- **Validated**: false
+EOF
+
+  run _append_iteration_review "$file" "1" "3" "questions_generated" "1" "2"
+  [ "$status" -eq 0 ]
+  grep -q '^## Iteration Review (1/3)$' "$file"
+  grep -q '^### Outcome$' "$file"
+  grep -q 'Added 2 follow-up question(s) for the next iteration\.' "$file"
+  run grep -q '## Clarifying Questions' "$file"
+  [ "$status" -eq 1 ]
+}

@@ -1,0 +1,102 @@
+[
+  {
+    "id": 1,
+    "title": "Bootstrap Windows Desktop Shell",
+    "description": "## Project Context\nTrackShift is a Windows-local MVP for opening a video, editing track volume over time, previewing the result, and exporting a corrected video without any backend service.\n\n## Ticket Context\nOwn the first runnable desktop shell and renderer bootstrap so the project has a concrete app frame for later media and UI work. This ticket should choose the simplest mature local runtime, wire the renderer entrypoint, and leave a clear path for invoking local media processing.\n\n## Acceptance Criteria\n- The repo contains a runnable desktop app shell suitable for a Windows-first MVP.\n- The renderer entrypoint loads successfully in local development.\n- The shell can invoke or prepare to invoke local media-processing commands without introducing a backend service.\n\n## Local Verification\n- Start the app locally and confirm the desktop window opens with the renderer entrypoint loaded.",
+    "disciplines": ["Architecture"],
+    "type": "Feature",
+    "size": "L",
+    "priority": "P0",
+    "dependencies": []
+  },
+  {
+    "id": 2,
+    "title": "Create Edit Session Model",
+    "description": "## Project Context\nTrackShift needs a local edit model that supports per-track volume control points, timeline regions, preview playback, and export.\n\n## Ticket Context\nOwn the implementation-enabling model for imported media, discovered tracks, timeline bounds, control points, and derived gain segments. Keep the model small and biased toward the first happy path rather than autosave or collaboration features.\n\n## Acceptance Criteria\n- A concrete session or domain model exists for imported videos, audio tracks, control points, and gain-adjusted regions.\n- The model is specific enough for Core to apply edits and for Frontend to render editable track timelines.\n- The design explicitly excludes backend or cloud persistence assumptions for the MVP.\n\n## Local Verification\n- Add a small local smoke check or fixture that constructs the model for a sample imported track and validates control-point ordering.",
+    "disciplines": ["Architecture"],
+    "type": "Task",
+    "size": "M",
+    "priority": "P0",
+    "dependencies": [1]
+  },
+  {
+    "id": 3,
+    "title": "Implement Media Import and Track Discovery",
+    "description": "## Project Context\nTrackShift must open a local video and surface its distinct audio tracks so the user can edit them on a timeline.\n\n## Ticket Context\nOwn the in-process media inspection path that reads a user-selected video, extracts track metadata, and prepares the editing session with discovered audio tracks. This is the foundation for both timeline rendering and later preview/export work.\n\n## Acceptance Criteria\n- The core layer can inspect a local video file and enumerate its available audio tracks.\n- Track metadata is returned in the session model used by the rest of the app.\n- Failure cases for unreadable or unsupported files return actionable local errors.\n\n## Local Verification\n- Run a local smoke command or test against a sample media fixture and confirm at least one discovered audio track is returned.",
+    "disciplines": ["Core"],
+    "type": "Feature",
+    "size": "L",
+    "priority": "P0",
+    "dependencies": [1, 2]
+  },
+  {
+    "id": 4,
+    "title": "Build Timeline and Waveform Representation",
+    "description": "## Project Context\nUsers need to see track structure over time before they can place control points and adjust segment volume.\n\n## Ticket Context\nOwn the derived data needed to represent track timing, basic waveform or amplitude summaries, and the timeline coordinates used by the editing UI. Keep the representation lightweight but stable enough for pinned point editing.\n\n## Acceptance Criteria\n- The core layer produces timeline-ready data for each discovered audio track.\n- The derived representation can map media time ranges to editable UI coordinates.\n- The output is compatible with the edit-session model and preview/export flows.\n\n## Local Verification\n- Generate timeline data for a sample file and confirm the produced ranges or waveform summaries line up with the track duration.",
+    "disciplines": ["Core"],
+    "type": "Task",
+    "size": "L",
+    "priority": "P1",
+    "dependencies": [2, 3]
+  },
+  {
+    "id": 5,
+    "title": "Apply Point-Based Gain Envelopes for Preview",
+    "description": "## Project Context\nTrackShift must let a user change only a portion of a track by placing control points and adjusting volume between them.\n\n## Ticket Context\nOwn the gain-envelope application logic that turns control points into per-segment volume changes and makes those edits available to the preview pipeline. This ticket should keep the work in-process and avoid introducing backend-style abstractions.\n\n## Acceptance Criteria\n- Control points can be converted into ordered gain segments for an audio track.\n- The preview pipeline can consume the gain-envelope output for edited tracks.\n- The implementation handles unchanged sections before and after the edited region without affecting them.\n\n## Local Verification\n- Run a focused local test that feeds control points into the gain logic and verifies the resulting segments and volumes.",
+    "disciplines": ["Core"],
+    "type": "Feature",
+    "size": "L",
+    "priority": "P1",
+    "dependencies": [2, 3, 4]
+  },
+  {
+    "id": 6,
+    "title": "Implement Corrected Video Render Pipeline",
+    "description": "## Project Context\nTrackShift must produce a corrected output video after the user edits track levels over time.\n\n## Ticket Context\nOwn the local render/export implementation that applies the current track gain automation and writes a corrected output video. This is the backing implementation for the export controls already present in the UI and should stay fully in-process.\n\n## Acceptance Criteria\n- The core layer can render a corrected local video file from the current edited session.\n- The render path applies the requested gain changes without introducing unrelated video edits.\n- Export failures return actionable local errors that the UI can surface.\n\n## Local Verification\n- Run a local export smoke test against a sample edited session and confirm a corrected output artifact is produced.",
+    "disciplines": ["Core"],
+    "type": "Feature",
+    "size": "XL",
+    "priority": "P0",
+    "dependencies": [3, 5]
+  },
+  {
+    "id": 7,
+    "title": "Build Video Open Workflow",
+    "description": "## Project Context\nThe first TrackShift user journey starts with selecting a local video file from the Windows desktop app.\n\n## Ticket Context\nOwn the user-facing import flow, including an obvious open action and a drag-and-drop path where practical. The workflow should hand the selected file to the local media import logic and surface basic loading or error states.\n\n## Acceptance Criteria\n- The UI provides a clear way to open a local video file.\n- The selected file is handed off to the import pipeline and updates the app state.\n- The UI shows a basic loading or error state for failed imports.\n\n## Local Verification\n- Open the app locally, choose a sample video, and confirm the UI transitions into the loaded-track workflow.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P0",
+    "dependencies": [1, 3]
+  },
+  {
+    "id": 8,
+    "title": "Render Track Timeline View",
+    "description": "## Project Context\nUsers need to see the imported audio tracks laid out over time before they can make targeted edits.\n\n## Ticket Context\nOwn the main editing surface that renders each discovered track with timeline or waveform information from the core layer. This ticket should establish the visual structure for editing without drifting into backend or generic dashboard work.\n\n## Acceptance Criteria\n- The UI renders the discovered audio tracks in a timeline-oriented editing view.\n- Track duration and waveform or amplitude data are visible enough to guide edits.\n- The layout supports multiple tracks without hiding the video-editing focus of the app.\n\n## Local Verification\n- Load a sample video locally and confirm the timeline view renders all discovered tracks with stable timing information.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "L",
+    "priority": "P1",
+    "dependencies": [4, 7]
+  },
+  {
+    "id": 9,
+    "title": "Add Volume Control Point Editing",
+    "description": "## Project Context\nSelective audio correction depends on letting the user place and adjust control points on a track instead of changing the entire track globally.\n\n## Ticket Context\nOwn the editing interactions for adding, moving, and removing pinned control points and for visually communicating the affected volume region. This ticket should connect the editing gestures to the gain-envelope model from Core.\n\n## Acceptance Criteria\n- Users can add control points to a track and adjust the targeted region's volume.\n- The UI updates the visible envelope or affected region as points move.\n- Edits are reflected in the session state used for preview and export.\n\n## Local Verification\n- Interactively place control points in the local app and confirm the edited region and stored gain values update as expected.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "L",
+    "priority": "P0",
+    "dependencies": [5, 8]
+  },
+  {
+    "id": 10,
+    "title": "Wire Preview and Export Controls",
+    "description": "## Project Context\nThe TrackShift happy path ends when the user can preview the edit and export a corrected file from the same interface.\n\n## Ticket Context\nOwn the playback and export controls that connect the editing surface to preview behavior and the export pipeline. The UI should make it obvious how to review the current edit and save a corrected output video.\n\n## Acceptance Criteria\n- The UI exposes preview controls that reflect the current edited session.\n- The UI exposes an export action that triggers the corrected-video render path.\n- Users receive clear success or failure feedback for preview and export actions.\n\n## Local Verification\n- Use the local app to preview an edited segment and trigger an export, then confirm the UI reports the result of both actions.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P0",
+    "dependencies": [6, 8, 9]
+  }
+]

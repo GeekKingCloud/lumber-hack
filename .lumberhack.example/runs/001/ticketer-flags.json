@@ -1,0 +1,58 @@
+[
+  {
+    "discipline": "Architecture",
+    "slice": "Bootstrap Windows Desktop Shell",
+    "flags": []
+  },
+  {
+    "discipline": "Architecture",
+    "slice": "Create Edit Session Model",
+    "flags": []
+  },
+  {
+    "discipline": "Core",
+    "slice": "Implement Media Import and Track Discovery",
+    "flags": []
+  },
+  {
+    "discipline": "Core",
+    "slice": "Build Timeline and Waveform Representation",
+    "flags": []
+  },
+  {
+    "discipline": "Core",
+    "slice": "Apply Point-Based Gain Envelopes for Preview",
+    "flags": []
+  },
+  {
+    "discipline": "Core",
+    "slice": "Implement Corrected Video Render Pipeline",
+    "flags": []
+  },
+  {
+    "discipline": "Frontend",
+    "slice": "Build Video Open Workflow",
+    "flags": []
+  },
+  {
+    "discipline": "Frontend",
+    "slice": "Render Track Timeline View",
+    "flags": []
+  },
+  {
+    "discipline": "Frontend",
+    "slice": "Add Volume Control Point Editing",
+    "flags": []
+  },
+  {
+    "discipline": "Frontend",
+    "slice": "Wire Preview and Export Controls",
+    "flags": [
+      {
+        "kind": "timing_risk",
+        "summary": "Ticket mixes UI with controller or runtime wiring",
+        "details": "Bias this ticket one size tier upward or split it more narrowly because it combines user-visible UI work with controller or runtime integration."
+      }
+    ]
+  }
+]

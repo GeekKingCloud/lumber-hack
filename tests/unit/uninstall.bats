@@ -1,0 +1,78 @@
+#!/usr/bin/env bats
+# tests/unit/uninstall.bats — tests for uninstall.sh
+
+setup() {
+  TEST_ROOT="$(mktemp -d)"
+  HOME_DIR="$TEST_ROOT/home"
+  mkdir -p "$HOME_DIR/.local/bin" "$HOME_DIR/.lumberhack"
+  touch "$HOME_DIR/.local/bin/lumberhack" "$HOME_DIR/.local/bin/lh"
+  touch "$HOME_DIR/.local/bin/lumberhack.cmd" "$HOME_DIR/.local/bin/lh.cmd"
+}
+
+teardown() {
+  [[ -n "${TEST_ROOT:-}" ]] && rm -rf "$TEST_ROOT"
+}
+
+@test "uninstall removes launcher but keeps install directory without tty confirmation" {
+  run env \
+    HOME="$HOME_DIR" \
+    bash "$BATS_TEST_DIRNAME/../../uninstall.sh" --quiet
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [[ ! -e "$HOME_DIR/.local/bin/lumberhack" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lumber" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lh" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lumberhack.cmd" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lh.cmd" ]]
+  [[ -d "$HOME_DIR/.lumberhack" ]]
+}
+
+@test "uninstall succeeds when the launcher is already absent" {
+  rm -f "$HOME_DIR/.local/bin/lumberhack" "$HOME_DIR/.local/bin/lh"
+  rm -f "$HOME_DIR/.local/bin/lumberhack.cmd" "$HOME_DIR/.local/bin/lh.cmd"
+
+  run env \
+    HOME="$HOME_DIR" \
+    bash "$BATS_TEST_DIRNAME/../../uninstall.sh" --quiet
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [[ ! -e "$HOME_DIR/.local/bin/lumberhack" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lh" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lumberhack.cmd" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lh.cmd" ]]
+  [[ -d "$HOME_DIR/.lumberhack" ]]
+}
+
+@test "uninstall succeeds when the install directory is already absent" {
+  rm -rf "$HOME_DIR/.lumberhack"
+
+  run env \
+    HOME="$HOME_DIR" \
+    bash "$BATS_TEST_DIRNAME/../../uninstall.sh" --quiet
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [[ ! -e "$HOME_DIR/.local/bin/lumberhack" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lh" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lumberhack.cmd" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lh.cmd" ]]
+  [[ ! -d "$HOME_DIR/.lumberhack" ]]
+}
+
+@test "uninstall --help is rejected" {
+  run bash "$BATS_TEST_DIRNAME/../../uninstall.sh" --help
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Error: unknown option for uninstall: --help"* ]]
+}
+
+@test "uninstall rejects json flags" {
+  run bash "$BATS_TEST_DIRNAME/../../uninstall.sh" --json
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Error: unknown option for uninstall: --json"* ]]
+
+  run bash "$BATS_TEST_DIRNAME/../../uninstall.sh" -j
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Error: unknown option for uninstall: -j"* ]]
+}

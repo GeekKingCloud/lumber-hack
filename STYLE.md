@@ -1,0 +1,217 @@
+# Lumberhack Development Style Guide
+
+This guide is for contributors working on lumberhack itself. `README.md` is the user contract; `AGENTS.md` is the agent-facing contract.
+
+## Architecture
+
+- `lumberhack.sh` is the top-level dispatcher and interactive menu.
+- Each user-facing command lives in its own `*.sh` script.
+- Shared bootstrap and project resolution helpers live in `funcs/helpers.sh`.
+- Output mode and rendering live in `funcs/output.sh` and `funcs/prints.sh`.
+- Config loading and config mutation live in `funcs/config.sh`.
+- Run lifecycle and run path helpers live in `funcs/runs.sh`.
+- Assessment document parsing and mutation live in `funcs/assessment.sh`.
+- Prompt assembly lives in `funcs/prompt_context.sh`.
+- Pipeline orchestration and stage prerequisites live in `funcs/pipeline.sh`.
+- Ticket contract and flag helpers live in `funcs/tickets.sh`.
+
+## Source of Truth
+
+- The shipped CLI in `lumberhack.sh` is the public contract.
+- Keep command names, options, and examples in sync across:
+  - `lumberhack.sh`
+  - each command file header comment
+  - `README.md`
+  - `AGENTS.md`
+- Do not document commands, files, flags, or workflows that do not exist in the current codebase.
+
+## Shell Standards
+
+### Required structure for project-aware commands
+
+Use this pattern unless the script is truly standalone:
+
+1. Start with `set -euo pipefail`.
+2. Source `funcs/helpers.sh`.
+3. Call `_setup` before touching project state.
+4. Use banner comments for major sections.
+5. Keep the file header in this order: title line, `Usage:`, then examples/options blocks.
+
+Standalone scripts such as `install.sh` and `uninstall.sh` may stay self-contained, but should still follow the same header/comment style.
+
+### Layout and alignment
+
+- Treat aligned text as part of the house style, not incidental formatting.
+- Treat any visually aligned block as adjacent vertical lists, not one padded left blob.
+- In shell `case` arms, help listings, command menus, comment headers, flag groups, and other columnar blocks, start the next column exactly 2 spaces after the longest item in the previous column.
+- In `|`-separated command and options tables, align rows so the description column stays readable.
+- In `case` arms that assign `CMD=...`, align the assignment column 2 spaces after the longest matcher pattern in that contiguous block.
+- In flag-parsing `case "$1"` blocks, a tiny `--help|-h` arm may stay one line, but other flag arms should prefer multi-line bodies for readability when they set state or shift arguments.
+- Apply the same scan-friendly alignment to Markdown tables in `README.md`, `AGENTS.md`, and `tests/README.md`.
+- Human-facing command lists use aligned columns plus an em dash before the description.
+- Banner framing should prefer ASCII boxes that match the actual CLI output.
+- Section dividers, spinners, and other terminal affordances should stay ASCII-only unless there is a strong compatibility reason not to.
+
+### Module headers
+
+- Shared `funcs/*.sh` files should start with a one-line purpose comment after the shebang.
+- If a file is re-source guarded, keep the purpose comment above the guard so the file still reads cleanly at the top.
+- Aggregator modules should use a banner comment before sourced submodule blocks.
+
+Example — simple two-column list:
+
+```text
+printf '  0) init       — Initialise .lumberhack/ in current directory\n'
+printf '  1) scan       — Step 0: scan or distill current project context\n'
+printf '  2) slice      — Step 3: create dependency-ordered ticket slices\n'
+```
+
+Example — aligned `case` block:
+
+```bash
+case "$choice" in
+  0|init)           CMD="init"       ;;
+  1|scan)           CMD="scan"       ;;
+  4|slice)          CMD="slice"      ;;
+esac
+```
+
+Example — readable flag parser:
+
+```bash
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
+    --run)
+      run_selector="$2"
+      shift 2 ;;
+    --json)
+      json=1
+      shift ;;
+  esac
+done
+```
+
+### Naming
+
+- Internal helpers use an underscore prefix: `_setup`, `_error`
+- Public display helpers use clear names: `print_banner`, `print_section`
+- Constants are uppercase
+- Regular variables use `snake_case`
+- Function-scoped variables should be `local` whenever possible
+- Runtime control flags parsed from CLI options should stay in local `snake_case` variables where possible.
+- If script-level plumbing must be exported between modules, set it explicitly from parsed CLI state in the same command path, and name it so it cannot be mistaken for a supported config key or ambient global knob.
+- Do not let pre-existing environment variables change command behavior unless they are documented public config or standard OS runtime inputs.
+
+### Error handling
+
+- Prefer `_error "message"` for fatal script errors.
+- Print a short hint before `_error` when the fix is actionable.
+- Do not add `exit 1` after `_error`; it already exits.
+- Exit from main scripts on failure; do not rely on fallthrough after a fatal error.
+
+### Quoting and spacing
+
+- Quote variable expansions.
+- Use `name=value`, never `name = value`.
+- Keep conditional spacing consistent: `[[ "$value" == "x" ]]`
+- Keep file operations scoped to `.lumberhack/` unless a script is explicitly a machine-level installer/updater.
+- When `jq -r` output flows back into shell variables, loops, prompts, or comparisons, use shared normalization helpers instead of assuming LF-only text.
+
+### Output and JSON
+
+- Prefer `_outf` for non-error human output so quiet mode works everywhere.
+- Keep machine-readable output behind `--json`.
+- When a command supports `--json`, keep the human output path and JSON output path both tested.
+- Do not read hidden Lumberhack behavior from ambient env. CLI behavior comes from explicit args, `.lumberhack/config.env`, or standard OS runtime environment.
+
+## Isolation Rules
+
+- Core Lumberhack code must not reference Reef, Octopush, or Goldfish.
+- Ticket-manager integrations live under `adapters/ticket_managers/<adapter>/adapter.sh` plus `AGENTS.md` and optional adapter config.
+- Coding-agent integrations live under `adapters/coding_agents/<adapter>/adapter.sh`; core must treat `CODING_AGENT` as an opaque adapter selector.
+- Lumberhack emits the canonical ticket schema, but core must not hardcode ticket-manager adapter behavior.
+
+## Shared Runtime Rules
+
+- Mutable runtime defaults live in `funcs/config_vars.sh`.
+- Project `config.env` files are inert key/value input. Do not source project-owned config files; parse them through `funcs/config.sh`.
+- `funcs/helpers.sh` should stay a thin bootstrap that discovers the repo root, provides interactive shell primitives, and sources shared modules.
+- Core Lumberhack shell code requires Bash 4.3 or newer and must stay portable across normal modern Bash environments. Do not introduce `flock`, `timeout`, `gtimeout`, `sort -V`, or Python fallbacks when a Bash-native implementation will do.
+- Do not hardcode absolute machine paths, usernames, WSL bridges, or repo-external temp locations into runtime code or permanent tests.
+- `curl` is acceptable for explicit bootstrap commands. Do not execute remote installers from update or normal run/pipeline commands.
+- Stage runtime budgets use `PIPELINE_TIMEOUT_*`; coding-agent timeout wrap-up uses `PIPELINE_WRAPUP_TIMEOUT_SECONDS`.
+- Keep project resolution behavior consistent:
+  - `update --walk` enables parent-directory walking
+- Repo-local `bin/` wrappers are not part of the tracked public contract. Tests must create their own wrappers or use install-generated ones.
+- `--run <id|latest>` is the stage-targeting contract for `assess`, `delegate`, `slice`, `ticketer`, `realign`, `apply`, and `run`.
+
+## Pipeline Expectations
+
+- `scan` creates a new run and invokes the configured coding agent to inspect the repo or distill a `--from`/`--form` context source, then refreshes the portable `project-context/analysis.md` and `project-context/metadata.json` bundle plus compatibility `project_context.md` and `scan_metadata.json` files.
+- `scan` does not accept the future-state concept; `assess [concept]` owns it.
+- `run` must operate on one run directory for the whole invocation.
+- `run --run latest` resumes an existing run instead of creating a new one.
+- `run` may stop after assessment with a partial status when answers are still needed.
+- `development_plan.md` is the canonical planning artifact for assessment findings, questions, answers, and iteration history.
+- `run --skip` is artifact-aware and accepts comma-separated and space-separated stage names after a single `--skip`.
+- `ticketer` writes the provisional queue to `unapproved_tickets.json`.
+- `realign` is the single semantic approval gate before apply and writes the final `tickets.json`.
+- `apply` imports tickets through the selected adapter and records structured history in `meta.json`.
+- Core Lumberhack must not know about Reef, Octopush, or Goldfish.
+- `validated` and `max_iteration_reached` are both acceptable delegation states.
+
+## Testing
+
+Use explicit suites:
+
+```bash
+bats tests/unit
+bats tests/unit/adapters
+```
+
+Do not rely on `bats tests/` as the primary contributor workflow unless discovery is fixed.
+
+### Test conventions
+
+- Keep tests isolated with `tests/helpers/setup.bash`
+- Tests should assert both exit status and user-visible behavior
+- Use a test coding-agent adapter for `scan`, `assess`, `delegate`, `slice`, `ticketer`, coding-agent repair/check paths, and `run` tests that cover those stages. Use a test ticket-manager adapter for `apply`.
+- Source `funcs/json.sh` when a sourced helper test needs JSON extraction helpers.
+- Prefer fixtures in `tests/fixtures/ai_responses/`
+- Keep prompt and adapter fixtures where their scope lives. Runtime prompt assets used by Lumberhack belong in `prompts/`; prompts created only for tests belong under `tests/`.
+- If every coding-agent adapter test uses the same test prompt, keep one shared fixture under `tests/unit/adapters/coding_agents/`. If a prompt is specific to one adapter, keep it in that adapter's own test folder.
+- Adapter-specific executable test doubles belong in the specific adapter test folder they support. Extensionless files are acceptable when the fixture intentionally mimics an installed command name.
+- Keep raw model responses separate from synthesized saved artifacts and document the distinction when fixtures are regenerated.
+- Add regression tests for every runtime bug you fix
+- Add regression tests for every new public flag, config contract, or run-selection path
+- Prefer fixtures for stable baseline state, then override inline only for scenario-specific data
+- When testing missing-dependency branches, isolate only the tool under test. Do not accidentally remove `bash` or other approved baseline tools while constructing the fixture environment.
+- Prefer fixtures and mock commands on `PATH` over hidden production env overrides.
+
+## Documentation
+
+- `README.md` is for end users of the shipped CLI.
+- `AGENTS.md` is for agents using the same shipped CLI.
+- `STYLE.md` is for contributors to the repo.
+- `tests/README.md` is for contributor test workflow and layout.
+- `CHANGELOG.md` records user-visible behavior changes, installer/update expectations, and portability-impacting changes.
+- Keep runtime examples visually consistent with the real CLI output.
+- Keep help text, ASCII banner output, and section renderings visually consistent with the shipped CLI.
+- Comments should explain intent, invariants, or tricky data flow. Avoid diary-style comments.
+
+If a behavior is removed, rewrite the docs in the same change. If a behavior is added, add a test in the same change.
+
+## Performance
+
+- Optimize for clarity first, then measure.
+- When adding jq-heavy logic, prefer a single pass with explicit helpers over repeated shell subprocess chains.
+- Keep prompt assembly, assessment mutation, and ticket merging in shared helpers instead of duplicating those flows across commands.
+
+## Current Non-Goals
+
+These are not part of the current contributor contract and should not be documented as real features unless implemented:
+
+- `release.sh`
+- `config.toml`
+- alternate agent-only command surfaces
