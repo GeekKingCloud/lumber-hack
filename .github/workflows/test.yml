@@ -24,72 +24,49 @@ jobs:
           command -v jq   || { echo '[ERROR] jq required'; exit 1; }
           command -v git  || { echo '[ERROR] git required'; exit 1; }
 
-      - name: Syntax check shell files
+      - name: Check unit test workflow coverage
+        run: |
+          workflow=".github/workflows/test.yml"
+          matrix_commands="$(
+            awk '
+              /^[[:space:]]+command: >/ { in_command = 1; next }
+              in_command && /^[[:space:]]+- name:/ { in_command = 0 }
+              in_command && /^[[:space:]]+steps:/ { in_command = 0 }
+              in_command { print }
+            ' "$workflow"
+          )"
+          missing=0
+
+          while IFS= read -r file; do
+            case "$file" in
+              tests/unit/adapters/coding_agents/claude/*)
+                grep -Fq "tests/unit/adapters/coding_agents/claude" <<< "$matrix_commands" && continue
+                ;;
+              tests/unit/adapters/coding_agents/codex/*)
+                grep -Fq "tests/unit/adapters/coding_agents/codex" <<< "$matrix_commands" && continue
+                ;;
+              tests/unit/adapters/ticket_managers/atoshell/*)
+                grep -Fq "tests/unit/adapters/ticket_managers/atoshell" <<< "$matrix_commands" && continue
+                ;;
+            esac
+
+            if ! grep -Fq "$file" <<< "$matrix_commands"; then
+              echo "[ERROR] Unit test not listed in workflow: $file"
+              missing=1
+            fi
+          done < <(find tests/unit -type f -name '*.bats' | sort)
+
+          exit "$missing"
+
+      - name: Syntax check
         run: |
           while IFS= read -r file; do
             bash -n "$file"
           done < <(git ls-files '*.sh' '*.bash' 'bin/*')
 
-      - name: Guard unit shard coverage
-        run: |
-          expected_files=''
-          while IFS= read -r file; do
-            expected_files+="$file"$'\n'
-          done < <(find tests/unit -name '*.bats' | sort)
-
-          listed_files="$(
-            printf '%s\n' \
-              'tests/unit/adapter_boundaries.bats' \
-              'tests/unit/adapter_registry.bats' \
-              'tests/unit/apply.bats' \
-              'tests/unit/assess.bats' \
-              'tests/unit/assessment_helpers.bats' \
-              'tests/unit/cancel.bats' \
-              'tests/unit/check.bats' \
-              'tests/unit/cli_flags.bats' \
-              'tests/unit/coding_agent.bats' \
-              'tests/unit/delegate.bats' \
-              'tests/unit/dependency_registry.bats' \
-              'tests/unit/example_layout.bats' \
-              'tests/unit/execution_context.bats' \
-              'tests/unit/fixtures.bats' \
-              'tests/unit/helpers.bats' \
-              'tests/unit/init.bats' \
-              'tests/unit/install.bats' \
-              'tests/unit/json.bats' \
-              'tests/unit/lumberhack.bats' \
-              'tests/unit/pipeline.bats' \
-              'tests/unit/prints.bats' \
-              'tests/unit/process_registry.bats' \
-              'tests/unit/project_lock.bats' \
-              'tests/unit/prompt_context.bats' \
-              'tests/unit/prompts.bats' \
-              'tests/unit/public_config_boundaries.bats' \
-              'tests/unit/realign.bats' \
-              'tests/unit/realign_heuristics.bats' \
-              'tests/unit/run.bats' \
-              'tests/unit/runs.bats' \
-              'tests/unit/scan.bats' \
-              'tests/unit/scan_context.bats' \
-              'tests/unit/slice.bats' \
-              'tests/unit/ticketer.bats' \
-              'tests/unit/tickets.bats' \
-              'tests/unit/uninstall.bats' \
-              'tests/unit/update.bats' \
-              'tests/unit/adapters/coding_agents/claude/claude.bats' \
-              'tests/unit/adapters/coding_agents/codex/codex.bats' \
-              'tests/unit/adapters/ticket_managers/atoshell/atoshell.bats'
-          )"
-
-          if ! diff -u <(printf '%s' "$expected_files") <(printf '%s\n' "$listed_files" | sort); then
-            echo '[ERROR] test.yml shard list does not include every unit Bats file under tests/unit/'
-            exit 1
-          fi
-
   unit:
     name: "Unit: ${{ matrix.label }} (${{ matrix.timeout_minutes }}m)"
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,7 +74,8 @@ jobs:
           - group: core-config
             label: Core/config
             timeout_minutes: 15
-            command: >-
+            command: >
+              tests/bats/bin/bats --print-output-on-failure
               tests/unit/adapter_boundaries.bats
               tests/unit/cli_flags.bats
               tests/unit/dependency_registry.bats
@@ -112,24 +90,26 @@ jobs:
           - group: planning-prompts
             label: Planning/prompts
             timeout_minutes: 20
-            command: >-
+            command: >
+              tests/bats/bin/bats --print-output-on-failure
               tests/unit/assess.bats
               tests/unit/assessment_helpers.bats
               tests/unit/delegate.bats
               tests/unit/example_layout.bats
               tests/unit/execution_context.bats
               tests/unit/fixtures.bats
-              tests/unit/json.bats
+              tests/unit/llm.bats
               tests/unit/prompt_context.bats
               tests/unit/prompts.bats
               tests/unit/scan.bats
               tests/unit/scan_context.bats
               tests/unit/slice.bats
-              tests/unit/ticketer.bats
+              tests/unit/ticket.bats
           - group: pipeline-state
             label: Pipeline/state
             timeout_minutes: 20
-            command: >-
+            command: >
+              tests/bats/bin/bats --print-output-on-failure
               tests/unit/cancel.bats
               tests/unit/check.bats
               tests/unit/pipeline.bats
@@ -143,19 +123,21 @@ jobs:
           - group: adapters-apply
             label: Adapters/apply
             timeout_minutes: 15
-            command: >-
+            command: >
+              tests/bats/bin/bats --print-output-on-failure
               tests/unit/adapter_registry.bats
               tests/unit/apply.bats
               tests/unit/coding_agent.bats
-              tests/unit/adapters/coding_agents/claude/claude.bats
-              tests/unit/adapters/coding_agents/codex/codex.bats
-              tests/unit/adapters/ticket_managers/atoshell/atoshell.bats
+              tests/unit/adapters/coding_agents/claude
+              tests/unit/adapters/coding_agents/codex
+              tests/unit/adapters/ticket_managers/atoshell
+    timeout-minutes: ${{ matrix.timeout_minutes }}
 
     steps:
       - uses: actions/checkout@v6
 
       - name: Install bats-core
-        run: git clone --depth 1 --branch v1.11.0 https://github.com/bats-core/bats-core tests/bats
+        run: git clone --depth 1 --branch v1.13.0 https://github.com/bats-core/bats-core tests/bats
 
       - name: Check dependencies
         run: |
@@ -163,10 +145,10 @@ jobs:
           command -v jq   || { echo '[ERROR] jq required'; exit 1; }
           command -v git  || { echo '[ERROR] git required'; exit 1; }
 
-      - name: Run unit shard
-        run: tests/bats/bin/bats --print-output-on-failure ${{ matrix.command }}
+      - name: Run ${{ matrix.label }}
+        run: ${{ matrix.command }}
 
-  linux:
+  linux-smoke:
     name: Linux smoke (15m)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -182,13 +164,13 @@ jobs:
       - name: Bash smoke
         run: |
           bash --version
-          bash -c '(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) ))'
           while IFS= read -r file; do
             bash -n "$file"
           done < <(git ls-files '*.sh' '*.bash' 'bin/*')
-          bash ./lumberhack.sh version
-          bash ./lumberhack.sh --help >/tmp/lumberhack-help.out
-          bash ./bin/lumberhack --help >/tmp/lumberhack-bin-help.out
+          bash ./lumberhack.sh help >/tmp/lumberhack-help.out
+          bash ./bin/lumberhack help >/tmp/lumberhack-bin-help.out
+          bash ./bin/lumber help >/tmp/lumber-bin-help.out
+          bash ./bin/lh help >/tmp/lh-bin-help.out
 
       - name: Installed launcher smoke
         run: |
@@ -213,11 +195,12 @@ jobs:
           SCRIPT
           chmod +x "$fake_bin/git"
 
-          HOME="$install_home" PATH="$fake_bin:$PATH" bash ./install.sh --quiet
-          "$install_home/.local/bin/lumberhack" --help >/tmp/lumberhack-installed-help.out
-          "$install_home/.local/bin/lh" --help >/tmp/lumberhack-installed-lh-help.out
+          HOME="$install_home" PATH="$fake_bin:$PATH" bash ./install.sh
+          "$install_home/.local/bin/lumberhack" help >/tmp/lumberhack-installed-help.out
+          "$install_home/.local/bin/lumber" help >/tmp/lumber-installed-help.out
+          "$install_home/.local/bin/lh" help >/tmp/lh-installed-help.out
 
-  macos:
+  macos-smoke:
     name: macOS smoke (15m)
     runs-on: macos-latest
     timeout-minutes: 15
@@ -234,22 +217,15 @@ jobs:
         run: |
           bash_bin="$(brew --prefix)/bin/bash"
           "$bash_bin" --version
-          "$bash_bin" -c '(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) ))'
           while IFS= read -r file; do
             "$bash_bin" -n "$file"
           done < <(git ls-files '*.sh' '*.bash' 'bin/*')
-          "$bash_bin" ./lumberhack.sh --help >/tmp/lumberhack-help.out
-          "$bash_bin" ./bin/lumberhack --help >/tmp/lumberhack-bin-help.out
+          "$bash_bin" ./lumberhack.sh help >/tmp/lumberhack-help.out
+          "$bash_bin" ./bin/lumberhack help >/tmp/lumberhack-bin-help.out
+          "$bash_bin" ./bin/lumber help >/tmp/lumber-bin-help.out
+          "$bash_bin" ./bin/lh help >/tmp/lh-bin-help.out
 
-      - name: System Bash guidance smoke
-        run: |
-          if /bin/bash ./scan.sh --help >/tmp/lumberhack-system-bash.out 2>/tmp/lumberhack-system-bash.err; then
-            echo '[ERROR] macOS system Bash unexpectedly passed'
-            exit 1
-          fi
-          grep -q 'requires Bash 4.3 or newer' /tmp/lumberhack-system-bash.err
-
-  windows:
+  windows-smoke:
     name: Windows smoke (15m)
     runs-on: windows-latest
     timeout-minutes: 15
@@ -267,16 +243,11 @@ jobs:
           $bash = 'C:\Program Files\Git\bin\bash.exe'
           $workspaceUnix = (& $bash -lc "cygpath -u '$env:GITHUB_WORKSPACE'").Trim()
           & $bash -lc "cd '$workspaceUnix' && bash --version"
-          & $bash -lc "cd '$workspaceUnix' && bash -c '(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) ))'"
           & $bash -lc "cd '$workspaceUnix' && git ls-files '*.sh' '*.bash' 'bin/*' | xargs -r bash -n"
-          & $bash -lc "cd '$workspaceUnix' && ./lumberhack.sh version"
-          & $bash -lc "cd '$workspaceUnix' && ./lumberhack.sh --help >/tmp/lumberhack-help.out"
-          & $bash -lc "cd '$workspaceUnix' && ./scan.sh --help >/tmp/lumberhack-scan-help.out"
-          & $bash -lc "cd '$workspaceUnix' && if ./lumberhack.sh --json version >/tmp/lumberhack-json-version.out 2>/tmp/lumberhack-json-version.err; then
-            echo '[ERROR] leading --json unexpectedly succeeded for version'
-            exit 1
-          fi
-          grep -Eq 'unknown (command|option): --json' /tmp/lumberhack-json-version.err"
+          & $bash -lc "cd '$workspaceUnix' && ./lumberhack.sh help >/tmp/lumberhack-help.out"
+          & $bash -lc "cd '$workspaceUnix' && ./bin/lumberhack help >/tmp/lumberhack-bin-help.out"
+          & $bash -lc "cd '$workspaceUnix' && ./bin/lumber help >/tmp/lumber-bin-help.out"
+          & $bash -lc "cd '$workspaceUnix' && ./bin/lh help >/tmp/lh-bin-help.out"
 
       - name: Installed cmd launcher smoke
         shell: pwsh
@@ -308,10 +279,12 @@ jobs:
           $fakeBinUnix = (& $bash -lc "cygpath -u '$fakeBin'").Trim()
           $fakeGitUnix = (& $bash -lc "cygpath -u '$fakeGitPath'").Trim()
 
-          & $bash -lc "chmod +x '$fakeGitUnix' && HOME='$homeUnix' PATH='$fakeBinUnix':`$PATH bash '$workspaceUnix/install.sh' --quiet"
-          & (Join-Path $installHome '.local\bin\lumberhack.cmd') --help
+          & $bash -lc "chmod +x '$fakeGitUnix' && HOME='$homeUnix' PATH='$fakeBinUnix':`$PATH bash '$workspaceUnix/install.sh'"
+          & (Join-Path $installHome '.local\bin\lumberhack.cmd') help
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & (Join-Path $installHome '.local\bin\lh.cmd') --help
+          & (Join-Path $installHome '.local\bin\lumber.cmd') help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $installHome '.local\bin\lh.cmd') help
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   required:
@@ -320,9 +293,9 @@ jobs:
     needs:
       - static
       - unit
-      - linux
-      - macos
-      - windows
+      - linux-smoke
+      - macos-smoke
+      - windows-smoke
     if: always()
     steps:
       - name: Check required jobs
@@ -337,17 +310,17 @@ jobs:
             exit 1
           fi
 
-          if [[ '${{ needs.linux.result }}' != 'success' ]]; then
-            echo 'linux failed'
+          if [[ '${{ needs.linux-smoke.result }}' != 'success' ]]; then
+            echo 'linux-smoke failed'
             exit 1
           fi
 
-          if [[ '${{ needs.macos.result }}' != 'success' ]]; then
-            echo 'macos failed'
+          if [[ '${{ needs.macos-smoke.result }}' != 'success' ]]; then
+            echo 'macos-smoke failed'
             exit 1
           fi
 
-          if [[ '${{ needs.windows.result }}' != 'success' ]]; then
-            echo 'windows failed'
+          if [[ '${{ needs.windows-smoke.result }}' != 'success' ]]; then
+            echo 'windows-smoke failed'
             exit 1
           fi

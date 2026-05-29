@@ -1,19 +1,19 @@
-# Lumberhack
+# lumber-hack
 
-Lumberhack turns a repository and a product concept into a durable plan and an adapter-ready ticket queue.
+lumber-hack turns a repository and a product concept into a durable plan and an adapter-ready ticket queue.
 
 Pipeline:
 
-1. `scan` inspects the current repository or distills source material and writes `project-context/analysis.md`.
-2. `assess [concept]` interviews the user and writes `development_plan.md`.
+1. `scan` inspects the current repository and writes `project_context.md`.
+2. `assess [concept]` interviews the user and writes `development_plan.md` plus the `spec/` support bundle.
 3. `delegate` creates discipline briefs.
 4. `slice` breaks discipline briefs into ticket-sized slices.
-5. `ticketer` writes draft tickets plus review flags.
+5. `ticket` writes draft tickets plus review flags.
 6. `realign` minimally repairs the draft queue into `tickets.json`.
 7. `apply` imports tickets through the configured adapter.
 8. `check` reports run status, issues, and recommended next steps.
 
-Lumberhack stores artifacts under `.lumberhack/runs/<id>/`. Fresh run IDs are monotonic across active runs and `.lumberhack/aborted-runs/<id>-.../` archives, so archived logs keep their original number and are not overwritten by later runs.
+lumber-hack stores artifacts under `.lumberhack/runs/<id>/`. Fresh run IDs are monotonic across active runs and `.lumberhack/aborted-runs/<id>-.../` archives, so archived logs keep their original number and are not overwritten by later runs.
 
 Project-scoped workflow commands are exclusive per project. If another `lumberhack` command is already active for the same `.lumberhack/`, a new workflow command fails fast instead of racing runtime files.
 
@@ -26,15 +26,9 @@ lumberhack init
 lumberhack run "Build a mobile appointment booking app"
 ```
 
-The shell baseline is `bash` 4.3 or newer, `git`, and `jq`. Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumberhack/config.env`.
-Interactive `lumberhack init` can configure the ticket-manager adapter and coding-agent adapter.
-
-On macOS, the system `/bin/bash` is usually too old. Install modern Bash first:
-
-```bash
-brew install bash jq git
-curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | "$(brew --prefix)/bin/bash"
-```
+The shell baseline is `bash`, `git`, and `jq`. Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumberhack/config.env`.
+Interactive `lumberhack init` can configure the LLM endpoint, ticket-manager adapter, and coding-agent adapter.
+The installed launcher names are `lumberhack`, `lumber`, and `lh`; on Windows, the installer also writes matching `.cmd` wrappers.
 
 On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do not use WSL for this repo.
 
@@ -43,20 +37,41 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 | Command | Purpose |
 |---|---|
 | `init` | Initialize `.lumberhack/` in the current project |
-| `scan` | Create a run and inspect or distill current project context |
+| `scan` | Create a run and inspect current repo state with the coding agent |
 | `assess` | Build the future-state plan through a moderated planning interview |
 | `delegate` | Produce discipline briefs from the validated plan |
 | `slice` | Create dependency-ordered implementation slices |
-| `ticketer` | Generate draft tickets and ticketer flags |
+| `ticket` | Generate draft tickets and ticket flags |
 | `realign` | Minimally repair and approve the draft queue |
 | `apply` | Import approved tickets through configured adapter |
-| `run` | Orchestrate `scan -> assess -> delegate -> slice -> ticketer -> realign -> apply` |
+| `run` | Orchestrate `scan -> assess -> delegate -> slice -> ticket -> realign -> apply` |
 | `check` | Report run status, artifact issues, ticket issues, and next steps |
-| `cancel` | Stop live Lumberhack work recorded for the current project |
+| `cancel` | Stop live lumber-hack work recorded for the current project |
 | `install` | Install the CLI locally |
 | `update` | Update the CLI and sync project files |
 | `uninstall` | Remove local CLI launchers |
 | `version` | Print the CLI version |
+
+## Command Aliases
+
+| Simple       | Lumber alias  | Cyberpunk alias |
+|--------------|---------------|-----------------|
+| `install`    |               |                 |
+| `init`       | `plant`       | `boot`          |
+| `update`     | `whet`        | `patch`         |
+| `uninstall`  | `leave`       | `purge`         |
+| `scan`       | `survey`      | `probe`         |
+| `assess`     | `size`        | `eval`          |
+| `delegate`   | `man`         | `bounce`        |
+| `slice`      | `chop`        | `seg`           |
+| `ticket`     | `tag`         | `map`           |
+| `realign`    | `stack`       | `sync`          |
+| `apply`      | `haul`        | `load`          |
+| `run`        | `hew`         | `execute`       |
+| `check`      | `inspect`     | `ping`          |
+| `cancel`     | `stump`       | `terminate`     |
+
+`ticket` is the canonical ticket-generation command.
 
 ## CLI Contract
 
@@ -66,10 +81,10 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 - `-j` is not supported anywhere.
 - `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run when no selector is provided. Without `--fix`, it only writes a numbered coding-agent report under the selected run. With `--fix`, it may make changes while attempting the report's recommended repair.
 - Non-JSON lifecycle commands reject `--json`.
-- Hidden Lumberhack env knobs are not supported. Behavior comes from CLI args, `.lumberhack/config.env`, or standard OS/runtime environment such as `HOME`, `PATH`, and temp directories.
+- Hidden lumber-hack env knobs are not supported. Behavior comes from CLI args, `.lumberhack/config.env`, or standard OS/runtime environment such as `HOME`, `PATH`, and temp directories.
 - Config values are loaded from `.lumberhack/config.env`; ambient `LUMBERHACK_*` or `LH_*` variables do not override production behavior.
 - The project command lock at `.lumberhack/.lock/command/owner` is diagnostic runtime state, not user configuration.
-- `cancel` is project-scoped. It stops only registered Lumberhack process trees and lock owners for the current project, removes stale records, and does not scan arbitrary OS processes by name.
+- `cancel` is project-scoped. It stops only registered lumber-hack process trees and lock owners for the current project, removes stale records, and does not scan arbitrary OS processes by name.
 
 ## Common Usage
 
@@ -77,14 +92,13 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 
 ```bash
 lumberhack scan
-lumberhack scan --from ./project_context.md
-lumberhack scan --form ./project_context.md
+lumberhack scan --from docs/current-architecture.md --from schemas
 lumberhack scan --json
 ```
 
-`scan` writes the portable `project-context/` bundle, compatibility copies, `execution_memory.md`, and `meta.json`. The portable bundle contains `project-context/analysis.md` as canonical project context and `project-context/metadata.json` as derived structured scan metadata. For compatibility, scan also mirrors those files to `project_context.md` and `scan_metadata.json`. Without `--from`, it uses the selected `CODING_AGENT` adapter to inspect the repository. If the coding-agent adapter is missing, fails, times out, or returns empty findings, `scan` fails loudly.
+`scan` writes `project_context.md`, `scan_metadata.json`, `execution_memory.md`, `project-context/analysis.md`, `project-context/metadata.json`, `project-context/references.json`, and `meta.json`. It uses the selected `CODING_AGENT` adapter to inspect the repository. If the coding-agent adapter is missing, fails, times out, or returns empty findings, `scan` fails loudly.
 
-`scan --from PATH` gives the selected coding agent a current-state context file or folder to read and distill into the same canonical `project-context/analysis.md` shape. If `PATH` is a `project-context/` folder, `analysis.md` is treated as canonical source material and `metadata.json` as supporting derived context. `--form` is accepted as a typo alias for `--from`.
+Use repeated `--from PATH` or `--form PATH` flags to add explicit current-state source material such as existing docs, architecture diagrams, screenshots, schemas, or research notes. Files and folders are both accepted. `--from A --from B` is supported; `--from A B` is not. Source material is summarized into the current project context and copied under `project-context/references/` with a JSON index for later stages. Re-running `scan --from PATH` updates the latest run by default so newly supplied current-state material merges with the existing context instead of creating an unrelated fresh run.
 
 `scan` does not accept the build concept. The concept belongs to `assess`.
 
@@ -92,21 +106,24 @@ lumberhack scan --json
 
 ```bash
 lumberhack assess "Build a mobile appointment app"
+lumberhack assess --from figma-notes.md --from architecture-diagrams "Build a mobile appointment app"
 lumberhack assess --answer
 lumberhack assess --assume
 lumberhack assess --run latest --json "Build a mobile appointment app"
 ```
 
-`assess` writes `development_plan.md`. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, and avoids asking questions that can be answered from the repo or existing artifacts.
+`assess` writes `development_plan.md` and the future-state support bundle under `spec/`. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, and avoids asking questions that can be answered from the repo or existing artifacts.
+
+Use repeated `--from PATH` or `--form PATH` flags to add explicit future-state source material such as Figma notes, concept art, whiteboard exports, architecture diagrams, schemas, proof requirements, or product docs. Files and folders are both accepted. `--from A --from B` is supported; `--from A B` is not. lumber-hack asks the configured coding agent to summarize these sources into `spec/source_context.md` before the assessment LLM runs, then preserves inspectable references under `spec/references/` with `spec/references.json`. The shell validates and copies paths; the agent owns interpretation.
 
 `answers.json` is the transient input for `assess --answer`; the durable planning state lives in `development_plan.md`.
 
-### Delegate, Slice, Ticketer
+### Delegate, Slice, Ticket
 
 ```bash
 lumberhack delegate --json
 lumberhack slice --json
-lumberhack ticketer --json
+lumberhack ticket --json
 ```
 
 `delegate` writes `disciplines.json`.
@@ -117,12 +134,12 @@ lumberhack ticketer --json
 - `slice-flags.json`
 - `slice-flags.md`
 
-`ticketer` writes:
+`ticket` writes:
 
 - `unapproved_tickets.json`
-- `ticketer-flags.json`
-- `ticketer-flags.md`
-- `ticketer-contract-failures.json` when draft tickets need repair guidance
+- `ticket-flags.json`
+- `ticket-flags.md`
+- `ticket-contract-failures.json` when draft tickets need repair guidance
 
 ### Realign
 
@@ -130,7 +147,7 @@ lumberhack ticketer --json
 lumberhack realign --json
 ```
 
-`realign` reads the draft queue and ticketer flags, makes only minimal repairs, and writes `tickets.json`. Serious unresolved concerns are written to `realign-flags.json` and `realign-flags.md` and printed as warnings.
+`realign` reads the draft queue and ticket flags, makes only minimal repairs, and writes `tickets.json`. Serious unresolved concerns are written to `realign-flags.json` and `realign-flags.md` and printed as warnings.
 
 ### Apply
 
@@ -164,13 +181,13 @@ lumberhack check 12 --fix
 lumberhack check --json
 ```
 
-The command asks the selected coding agent to turn the run artifacts into a human-readable report under `.lumberhack/runs/<id>/check_reports/<report-number>/report.md`. It also includes run status, completed pipeline steps, artifact errors, ticket-level contract issues, planning warnings from slice/ticketer/realign flag files, and recommended next commands.
+The command asks the selected coding agent to turn the run artifacts into a human-readable report under `.lumberhack/runs/<id>/check_reports/<report-number>/report.md`. It also includes run status, completed pipeline steps, artifact errors, ticket-level contract issues, planning warnings from slice/ticket/realign flag files, and recommended next commands.
 
 `--fix` reuses the latest existing check report for that run when one exists, then asks the coding agent to attempt the safest concrete repair and write its fix summary to the same report folder as `fix.md`.
 
 ### `lumberhack cancel`
 
-Stop live Lumberhack work recorded for the current project and clean stale runtime records.
+Stop live lumber-hack work recorded for the current project and clean stale runtime records.
 
 ```bash
 lumberhack cancel
@@ -183,11 +200,11 @@ Skipped stages must already have valid artifacts:
 
 | Skip stage | Required artifact |
 |---|---|
-| `scan` | `project-context/analysis.md`, `project-context/metadata.json`, compatibility `project_context.md`, `scan_metadata.json` |
-| `assess` | `development_plan.md` |
+| `scan` | `project_context.md` (`project-context/` is refreshed by `scan`) |
+| `assess` | `development_plan.md` (`spec/` is refreshed by `assess`) |
 | `delegate` | `disciplines.json` |
 | `slice` | `slices.json`, `slice-flags.json` |
-| `ticketer` | `unapproved_tickets.json`, ticketer flags |
+| `ticket` | `unapproved_tickets.json`, ticket flags |
 | `realign` | `tickets.json` |
 | `apply` | none |
 
@@ -202,34 +219,49 @@ project/
     └── runs/
         └── 001/
             ├── meta.json
-            ├── project-context/
-            │   ├── analysis.md
-            │   └── metadata.json
             ├── project_context.md
             ├── scan_metadata.json
+            ├── project-context/
+            │   ├── analysis.md
+            │   ├── metadata.json
+            │   ├── references.json
+            │   └── references/
             ├── development_plan.md
+            ├── spec/
+            │   ├── spec.md
+            │   ├── development_plan.md
+            │   ├── questions.json
+            │   ├── source_context.md
+            │   ├── references.json
+            │   └── references/
             ├── execution_memory.md
             ├── disciplines.json
             ├── slices.json
             ├── slice-flags.json
             ├── slice-flags.md
             ├── unapproved_tickets.json
-            ├── ticketer-flags.json
-            ├── ticketer-flags.md
+            ├── ticket-flags.json
+            ├── ticket-flags.md
+            ├── ticket-contract-failures.json
             ├── realign-flags.json
             ├── realign-flags.md
             └── tickets.json
 ```
 
-`execution_memory.md` is a generated support artifact. Lumberhack refreshes it from the settled run artifacts so later prompts get compact context: decisions, queue rationale, proof obligations, non-goals, timing risks, and verification expectations.
+`execution_memory.md` is a generated support artifact. lumber-hack refreshes it from the settled run artifacts so later prompts get compact context: decisions, queue rationale, proof obligations, non-goals, timing risks, and verification expectations.
 
 ## Config
 
-`.lumberhack/config.env` is the only Lumberhack-specific configuration source:
+`.lumberhack/config.env` is the only lumber-hack-specific configuration source:
 
 ```bash
 ADAPTER=
 CODING_AGENT=
+LLM_URL="https://api.moonshot.ai/v1"
+LLM_MODEL="moonshot-v1-32k"
+LLM_API_KEY=""
+LUMBERHACK_LLM_TIMEOUT=180
+LUMBERHACK_LLM_DELAY=0
 TIMEOUT_XS=300
 TIMEOUT_S=600
 TIMEOUT_M=1200
@@ -239,11 +271,11 @@ PIPELINE_TIMEOUT_SCAN=1800
 PIPELINE_TIMEOUT_ASSESS=900
 PIPELINE_TIMEOUT_DELEGATE=1200
 PIPELINE_TIMEOUT_SLICE=900
-PIPELINE_TIMEOUT_TICKETER=900
+PIPELINE_TIMEOUT_TICKET=900
 PIPELINE_TIMEOUT_REALIGN=900
 PIPELINE_TIMEOUT_APPLY=1200
 PIPELINE_TIMEOUT_GENERAL=900
 PIPELINE_WRAPUP_TIMEOUT_SECONDS=120
 ```
 
-`TIMEOUT_*` is ticket-sizing guidance. `PIPELINE_TIMEOUT_*` and `PIPELINE_WRAPUP_TIMEOUT_SECONDS` control Lumberhack command runtimes.
+`TIMEOUT_*` is ticket-sizing guidance. `PIPELINE_TIMEOUT_*` and `PIPELINE_WRAPUP_TIMEOUT_SECONDS` control lumber-hack command runtimes.

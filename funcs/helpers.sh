@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# helpers.sh — shared bootstrap helpers for lumberhack command scripts
+# helpers.sh — shared bootstrap helpers for lumber-hack command scripts
 #
 # Source this file from any command script:
 #   source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
 # -- Re-source guard -----------------------------------------------------------
-if [[ -n "${_HELPERS_SH_LOADED:-}" ]]; then
+if [[ -n "${_HELPERS_SH_LOADED:-}" ]] \
+  && declare -f _coding_agent_require_available >/dev/null 2>&1 \
+  && declare -f _coding_agent_prompt_header >/dev/null 2>&1; then
   return 0
 fi
 _HELPERS_SH_LOADED=1
@@ -13,32 +15,13 @@ _HELPERS_SH_LOADED=1
 _helpers_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LUMBERHACK_DIR="$(cd "$_helpers_dir/.." && pwd)"
 
-_require_modern_bash() {
-  local major="${BASH_VERSINFO[0]:-0}"
-  local minor="${BASH_VERSINFO[1]:-0}"
-
-  if (( major > 4 || (major == 4 && minor >= 3) )); then
-    return 0
-  fi
-
-  printf 'Error: Lumberhack requires Bash 4.3 or newer; current shell is Bash %s.\n' "${BASH_VERSION:-unknown}" >&2
-  printf 'On macOS, the system /bin/bash is usually 3.2. Install a modern Bash with: brew install bash\n' >&2
-  printf 'Then put /opt/homebrew/bin or /usr/local/bin before /bin in PATH and rerun Lumberhack.\n' >&2
-  exit 1
-}
-
-_require_modern_bash
-
 declare -gA LH_STARTUP_CHECKPOINTS=()
 declare -g LH_STARTUP_TIMER_START_MS=""
 declare -g LH_STARTUP_TIMER_LAST_MS=""
 
 _startup_ms() {
-  local value
-
-  value="$(date +%s%3N 2>/dev/null || true)"
-  if [[ "$value" =~ ^[0-9]+$ ]]; then
-    printf '%s\n' "$value"
+  if date +%s%3N >/dev/null 2>&1; then
+    date +%s%3N
   else
     printf '%s000' "$(date +%s)"
   fi
@@ -77,26 +60,6 @@ _startup_checkpoint_dump_json() {
   done
   out+=']'
   printf '%s' "$out"
-}
-
-_terminal_safe_text() {
-  {
-    if (($# > 0)); then
-      printf '%s' "$1"
-    else
-      cat
-    fi
-  } |
-    LC_ALL=C sed -E $'s/\x1B\\][^\x07\x1B]*(\x07|\x1B\\\\)//g; s/\x1B[P_^X][^\x1B]*(\x1B\\\\)//g; s/\x1B\\[[0-?]*[ -/]*[@-~]//g; s/\x1B\\].*//g; s/\x1B[P_^X].*//g; s/\x1B[@-Z\\\\-_]//g; s/\x1B//g' |
-    LC_ALL=C tr -d '\000-\010\013\014\015-\037\177'
-}
-
-_terminal_safe_line() {
-  local s
-  s="$(_terminal_safe_text "${1:-}")"
-  s="${s//$'\n'/ }"
-  s="${s//$'\t'/ }"
-  printf '%s' "$s"
 }
 
 # -- Interactive helpers -------------------------------------------------------
@@ -221,7 +184,7 @@ _setup() {
   PROJECT_ROOT="$_pr"
   export PROJECT_ROOT
   _load_config "$_pr"
-  buildDeps "$CONFIG_FILE" "lumberhack"
+  buildDeps "$CONFIG_FILE" "lumber-hack"
   _startup_checkpoint "helpers.setup"
 }
 
@@ -233,7 +196,7 @@ _ensure_dirs() {
 
 # -- Error handling helpers ----------------------------------------------------
 _error() {
-  printf 'Error: %s\n' "$(_terminal_safe_line "$1")" >&2
+  printf 'Error: %s\n' "$1" >&2
   exit 1
 }
 
@@ -241,7 +204,7 @@ _error() {
 source "$_helpers_dir/output.sh"
 source "$_helpers_dir/prints.sh"
 source "$_helpers_dir/dependency_registry.sh"
-source "$_helpers_dir/json.sh"
+source "$_helpers_dir/llm.sh"
 source "$_helpers_dir/coding_agent.sh"
 source "$_helpers_dir/config.sh"
 source "$_helpers_dir/adapter_registry.sh"

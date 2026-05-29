@@ -10,7 +10,7 @@ SAMPLE_PROJECT_DIR="$FIXTURES_DIR/sample_project"
 EXAMPLE_RUN_DIR="$ROOT_DIR/.lumberhack.example/runs/001"
 TMP_PARENT="$FIXTURES_DIR/.tmp"
 mkdir -p "$TMP_PARENT"
-TMP_DIR="$(mktemp -d "$TMP_PARENT/lumberhack-fixtures.XXXXXX")"
+TMP_DIR="$(mktemp -d "$TMP_PARENT/lumber-hack-fixtures.XXXXXX")"
 config_source=""
 
 usage() {
@@ -18,7 +18,7 @@ usage() {
 Usage: tests/fixtures/regenerate_fixtures.sh [--config <path>]
 
 Regenerates the checked-in fixture artifacts from a live coding-agent
-run. Tests consume the checked-in fixtures; this script is maintainer
+and LLM run. Tests consume the checked-in fixtures; this script is maintainer
 refresh tooling and requires real local project config.
 EOF
 }
@@ -64,7 +64,7 @@ validate_regen_config() {
     # shellcheck source=../../funcs/config.sh
     source "$ROOT_DIR/funcs/config.sh"
     _load_config_file "$file"
-    for key in CODING_AGENT; do
+    for key in LLM_URL LLM_MODEL CODING_AGENT; do
       if [[ -z "${!key:-}" ]]; then
         printf 'Error: fixture regeneration config %s must set %s\n' "$file" "$key" >&2
         exit 1
@@ -81,6 +81,12 @@ cp -R "$SAMPLE_PROJECT_DIR"/. "$TMP_DIR"
 mkdir -p "$TMP_DIR/.lumberhack"
 cp "$config_source" "$TMP_DIR/.lumberhack/config.env"
 
+source "$ROOT_DIR/funcs/config.sh"
+# Fixture regeneration is intentionally slower to avoid provider rate limits
+# during long end-to-end refreshes. Keep that control in config.env so the
+# script follows the same visible input contract as normal commands.
+_set_config_var "$TMP_DIR/.lumberhack/config.env" "LUMBERHACK_LLM_DELAY" "2"
+
 run_lumberhack() {
   (
     cd "$TMP_DIR"
@@ -94,8 +100,9 @@ capture_initial_assessment() {
     source "$ROOT_DIR/funcs/helpers.sh"
     _setup
     _use_run latest > /dev/null
-    agent_prompt=$(_build_assess_agent_prompt "$RUN_DIR" "$RUN_DIR/development_plan.md" "1" "$concept")
-    _coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_ASSESS" "assess"
+    SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/ASSESS.md")
+    user_prompt=$(_build_assess_generation_prompt "$RUN_DIR" "$RUN_DIR/development_plan.md" "1" "$concept")
+    _llm_call "$SYSTEM_PROMPT" "$user_prompt"
   )
 }
 
@@ -119,16 +126,14 @@ fi
 
 run_lumberhack --quiet delegate
 run_lumberhack --quiet slice
-run_lumberhack --quiet ticketer
+run_lumberhack --quiet ticket
 run_lumberhack --quiet realign
 
-mkdir -p "$RESPONSES_DIR/tickets" "$RESPONSES_DIR/project-context"
-mkdir -p "$EXAMPLE_RUN_DIR/project-context"
+mkdir -p "$RESPONSES_DIR/tickets"
+mkdir -p "$EXAMPLE_RUN_DIR"
 
 cp "$TMP_DIR/.lumberhack/runs/001/project_context.md" "$RESPONSES_DIR/project_context.md"
 cp "$TMP_DIR/.lumberhack/runs/001/scan_metadata.json" "$RESPONSES_DIR/scan_metadata.json"
-cp "$TMP_DIR/.lumberhack/runs/001/project-context/analysis.md" "$RESPONSES_DIR/project-context/analysis.md"
-cp "$TMP_DIR/.lumberhack/runs/001/project-context/metadata.json" "$RESPONSES_DIR/project-context/metadata.json"
 cp "$TMP_DIR/.lumberhack/runs/001/development_plan.md" "$RESPONSES_DIR/development_plan.md"
 cp "$TMP_DIR/.lumberhack/runs/001/execution_memory.md" "$RESPONSES_DIR/execution_memory.md"
 cp "$TMP_DIR/.lumberhack/runs/001/disciplines.json" "$RESPONSES_DIR/disciplines.json"
@@ -138,14 +143,87 @@ cp "$TMP_DIR/.lumberhack/runs/001/slice-flags.json" "$RESPONSES_DIR/slice-flags.
 cp "$TMP_DIR/.lumberhack/runs/001/slice-flags.md" "$RESPONSES_DIR/slice-flags.md"
 cp "$TMP_DIR/.lumberhack/runs/001/unapproved_tickets.json" "$RESPONSES_DIR/unapproved_tickets.json"
 cp "$TMP_DIR/.lumberhack/runs/001/tickets.json" "$RESPONSES_DIR/tickets.json"
-cp "$TMP_DIR/.lumberhack/runs/001/ticketer-flags.json" "$RESPONSES_DIR/ticketer-flags.json"
-cp "$TMP_DIR/.lumberhack/runs/001/ticketer-flags.md" "$RESPONSES_DIR/ticketer-flags.md"
+cp "$TMP_DIR/.lumberhack/runs/001/ticket-flags.json" "$RESPONSES_DIR/ticket-flags.json"
+cp "$TMP_DIR/.lumberhack/runs/001/ticket-flags.md" "$RESPONSES_DIR/ticket-flags.md"
+if [[ -f "$TMP_DIR/.lumberhack/runs/001/ticket-contract-failures.json" ]]; then
+  cp "$TMP_DIR/.lumberhack/runs/001/ticket-contract-failures.json" "$RESPONSES_DIR/ticket-contract-failures.json"
+else
+  printf '[]\n' > "$RESPONSES_DIR/ticket-contract-failures.json"
+fi
 
 cp "$RESPONSES_DIR/project_context.md" "$EXAMPLE_RUN_DIR/project_context.md"
 cp "$RESPONSES_DIR/scan_metadata.json" "$EXAMPLE_RUN_DIR/scan_metadata.json"
-cp "$RESPONSES_DIR/project-context/analysis.md" "$EXAMPLE_RUN_DIR/project-context/analysis.md"
-cp "$RESPONSES_DIR/project-context/metadata.json" "$EXAMPLE_RUN_DIR/project-context/metadata.json"
+mkdir -p "$EXAMPLE_RUN_DIR/project-context/references"
+cp "$RESPONSES_DIR/project_context.md" "$EXAMPLE_RUN_DIR/project-context/analysis.md"
+cp "$RESPONSES_DIR/scan_metadata.json" "$EXAMPLE_RUN_DIR/project-context/metadata.json"
+cat > "$EXAMPLE_RUN_DIR/project-context/references/current-state-notes.md" <<'EOF'
+# Current-State Notes
+
+TrackShift is a Windows-first local tool. The current prototype direction assumes local media files, local FFmpeg processing, and a single-user desktop workflow.
+
+The scan context should treat backend services, cloud storage, and account management as absent unless later source material explicitly introduces them.
+EOF
+cat > "$EXAMPLE_RUN_DIR/project-context/references.json" <<'EOF'
+[
+  {
+    "label": "TrackShift current-state notes",
+    "kind": "document",
+    "summary": "Example current-state notes supplied through scan --from so downstream agents can inspect original context.",
+    "source_path": "docs/current-state-notes.md",
+    "copied_path": ".lumberhack/runs/001/project-context/references/current-state-notes.md"
+  }
+]
+EOF
 cp "$RESPONSES_DIR/development_plan.md" "$EXAMPLE_RUN_DIR/development_plan.md"
+mkdir -p "$EXAMPLE_RUN_DIR/spec/references"
+cp "$RESPONSES_DIR/development_plan.md" "$EXAMPLE_RUN_DIR/spec/spec.md"
+cp "$RESPONSES_DIR/development_plan.md" "$EXAMPLE_RUN_DIR/spec/development_plan.md"
+cat > "$EXAMPLE_RUN_DIR/spec/source_context.md" <<'EOF'
+# Future-State Source Material
+
+- The target product is a Windows desktop proof of concept for opening a local video, inspecting available audio tracks, placing gain-control points on a timeline, previewing the corrected mix, and exporting a corrected video.
+- Source material favors local FFmpeg-backed processing and a focused manual edit-and-export workflow. Backend, cloud sync, collaboration, and autosave are out of scope for the first pass unless later planning adds them.
+EOF
+cat > "$EXAMPLE_RUN_DIR/spec/references/target-workflow.md" <<'EOF'
+# Target Workflow
+
+1. Open a local video file.
+2. Inspect separate audio tracks.
+3. Add timeline control points for selected track volume changes.
+4. Preview the adjusted mix against the video.
+5. Export a corrected video file without changing unrelated video content.
+EOF
+cat > "$EXAMPLE_RUN_DIR/spec/references.json" <<'EOF'
+[
+  {
+    "label": "TrackShift target workflow",
+    "kind": "document",
+    "summary": "Example future-state workflow notes supplied through assess --from.",
+    "source_path": "docs/target-workflow.md",
+    "copied_path": ".lumberhack/runs/001/spec/references/target-workflow.md"
+  }
+]
+EOF
+cat > "$EXAMPLE_RUN_DIR/spec/questions.json" <<'EOF'
+[
+  {
+    "id": "1",
+    "question": "Should the first Windows MVP assume a desktop shell that can call FFmpeg locally and keep all processing on the user's machine?",
+    "recommended_default": "",
+    "scope_impact": "",
+    "status": "answered",
+    "answer": "Yes. Keep the first version fully local and use the simplest mature desktop/runtime stack that can call FFmpeg reliably on Windows."
+  },
+  {
+    "id": "2",
+    "question": "Is session persistence or autosave required for the first pass, or can the MVP focus on one manual edit-and-export workflow per opened file?",
+    "recommended_default": "",
+    "scope_impact": "",
+    "status": "answered",
+    "answer": "Focus on a manual edit-and-export workflow first. Session save/load and autosave can wait until after the first useful MVP exists."
+  }
+]
+EOF
 cp "$RESPONSES_DIR/execution_memory.md" "$EXAMPLE_RUN_DIR/execution_memory.md"
 cp "$RESPONSES_DIR/disciplines.json" "$EXAMPLE_RUN_DIR/disciplines.json"
 cp "$RESPONSES_DIR/slices.json" "$EXAMPLE_RUN_DIR/slices.json"
@@ -153,8 +231,9 @@ cp "$RESPONSES_DIR/slice-flags.json" "$EXAMPLE_RUN_DIR/slice-flags.json"
 cp "$RESPONSES_DIR/slice-flags.md" "$EXAMPLE_RUN_DIR/slice-flags.md"
 cp "$RESPONSES_DIR/unapproved_tickets.json" "$EXAMPLE_RUN_DIR/unapproved_tickets.json"
 cp "$RESPONSES_DIR/tickets.json" "$EXAMPLE_RUN_DIR/tickets.json"
-cp "$RESPONSES_DIR/ticketer-flags.json" "$EXAMPLE_RUN_DIR/ticketer-flags.json"
-cp "$RESPONSES_DIR/ticketer-flags.md" "$EXAMPLE_RUN_DIR/ticketer-flags.md"
+cp "$RESPONSES_DIR/ticket-flags.json" "$EXAMPLE_RUN_DIR/ticket-flags.json"
+cp "$RESPONSES_DIR/ticket-flags.md" "$EXAMPLE_RUN_DIR/ticket-flags.md"
+cp "$RESPONSES_DIR/ticket-contract-failures.json" "$EXAMPLE_RUN_DIR/ticket-contract-failures.json"
 cp "$TMP_DIR/.lumberhack/runs/001/meta.json" "$EXAMPLE_RUN_DIR/meta.json"
 
 printf 'Updated fixtures from live run in %s\n' "$TMP_DIR"

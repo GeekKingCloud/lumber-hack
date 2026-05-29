@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run.sh — Full pipeline: scan -> assess -> delegate -> slice -> ticketer -> realign -> apply
+# run.sh — Full pipeline: scan -> assess -> delegate -> slice -> ticket -> realign -> apply
 #
 # Usage:
 #   lumberhack run [concept]
@@ -26,9 +26,13 @@ _json_array() {
 
 _run_valid_stage() {
   case "$1" in
-    scan|assess|delegate|slice|ticketer|realign|apply) return 0 ;;
+    scan|assess|delegate|slice|ticket|realign|apply) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+_run_normalize_stage() {
+  printf '%s' "$1"
 }
 
 _run_split_stage_token() {
@@ -49,7 +53,7 @@ _run_add_skip_token() {
   while IFS= read -r part; do
     [[ -n "$part" ]] || continue
     _run_valid_stage "$part" || _error "Unknown stage for --skip: $part"
-    SKIP_MAP["$part"]=1
+    SKIP_MAP["$(_run_normalize_stage "$part")"]=1
   done < <(_run_split_stage_token "$token")
 }
 
@@ -62,10 +66,7 @@ _run_require_skip_artifact() {
 
   case "$stage" in
     scan)
-      _require_run_artifact "project-context/analysis.md" "lumberhack scan" > /dev/null
-      _require_run_artifact "project-context/metadata.json" "lumberhack scan" > /dev/null
       _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-      _require_run_artifact "scan_metadata.json" "lumberhack scan" > /dev/null
       ;;
     assess)
       _require_run_artifact "development_plan.md" "lumberhack assess --run ${RUN_ID}" > /dev/null
@@ -77,9 +78,9 @@ _run_require_skip_artifact() {
       _pipeline_require_json_artifact "slices.json" "lumberhack slice --run ${RUN_ID}" "array" > /dev/null
       _pipeline_require_json_artifact "slice-flags.json" "lumberhack slice --run ${RUN_ID}" "array" > /dev/null
       ;;
-    ticketer)
-      _pipeline_require_json_artifact "unapproved_tickets.json" "lumberhack ticketer --run ${RUN_ID}" "array" > /dev/null
-      _pipeline_require_ticketer_flags_artifact
+    ticket)
+      _pipeline_require_json_artifact "unapproved_tickets.json" "lumberhack ticket --run ${RUN_ID}" "array" > /dev/null
+      _pipeline_require_ticket_flags_artifact
       ;;
     realign)
       _pipeline_require_json_artifact "tickets.json" "lumberhack realign --run ${RUN_ID}" "array" > /dev/null
@@ -163,7 +164,7 @@ executed_steps=()
 skipped_steps=()
 pipeline_status="pipeline_complete"
 
-print_banner "lumberhack run — Full Pipeline"
+print_banner "lumber-hack run — Full Pipeline"
 
 if [[ -n "$run_selector" ]]; then
   _select_run "$run_selector"
@@ -213,7 +214,7 @@ if ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
 fi
 
 if [[ "$pipeline_status" == "assessment_needs_answers" ]]; then
-  skipped_steps+=("delegate" "slice" "ticketer" "realign" "apply")
+  skipped_steps+=("delegate" "slice" "ticket" "realign" "apply")
 else
   if _run_is_skipped delegate; then
     _run_require_skip_artifact delegate
@@ -240,21 +241,21 @@ else
     executed_steps+=("slice")
   fi
 
-  if _run_is_skipped ticketer; then
-    _run_require_skip_artifact ticketer
-    skipped_steps+=("ticketer")
-    _outf '  SKIP ticketer: using existing unapproved_tickets.json and ticketer flags\n\n'
+  if _run_is_skipped ticket; then
+    _run_require_skip_artifact ticket
+    skipped_steps+=("ticket")
+    _outf '  SKIP ticket: using existing unapproved_tickets.json and ticket flags\n\n'
   else
-    _pipeline_require_ticketer_inputs
+    _pipeline_require_ticket_inputs
     while IFS= read -r slice_json; do
       [[ -z "$slice_json" ]] && continue
       discipline=$(printf '%s' "$slice_json" | _jq_text '.discipline')
       slice_name=$(printf '%s' "$slice_json" | _jq_text '.slice')
-      _outf '  Ticketer loop start: %s / %s\n' "$discipline" "$slice_name"
-      _run_stage "ticketer" --run "$RUN_ID" --discipline "$discipline" --slice "$slice_name"
-      _outf '  Ticketer loop finish: %s / %s\n' "$discipline" "$slice_name"
+      _outf '  Ticket loop start: %s / %s\n' "$discipline" "$slice_name"
+      _run_stage "ticket" --run "$RUN_ID" --discipline "$discipline" --slice "$slice_name"
+      _outf '  Ticket loop finish: %s / %s\n' "$discipline" "$slice_name"
     done < <(jq -c '.[]' "${RUN_DIR}/slices.json")
-    executed_steps+=("ticketer")
+    executed_steps+=("ticket")
   fi
 
   if _run_is_skipped realign; then
@@ -287,8 +288,8 @@ slice_flags_json_file=$(_pipeline_json_file_value "${RUN_DIR}/slice-flags.json")
 slice_flags_file=$(_pipeline_json_file_value "${RUN_DIR}/slice-flags.md")
 draft_tickets_file=$(_pipeline_json_file_value "${RUN_DIR}/unapproved_tickets.json")
 tickets_file=$(_pipeline_json_file_value "${RUN_DIR}/tickets.json")
-ticketer_flags_json_file=$(_pipeline_json_file_value "${RUN_DIR}/ticketer-flags.json")
-ticketer_flags_file=$(_pipeline_json_file_value "${RUN_DIR}/ticketer-flags.md")
+ticket_flags_json_file=$(_pipeline_json_file_value "${RUN_DIR}/ticket-flags.json")
+ticket_flags_file=$(_pipeline_json_file_value "${RUN_DIR}/ticket-flags.md")
 realign_flags_json_file=$(_pipeline_json_file_value "${RUN_DIR}/realign-flags.json")
 realign_flags_file=$(_pipeline_json_file_value "${RUN_DIR}/realign-flags.md")
 execution_memory_file=$(_pipeline_json_file_value "${RUN_DIR}/execution_memory.md")
@@ -314,8 +315,8 @@ if [[ "$json" == "1" ]]; then
     "slice_flags": ${slice_flags_file},
     "unapproved_tickets": ${draft_tickets_file},
     "tickets": ${tickets_file},
-    "ticketer_flags_json": ${ticketer_flags_json_file},
-    "ticketer_flags": ${ticketer_flags_file},
+    "ticket_flags_json": ${ticket_flags_json_file},
+    "ticket_flags": ${ticket_flags_file},
     "realign_flags_json": ${realign_flags_json_file},
     "realign_flags": ${realign_flags_file},
     "execution_memory": ${execution_memory_file},

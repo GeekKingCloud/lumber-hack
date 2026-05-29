@@ -59,19 +59,21 @@ teardown() {
   [[ -d ".lumberhack" ]]
   [[ -d ".lumberhack/runs" ]]
   [[ -f ".lumberhack/config.env" ]]
+  grep -q '^LUMBERHACK_LLM_TIMEOUT=' .lumberhack/config.env
+  grep -q '^LUMBERHACK_LLM_DELAY=' .lumberhack/config.env
   grep -q '^PIPELINE_TIMEOUT_SCAN=' .lumberhack/config.env
   grep -q '^PIPELINE_TIMEOUT_GENERAL=' .lumberhack/config.env
   grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' .lumberhack/config.env
   grep -q '^ADAPTER=$' .lumberhack/config.env
   grep -q '^CODING_AGENT=$' .lumberhack/config.env
-  [[ "$(grep -n '^ADAPTER=' .lumberhack/config.env | cut -d: -f1)" -lt "$(grep -n '^TIMEOUT_XS=' .lumberhack/config.env | cut -d: -f1)" ]]
+  [[ "$(grep -n '^ADAPTER=' .lumberhack/config.env | cut -d: -f1)" -lt "$(grep -n '^LLM_URL=' .lumberhack/config.env | cut -d: -f1)" ]]
   grep -qF '.lumberhack/config.env' .gitignore
 }
 
 @test "init honors quiet mode via dispatcher" {
   run bash "$LUMBERHACK_DIR/lumberhack.sh" --quiet init
   [ "$status" -eq 0 ]
-  [[ "$output" != *"lumberhack — init"* ]]
+  [[ "$output" != *"lumber-hack — init"* ]]
 }
 
 @test "init --help is rejected" {
@@ -98,8 +100,10 @@ teardown() {
 
   mkdir -p .lumberhack/runs/007 "$TEST_ROOT/home/.lumberhack/.git"
   cat > .lumberhack/config.env <<'EOF'
+LLM_URL="https://example.com/custom"
+LLM_MODEL="custom-model"
+LLM_API_KEY="custom-key"
 ADAPTER="test_ticket_manager"
-CODING_AGENT="codex"
 EOF
   printf '.lumberhack/config.env\n' > .gitignore
   printf 'keep me\n' > .lumberhack/runs/007/marker.txt
@@ -112,8 +116,11 @@ EOF
     bash "$LUMBERHACK_DIR/init.sh"
 
   [ "$status" -eq 0 ]
+  grep -q '^LLM_URL="https://example.com/custom"$' .lumberhack/config.env
+  grep -q '^LLM_MODEL="custom-model"$' .lumberhack/config.env
+  grep -q '^LLM_API_KEY="custom-key"$' .lumberhack/config.env
   grep -q '^ADAPTER="test_ticket_manager"$' .lumberhack/config.env
-  grep -q '^CODING_AGENT="codex"$' .lumberhack/config.env
+  grep -q '^CODING_AGENT=$' .lumberhack/config.env
   [[ "$(grep -c '^\.lumberhack/config\.env$' .gitignore)" == "1" ]]
   [[ -f ".lumberhack/runs/007/marker.txt" ]]
   grep -q 'pull --ff-only$' "$git_log"

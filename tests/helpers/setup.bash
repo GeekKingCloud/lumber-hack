@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/helpers/setup.bash — Shared bats test setup
 
-# Root of the lumberhack repo checkout. Individual tests run commands through a
+# Root of the lumber-hack repo checkout. Individual tests run commands through a
 # temp install root so test-only adapters never live in the production adapter tree.
 LUMBERHACK_REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LUMBERHACK_DIR="$LUMBERHACK_REPO_DIR"
@@ -30,9 +30,9 @@ write_test_ticket_manager_adapter() {
   local adapter_dir="$1/adapters/ticket_managers/test_ticket_manager"
   mkdir -p "$adapter_dir"
   cat > "$adapter_dir/AGENTS.md" <<'EOF'
-# Lumberhack Ticket Manager Adapter: Test
+# lumber-hack Ticket Manager Adapter: Test
 
-This adapter is test-only and provides deterministic guidance for Lumberhack unit tests.
+This adapter is test-only and provides deterministic guidance for lumber-hack unit tests.
 EOF
   cat > "$adapter_dir/config.env" <<'EOF'
 # Test ticket-manager adapter config
@@ -113,28 +113,38 @@ prompt="$(cat "$prompt_file")"
 
 cd "$cwd"
 
+if [[ -n "${SCAN_PROMPT_LOG:-}" ]]; then
+  printf '%s' "$prompt" > "$SCAN_PROMPT_LOG"
+fi
+
 if [[ -n "${TIMEOUT_DURATION_LOG:-}" && -n "${LUMBERHACK_ACTIVE_TIMEOUT_SECONDS:-}" ]]; then
   printf '%ss\n' "$LUMBERHACK_ACTIVE_TIMEOUT_SECONDS" > "$TIMEOUT_DURATION_LOG"
 fi
 
-if [[ -n "${CODING_AGENT_RUN_TIMEOUT_LOG:-}" ]]; then
-  printf '%s\n' "${5:-}" >> "$CODING_AGENT_RUN_TIMEOUT_LOG"
-fi
-
-if [[ -n "${CODING_AGENT_RUN_STAGE_LOG:-}" ]]; then
-  printf '%s\n' "${7:-}" >> "$CODING_AGENT_RUN_STAGE_LOG"
-fi
-
 if [[ "$prompt" == *"Task kind: scan"* ]]; then
+  if [[ "$prompt" == *'"project_context": "# Project Context'* || "$prompt" == *'Output Contract'* ]]; then
+    request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+    refs_json='[]'
+    if [[ -n "$request_file" && -f "$request_file" ]]; then
+      refs_json=$(jq '[.source_paths[]? | {label:"Test source", kind:(if test("\\.md$") then "document" else "other" end), summary:"Test source material", source_path:.}]' "$request_file")
+    fi
+    jq -n --argjson refs "$refs_json" '{
+      ok: true,
+      project_context: "# Project Context\n\n## Original Ask\n\nFuture-state concept is captured in development_plan.md by assess.\n\n## Scan Findings\n\n### Repo Classification\n\n- **Classification**: existing prototype\n- **Evidence**: Test coding-agent scan inspected the working tree.\n- **Planning Implication**: Treat existing implementation and missing foundations as planning input.\n\n### Repository Snapshot\n\n- **Files scanned**: test\n\n## Current State Notes\n\nNo additional user context provided yet.\n\n## Constraints\n\n- Timeline / milestone: not provided\n- Team / ownership: not provided\n- Integration / compliance notes: not provided\n- Non-goals / out of scope: not provided\n\n## Planning Notes\n\nAdd details the repository scan cannot infer, such as delivery intent, rollout constraints, domain assumptions, or how aggressively existing code may be replaced.\n",
+      metadata: {
+        classification: "existing prototype",
+        evidence: ["Test coding-agent scan inspected the working tree."],
+        key_files: ["test"],
+        missing_foundations: [],
+        constraints: [],
+        verification_commands: []
+      },
+      summary: "Test coding-agent scan inspected the working tree.",
+      references: $refs
+    }' > "$output_file"
+    exit 0
+  fi
   cat > "$output_file" <<'SCAN'
-# Project Context
-
-## Original Ask
-
-Future-state concept is captured in development_plan.md by assess.
-
-## Scan Findings
-
 ### Repo Classification
 
 - **Classification**: existing prototype
@@ -144,69 +154,18 @@ Future-state concept is captured in development_plan.md by assess.
 ### Repository Snapshot
 
 - **Files scanned**: test
-
-## Current State Notes
-
-No additional user context provided yet.
-
-## Constraints
-
-- Timeline / milestone: not provided
-- Team / ownership: not provided
-- Integration / compliance notes: not provided
-- Non-goals / out of scope: not provided
-
-## Planning Notes
-
-Add details the repository scan cannot infer, such as delivery intent, rollout constraints, domain assumptions, or how aggressively existing code may be replaced.
 SCAN
   exit 0
 fi
 
-if [[ "$prompt" == *"Task kind: assess"$'\n'* ]]; then
-  if [[ "$prompt" == *"# New Answers from Agent"* ]]; then
-    count_file="${ASSESS_VALIDATION_COUNT_FILE:-.lumberhack/runs/001/.assessment-validation-count}"
-    mkdir -p "$(dirname "$count_file")"
-    count="$(cat "$count_file" 2>/dev/null || printf '0')"
-    count="$((count + 1))"
-    printf '%s\n' "$count" > "$count_file"
-    if [[ "$count" -eq 1 ]]; then
-      cat "${LUMBERHACK_DIR}/tests/fixtures/assessment_iterations/assessment/assessment-update-1.md" > "$output_file"
-    else
-      cat > "$output_file" <<'ASSESS_VALIDATED'
-VALIDATED
-
-## Risks & Unknowns
-
-- No additional blocking unknowns remain for the first MVP.
-
-## Scope & Timeline
-
-- Keep the queue focused on the earliest runnable local workflow.
-
-## Technical Requirements
-
-- Preserve the settled local MVP defaults.
-
-## Business Requirements
-
-- Deliver the primary user journey cleanly.
-ASSESS_VALIDATED
-    fi
-  else
-    cat "${LUMBERHACK_DIR}/tests/fixtures/assessment_iterations/assessment/assessment-initial.md" > "$output_file"
-  fi
-  exit 0
-fi
-
 if [[ "$prompt" == *"Task kind: assess_assume"* ]]; then
-  awk '
+  printf '%s\n' "$prompt" | awk '
     /^### Q[0-9]+$/ {
       q=$0
       sub(/^### Q/, "", q)
       print q
     }
-  ' <<< "$prompt" | jq -Rn '
+  ' | jq -Rn '
     reduce inputs as $q (
       {answers: {}};
       if $q == "" then
@@ -219,159 +178,22 @@ if [[ "$prompt" == *"Task kind: assess_assume"* ]]; then
   exit 0
 fi
 
-if [[ "$prompt" == *"Task kind: delegate"* ]]; then
-  if [[ -n "${DELEGATE_CALL_COUNT_FILE:-}" ]]; then
-    count="$(cat "$DELEGATE_CALL_COUNT_FILE" 2>/dev/null || printf '0')"
-    count="$((count + 1))"
-    printf '%s\n' "$count" > "$DELEGATE_CALL_COUNT_FILE"
-  else
-    count=1
+if [[ "$prompt" == *"Task kind: assess_source_context"* ]]; then
+  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  refs_json='[]'
+  if [[ -n "$request_file" && -f "$request_file" ]]; then
+    refs_json=$(jq '[.source_paths[]? | {label:"Test future-state source", kind:"document", summary:"Test future-state material", source_path:.}]' "$request_file")
   fi
-
-  if [[ "$count" -eq 1 && -n "${DELEGATE_FIRST_RESPONSE_FILE:-}" && -f "$DELEGATE_FIRST_RESPONSE_FILE" ]]; then
-    cat "$DELEGATE_FIRST_RESPONSE_FILE" > "$output_file"
-  elif [[ -n "${DELEGATE_RESPONSE_FILE:-}" && -f "$DELEGATE_RESPONSE_FILE" ]]; then
-    cat "$DELEGATE_RESPONSE_FILE" > "$output_file"
-  else
-    cat "${LUMBERHACK_DIR}/tests/fixtures/ai_responses/disciplines.json" > "$output_file"
-  fi
-  exit 0
-fi
-
-if [[ "$prompt" == *"Task kind: slice"$'\n'* ]]; then
-  discipline=$(awk '/^# Discipline: /{sub(/^# Discipline: /, ""); print; exit}' <<< "$prompt")
-  case "$discipline" in
-    Architecture|Core)
-      jq -nc \
-        --arg discipline "$discipline" \
-        --argjson slices "$(jq -c --arg discipline "$discipline" 'map(select(.discipline == $discipline))' "${LUMBERHACK_DIR}/tests/fixtures/ai_responses/slices.json")" \
-        '{slices: $slices, flags: []}' > "$output_file"
-      ;;
-    Frontend)
-      if [[ "${SLICE_INVALID_FLAGS:-0}" == "1" ]]; then
-        jq -nc \
-          --argjson slices "$(jq -c 'map(select(.discipline == "Frontend"))' "${LUMBERHACK_DIR}/tests/fixtures/ai_responses/slices.json")" \
-          '{
-            slices: $slices,
-            flags: [
-              {
-                slice: "Wire Preview and Export Controls",
-                kind: "scope_risk",
-                summary: ""
-              }
-            ]
-          }' > "$output_file"
-      else
-        jq -nc \
-          --argjson slices "$(jq -c 'map(select(.discipline == "Frontend"))' "${LUMBERHACK_DIR}/tests/fixtures/ai_responses/slices.json")" \
-          '{
-            slices: $slices,
-            flags: [
-              {
-                slice: "Wire Preview and Export Controls",
-                kind: "scope_risk",
-                summary: "Slice mixes preview and export workflow ownership",
-                details: "Keep preview/playback ownership separate from export/render ownership so downstream tickets stay narrow and avoid overlap."
-              }
-            ]
-          }' > "$output_file"
-      fi
-      ;;
-    *)
-      exit 1
-      ;;
-  esac
-  exit 0
-fi
-
-if [[ "$prompt" == *"Task kind: ticketer"* ]]; then
-  slice_json=$(awk '
-    /^# Slice$/ { capture=1; next }
-    capture && /^# Starting Ticket ID$/ { exit }
-    capture { print }
-  ' <<< "$prompt")
-  slice=$(jq -r '.slice // empty' <<< "$slice_json")
-  discipline=$(jq -r '.discipline // empty' <<< "$slice_json")
-  id=$(awk '/^# Starting Ticket ID$/{getline; getline; print; exit}' <<< "$prompt")
-
-  if [[ -n "${TICKETER_CAPTURE_PROMPT_FILE:-}" ]]; then
-    if [[ -z "${TICKETER_CAPTURE_PROMPT_SLICE:-}" || "$slice" == "$TICKETER_CAPTURE_PROMPT_SLICE" ]]; then
-      printf '%s' "$prompt" > "$TICKETER_CAPTURE_PROMPT_FILE"
-    fi
-  fi
-
-  case "${TICKETER_RESPONSE_MODE:-fixture}" in
-    invalid_discipline)
-      if [[ "$slice" == "Bootstrap Windows Desktop Shell" ]]; then
-        jq -nc '
-          {
-            ticket: {
-              id: 1,
-              title: "Bootstrap Windows Desktop Shell",
-              description: "## Project Context\nLocal MVP.\n\n## Ticket Context\nCreate the shell.\n\n## Acceptance Criteria\n- A shell exists.",
-              disciplines: ["Platform"],
-              type: "Feature",
-              size: "M",
-              priority: "P1",
-              dependencies: []
-            },
-            flags: []
-          }' > "$output_file"
-      else
-        jq -c --arg slice "$slice" '{ticket: (.[] | select(.title == $slice)), flags: []}' "${LUMBERHACK_DIR}/tests/fixtures/ai_responses/tickets.json" > "$output_file"
-      fi
-      ;;
-    weak_description)
-      if [[ "$slice" == "Bootstrap Windows Desktop Shell" ]]; then
-        jq -nc --argjson id "$id" '
-          {
-            ticket: {
-              id: $id,
-              title: "Bootstrap Windows Desktop Shell",
-              description: "## Project Context\nTrackShift local MVP.\n\n## Ticket Context\nSet up desktop shell.\n\n## Acceptance Criteria\n- The shell is runnable.\n\n## Local Verification\n- TBD",
-              disciplines: ["Architecture"],
-              type: "Task",
-              size: "M",
-              priority: "P1",
-              dependencies: []
-            },
-            flags: []
-          }' > "$output_file"
-      else
-        jq -c --arg slice "$slice" '{ticket: (.[] | select(.title == $slice)), flags: []}' "${LUMBERHACK_DIR}/tests/fixtures/ai_responses/tickets.json" > "$output_file"
-      fi
-      ;;
-    uniform)
-      jq -nc \
-        --argjson id "$id" \
-        --arg discipline "$discipline" \
-        --arg slice "$slice" '
-        {
-          ticket: {
-            id: $id,
-            title: ("Implement " + $slice),
-            description: "## Project Context\nLocal MVP.\n\n## Ticket Context\nOwn the selected slice.\n\n## Acceptance Criteria\n- The slice is implemented.\n\n## Local Verification\n- Verify the slice locally.",
-            disciplines: [$discipline],
-            type: "Feature",
-            size: "M",
-            priority: "P1",
-            dependencies: []
-          },
-          flags: []
-        }' > "$output_file"
-      ;;
-    fixture)
-      jq -c --arg slice "$slice" '{ticket: (.[] | select(.title == $slice)), flags: []}' "${LUMBERHACK_DIR}/tests/fixtures/ai_responses/tickets.json" > "$output_file"
-      ;;
-    *)
-      exit 1
-      ;;
-  esac
+  jq -n --argjson refs "$refs_json" '{
+    ok: true,
+    summary_markdown: "# Future-State Source Material\n\n- Test future-state material for assessment.",
+    references: $refs
+  }' > "$output_file"
   exit 0
 fi
 
 if [[ "$prompt" == *"Task kind: slice_repair"* ]]; then
-  raw_response=$(awk '
+  raw_response=$(printf '%s\n' "$prompt" | awk '
     /^## Raw Response To Repair$/ {
       capture=1
       next
@@ -379,7 +201,7 @@ if [[ "$prompt" == *"Task kind: slice_repair"* ]]; then
     capture {
       print
     }
-  ' <<< "$prompt")
+  ')
   printf '%s\n' "$raw_response" | jq -c '
     .flags = [
       (.flags[]? // {})
@@ -391,9 +213,9 @@ if [[ "$prompt" == *"Task kind: slice_repair"* ]]; then
 fi
 
 if [[ "$prompt" == *"Task kind: check_report"* ]]; then
-  run_id=$(awk -F': ' '/^- Run ID: /{print $2; exit}' <<< "$prompt")
+  run_id=$(printf '%s' "$prompt" | awk -F': ' '/^- Run ID: /{print $2; exit}')
   cat > "$output_file" <<REPORT
-# Lumberhack Check Report
+# lumber-hack Check Report
 
 - Run: ${run_id}
 - Status: diagnosed
@@ -404,9 +226,9 @@ REPORT
 fi
 
 if [[ "$prompt" == *"Task kind: check_fix"* ]]; then
-  run_id=$(awk -F': ' '/^- Run ID: /{print $2; exit}' <<< "$prompt")
+  run_id=$(printf '%s' "$prompt" | awk -F': ' '/^- Run ID: /{print $2; exit}')
   cat > "$output_file" <<REPORT
-# Lumberhack Check Fix
+# lumber-hack Check Fix
 
 - Run: ${run_id}
 - Status: attempted
@@ -417,15 +239,60 @@ REPORT
 fi
 
 if [[ "$prompt" == *"Task kind: realign"* ]]; then
-  run_dir=$(awk '/^## Run Directory$/{getline; getline; print; exit}' <<< "$prompt" | tr -d '`')
+  run_dir=$(printf '%s' "$prompt" | awk '/^## Run Directory$/{getline; getline; print; exit}' | tr -d '`')
   draft_file="${run_dir}/unapproved_tickets.json"
   approved_file="${LUMBERHACK_DIR}/tests/fixtures/ai_responses/tickets-approved.json"
   needs_patch=0
-  [[ -f "$draft_file" ]] || draft_file="${run_dir}/tickets.json"
+  if [[ ! -f "$draft_file" ]]; then
+    printf 'missing draft queue: %s\n' "$draft_file" >&2
+    exit 1
+  fi
 
   if [[ "${REALIGN_WEAK_PATCH:-0}" == "1" ]]; then
-    patched_tickets="$(jq '.[0].description = "## Project Context\nTrackShift needs a runnable shell.\n\n## Ticket Context\nCreate shell with a runnable initial window and shell process startup.\n\n## Acceptance Criteria\n- The shell launches.\n- The window is functional for local navigation and project loading.\n\n## Local Verification\n- Run the shell executable and verify the window opens." | .' "$draft_file")"
-    printf '%s' "$patched_tickets" > "${run_dir}/tickets.json"
+    if [[ ! -f "$approved_file" ]]; then
+      printf 'missing approved queue fixture: %s\n' "$approved_file" >&2
+      exit 1
+    fi
+    cp "$approved_file" "${run_dir}/tickets.json"
+    printf '# Realign\n\n- Updated tickets.json: yes\n' > "$output_file"
+    exit 0
+  fi
+
+  if [[ "${REALIGN_DEPENDENCY_ORDER_PATCH:-0}" == "1" ]]; then
+    cat > "$run_dir/tickets.json" <<'JSON'
+[
+  {
+    "id": 1,
+    "title": "Bootstrap Runnable App Shell",
+    "description": "## Project Context\nTrackShift proof of concept.\n\n## Ticket Context\nCreate the runnable shell before preview work begins.\n\n## Acceptance Criteria\n- The shell ticket is valid and independently actionable.\n- Downstream tickets can depend on this shell foundation.\n\n## Local Verification\n- Run the shell smoke check.",
+    "disciplines": ["Architecture"],
+    "type": "Feature",
+    "size": "S",
+    "priority": "P1",
+    "dependencies": []
+  },
+  {
+    "id": 2,
+    "title": "Implement Preview Playback Pipeline",
+    "description": "## Project Context\nTrackShift needs a preview path.\n\n## Ticket Context\nImplement the preview playback pipeline after the shell exists.\n\n## Acceptance Criteria\n- Preview playback can be triggered locally.\n- The preview pipeline exposes state needed by playback controls.\n\n## Local Verification\n- Open the preview and confirm playback works.",
+    "disciplines": ["Core"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": [1]
+  },
+  {
+    "id": 3,
+    "title": "Create Playback Controls",
+    "description": "## Project Context\nTrackShift users need controls for the preview path.\n\n## Ticket Context\nCreate playback controls after the preview pipeline exists.\n\n## Acceptance Criteria\n- Playback controls can start and stop preview behavior.\n- Controls reflect the current preview state.\n\n## Local Verification\n- Use the controls against the preview pipeline locally.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "S",
+    "priority": "P1",
+    "dependencies": [2]
+  }
+]
+JSON
     printf '# Realign\n\n- Updated tickets.json: yes\n' > "$output_file"
     exit 0
   fi
@@ -462,7 +329,7 @@ if [[ "$prompt" == *"Task kind: realign"* ]]; then
 ]
 JSON
     else
-      cp "$run_dir/unapproved_tickets.json" "$run_dir/tickets.json"
+      printf 'retry patch fixture intentionally withheld final queue on attempt %s\n' "$attempt" >&2
     fi
     printf '# Realign\n\n- Retried with attempt %s\n- Updated tickets.json: yes\n' "$attempt" > "$output_file"
     exit 0
@@ -484,18 +351,19 @@ JSON
       needs_patch=1
     fi
 
-    if [[ "$needs_patch" == "1" && -f "$approved_file" ]]; then
+    if [[ -f "$approved_file" ]]; then
       cp "$approved_file" "${run_dir}/tickets.json"
-    elif [[ -f "$draft_file" ]]; then
-      cp "$draft_file" "${run_dir}/tickets.json"
+    else
+      printf 'missing approved queue fixture: %s\n' "$approved_file" >&2
+      exit 1
     fi
   fi
 
   {
     printf '# Realign\n\n'
-    printf -- '- Updated tickets.json: %s\n' "$([[ "$needs_patch" == "1" ]] && printf yes || printf no)"
+    printf -- '- Updated tickets.json: yes\n'
     printf -- '- Approval mode: %s\n' "$([[ "$needs_patch" == "1" ]] && printf patched || printf approved_unchanged)"
-    printf -- '- Changes made: %s\n' "$([[ "$needs_patch" == "1" ]] && printf 'applied minimal queue repairs.' || printf 'approved the draft queue unchanged.')"
+    printf -- '- Changes made: %s\n' "$([[ "$needs_patch" == "1" ]] && printf 'applied minimal queue repairs.' || printf 'approved queue from fixture.')"
     printf -- '- Blockers: none\n'
   } > "$output_file"
   if [[ "${REALIGN_REPORT_BYTES:-0}" =~ ^[0-9]+$ && "${REALIGN_REPORT_BYTES:-0}" -gt 0 ]]; then
@@ -511,7 +379,7 @@ EOF
 }
 
 setup_test_lumberhack_install() {
-  TEST_LUMBERHACK_DIR="$TEST_PROJECT_DIR/lumberhack-test-install"
+  TEST_LUMBERHACK_DIR="$TEST_PROJECT_DIR/lumber-hack-test-install"
   mkdir -p "$TEST_LUMBERHACK_DIR"
 
   find "$LUMBERHACK_REPO_DIR" -maxdepth 1 -type f \( -name '*.sh' -o -name 'VERSION' \) -exec cp {} "$TEST_LUMBERHACK_DIR/" \;
@@ -562,24 +430,13 @@ create_run_fixture() {
   local run_id="$1"
   mkdir -p "$TEST_PROJECT_DIR/.lumberhack/runs/${run_id}"
   cat > "$TEST_PROJECT_DIR/.lumberhack/runs/${run_id}/meta.json" <<EOF
-{"run_id": "${run_id}", "timestamp": "2024-01-01T00:00:00Z", "coding_agent": "test"}
+{"run_id": "${run_id}", "timestamp": "2024-01-01T00:00:00Z", "llm_model": "test", "token_usage": {"prompt": 0, "completion": 0}}
 EOF
-}
-
-seed_scan_artifacts() {
-  local run_id="${1:-001}"
-  local run_dir="$TEST_PROJECT_DIR/.lumberhack/runs/${run_id}"
-
-  mkdir -p "${run_dir}/project-context"
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project-context/analysis.md" "${run_dir}/project-context/analysis.md"
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project-context/metadata.json" "${run_dir}/project-context/metadata.json"
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" "${run_dir}/project_context.md"
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/scan_metadata.json" "${run_dir}/scan_metadata.json"
 }
 
 create_dispatch_wrapper() {
   local name="$1"
-  local wrapper_dir="${BATS_TEST_TMPDIR}/lumberhack-bin"
+  local wrapper_dir="${BATS_TEST_TMPDIR}/lumber-hack-bin"
   local wrapper_path="${wrapper_dir}/${name}"
 
   mkdir -p "$wrapper_dir"

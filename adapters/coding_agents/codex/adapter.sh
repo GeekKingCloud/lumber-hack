@@ -3,31 +3,40 @@
 
 set -euo pipefail
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/coding_agent_boot.sh"
+cmd="codex"
 
-LUMBERHACK_CODING_AGENT_NAME="codex"
-LUMBERHACK_CODING_AGENT_CMD="codex"
+case "${1:-}" in
+  --check)
+    command -v "$cmd" >/dev/null 2>&1
+    exit $?
+    ;;
+  --name)
+    printf 'codex\n'
+    exit 0
+    ;;
+esac
 
-lumberhack_coding_agent_launch() {
-  local -a args=("$LUMBERHACK_CODING_AGENT_CMD" exec
-    --skip-git-repo-check
-    --ephemeral
-    --color never
-    --output-last-message "$LUMBERHACK_BOOT_OUTPUT_FILE"
-    --cd "$LUMBERHACK_BOOT_CWD")
+mode="$1"
+cwd="$2"
+prompt_file="$3"
+output_file="$4"
 
-  if [[ "$LUMBERHACK_BOOT_MODE" == "execute" ]]; then
-    args+=(--dangerously-bypass-approvals-and-sandbox)
-  else
-    args+=(--sandbox read-only)
-  fi
+args=("$cmd" exec
+  --skip-git-repo-check
+  --ephemeral
+  --color never
+  --output-last-message "$output_file"
+  --cd "$cwd")
 
-  args+=(-)
+if [[ "$mode" == "execute" ]]; then
+  args+=(--dangerously-bypass-approvals-and-sandbox)
+else
+  args+=(--sandbox read-only)
+fi
 
-  (
-    cd "$LUMBERHACK_BOOT_CWD"
-    "${args[@]}" < "$LUMBERHACK_BOOT_PROMPT_FILE"
-  )
-}
+args+=(-)
 
-lumberhack_coding_agent_boot "$@"
+(
+  cd "$cwd"
+  "${args[@]}" < "$prompt_file"
+)

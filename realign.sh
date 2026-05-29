@@ -203,10 +203,6 @@ cleanup_realign() {
 
 trap 'cleanup_realign $?' EXIT
 
-if [[ "$draft_tickets_file" != "$tickets_file" ]]; then
-  cp "$draft_tickets_file" "$tickets_file"
-fi
-
 max_attempts=2
 attempt=1
 retry_feedback=""

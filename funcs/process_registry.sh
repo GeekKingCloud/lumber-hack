@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # process_registry.sh — live process registry and cancellation helpers
 #
-# This registry contains only processes launched by Lumberhack watchdog helpers
+# This registry contains only processes launched by lumber-hack watchdog helpers
 # for the current project. Cancel uses it instead of scanning arbitrary OS
 # process names.
 

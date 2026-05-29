@@ -21,6 +21,8 @@ _lh_dependency_registry_set() {
 _lh_dependency_registry_init() {
   _lh_dependency_registry_reset
 
+  _lh_dependency_registry_set "llm.call" _deps_default_llm_call
+  _lh_dependency_registry_set "llm.stream" _deps_default_llm_stream
   _lh_dependency_registry_set "coding_agent.adapter" _deps_default_coding_agent_adapter
   _lh_dependency_registry_set "coding_agent.is_available" _deps_default_coding_agent_is_available
   _lh_dependency_registry_set "coding_agent.run" _deps_default_coding_agent_run
@@ -47,6 +49,8 @@ depsCall() {
   "$fn" "$@"
 }
 
+_deps_default_llm_call() { _llm_call_network "$@"; }
+_deps_default_llm_stream() { _llm_stream_network "$@"; }
 _deps_default_coding_agent_adapter() { _coding_agent_adapter_local "$@"; }
 _deps_default_coding_agent_is_available() { _coding_agent_is_available_local "$@"; }
 _deps_default_coding_agent_run() { _coding_agent_run_local "$@"; }

@@ -1,8 +1,8 @@
-# Lumberhack V1 Alignment Plan
+# lumber-hack V1 Alignment Plan
 
 ## Summary
 
-Bring Lumberhack up to the same release-readiness bar Reef and Atoshell now have, without blindly copying Reef's architecture. Lumberhack remains the planning and queue-generation tool: coding-agent work should own ambiguous planning judgment, while deterministic shell should own config, run state, adapter import, validation, locks, and filesystem changes.
+Bring lumber-hack up to the same release-readiness bar Reef and Atoshell now have, without blindly copying Reef's architecture. lumber-hack remains the planning and queue-generation tool: agent and LLM work should own ambiguous planning judgment, while deterministic shell should own config, run state, adapter import, validation, locks, and filesystem changes.
 
 The main goals are to remove old project-domain bias, strengthen scan/context contracts, align naming/style/docs/tests, shard CI like the other tools, and make examples/fixtures prove the real generated layout.
 
@@ -12,14 +12,14 @@ The main goals are to remove old project-domain bias, strengthen scan/context co
 
 - Update `README.md`, `AGENTS.md`, `STYLE.md`, `tests/README.md`, and `CHANGELOG.md` to match the current CLI and v1 behavior.
 - Fix the `assess` contract drift: it should ask all materially useful planning questions for the current iteration, not artificially one question at a time.
-- Document why Lumberhack keeps `execution_memory.md`: it is planning support context, unlike Reef, and should remain Lumberhack-owned.
+- Document why lumber-hack keeps `execution_memory.md`: it is planning support context, unlike Reef, and should remain lumber-hack-owned.
 
 ### Run artifact naming and layout
 
 - Rename generated run files to underscore names: `project_context.md`, `development_plan.md`, and `execution_memory.md`.
 - Update all code, prompts, docs, tests, `.lumberhack.example`, and fixtures to use only underscore filenames after migration.
 - Add update/migration behavior for existing hyphenated run artifacts, but new runs should write only the v1 names.
-- Keep `.lumberhack/runs/<id>/` visible and user-facing; do not copy Reef's `.reef/internal` split because Lumberhack run outputs are part of the planning product.
+- Keep `.lumberhack/runs/<id>/` visible and user-facing; do not copy Reef's `.reef/internal` split because lumber-hack run outputs are part of the planning product.
 
 ### Prompt and agent boundary cleanup
 
@@ -27,11 +27,11 @@ The main goals are to remove old project-domain bias, strengthen scan/context co
 - Strengthen `scan` to match Reef's context-scan quality: direct repo inspection, maturity classification, evidence, architecture, key files, conventions, verification commands, constraints, and missing foundations.
 - Add a small structured scan contract, preferably a JSON sidecar or required metadata block, so deterministic realign logic does not scrape loose prose.
 - Remove desktop/media/project-specific examples and heuristics from generic prompts and core logic. Keep the fixed discipline taxonomy, but make examples neutral.
-- Centralize discipline definitions so `assess`, `delegate`, `slice`, `ticketer`, docs, and validators cannot drift.
+- Centralize discipline definitions so `assess`, `delegate`, `slice`, `ticket`, docs, and validators cannot drift.
 
 ### Deterministic adapter and config behavior
 
-- Keep `apply` and ticket-manager adapter writes deterministic. Unlike Reef's agent-first ticket-manager operations, Lumberhack is importing planned tickets and should not use a coding agent for exact adapter mutations.
+- Keep `apply` and ticket-manager adapter writes deterministic. Unlike Reef's agent-first ticket-manager operations, lumber-hack is importing planned tickets and should not use a coding agent for exact adapter mutations.
 - Add adapter capability/status checks so scaffold adapters are reported as scaffolded instead of failing only at apply time.
 - Tighten the Atoshell adapter guide and script behavior around installed CLI usage, initialization, and update expectations.
 - Add a parity guard between `_config_template()` and `.lumberhack.example/config.env`.
@@ -42,7 +42,7 @@ The main goals are to remove old project-domain bias, strengthen scan/context co
 - Normalize section headers and spacing across command scripts, helper modules, and tests.
 - Add light high-level comments to complex helper modules, especially run state, config migration, adapter registry, realign heuristics, and prompt assembly.
 - Thin `funcs/helpers.sh` or move startup instrumentation into a focused module so helpers stays bootstrap/source-order glue.
-- Decide `aborted-runs` deliberately: either keep it with a documented Lumberhack-specific reason or rename to `failed-runs` with migration coverage.
+- Decide `aborted-runs` deliberately: either keep it with a documented lumber-hack-specific reason or rename to `failed-runs` with migration coverage.
 
 ## Test Plan
 
@@ -69,8 +69,8 @@ The main goals are to remove old project-domain bias, strengthen scan/context co
 
 ## Assumptions
 
-- Lumberhack is still pre-v1 enough for a hard public cleanup, but existing local run folders should be migrated where practical.
+- lumber-hack is still pre-v1 enough for a hard public cleanup, but existing local run folders should be migrated where practical.
 - Reef's lessons apply as principles, not a forced architecture copy.
-- `execution_memory.md` stays in Lumberhack.
+- `execution_memory.md` stays in lumber-hack.
 - Ticket-manager `apply` stays deterministic.
 - Domain-specific heuristics should not remain in generic core unless they become explicit optional profiles.

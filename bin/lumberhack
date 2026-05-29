@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lumberhack — repo-local entry point
+# lumber-hack — repo-local entry point
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

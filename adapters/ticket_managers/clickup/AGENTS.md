@@ -1,6 +1,6 @@
-# Lumberhack ClickUp Adapter
+# lumber-hack ClickUp Adapter
 
-> **Status: outline** — `adapter.sh` validates Lumberhack adapter requests and fails as `not_implemented` until the ClickUp API behavior is built.
+> **Status: outline** — `adapter.sh` validates lumber-hack adapter requests and fails as `not_implemented` until the ClickUp API behavior is built.
 
 You will create tasks in ClickUp using the ClickUp REST API v2.
 

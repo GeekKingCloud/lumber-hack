@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lh — short alias for lumberhack
+# lh — short alias for lumber-hack
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

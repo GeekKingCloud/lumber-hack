@@ -63,13 +63,6 @@ apply_result=""
 apply_error=""
 had_errexit=0
 ticket_count=$(_tickets_count "$(cat "${RUN_DIR}/tickets.json")")
-declare -a adapter_cmd=(
-  env
-  "LUMBERHACK_DIR=$LUMBERHACK_DIR"
-  "${BASH:-bash}"
-  "$adapter_runner"
-  "$adapter_request_file"
-)
 
 jq -n \
   --arg operation "import_tickets" \
@@ -86,7 +79,7 @@ if [[ "$quiet" == "1" ]]; then
   _spinner_start "Applying tickets through ${adapter_name}..."
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
-    "${adapter_cmd[@]}"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$adapter_request_file"
   apply_status=$?
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
   _spinner_stop
@@ -95,7 +88,7 @@ else
 ' "$adapter_name"
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
-    "${adapter_cmd[@]}"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$adapter_request_file"
   apply_status=$?
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
 fi

@@ -160,11 +160,11 @@ _execution_memory_queue_rationale() {
       '"- Current queue snapshot: disciplines=\($disciplines), slices=\($slices), draft_tickets=\($draft), approved_tickets=\($final)"' 2>/dev/null || true)
   fi
 
-  if [[ -f "${run_dir}/slice-flags.json" || -f "${run_dir}/ticketer-flags.json" ]]; then
+  if [[ -f "${run_dir}/slice-flags.json" || -f "${run_dir}/ticket-flags.json" ]]; then
     flag_summaries=$(
       {
         [[ -f "${run_dir}/slice-flags.json" ]] && jq -r '.[].flags[]?.summary // empty' "${run_dir}/slice-flags.json" 2>/dev/null
-        [[ -f "${run_dir}/ticketer-flags.json" ]] && jq -r '.[].flags[]?.summary // empty' "${run_dir}/ticketer-flags.json" 2>/dev/null
+        [[ -f "${run_dir}/ticket-flags.json" ]] && jq -r '.[].flags[]?.summary // empty' "${run_dir}/ticket-flags.json" 2>/dev/null
       } | awk 'NF { seen[$0]=1 } END { for (line in seen) print "- Preserve flagged queue concern: " line }' | head -n 4
     )
   fi
@@ -252,13 +252,13 @@ _execution_memory_verification_expectations() {
         fi
       fi
 
-      if [[ -f "${run_dir}/ticketer-flags.json" ]]; then
+      if [[ -f "${run_dir}/ticket-flags.json" ]]; then
         jq -r '
           [.[].flags[]? | select((.summary // "") | test("verification|scope|overlap|timing"; "i")) | .summary]
           | unique
           | .[0:2][]
           | "- Queue verification watch item: " + .
-        ' "${run_dir}/ticketer-flags.json" 2>/dev/null || true
+        ' "${run_dir}/ticket-flags.json" 2>/dev/null || true
       fi
     } | awk 'NF'
   )
@@ -292,12 +292,12 @@ _execution_memory_timing_risk_signals() {
           | .[0:3][]
         ' "${run_dir}/slice-flags.json" 2>/dev/null || true
       fi
-      if [[ -f "${run_dir}/ticketer-flags.json" ]]; then
+      if [[ -f "${run_dir}/ticket-flags.json" ]]; then
         jq -r '
           [.[].flags[]? | select(.kind == "timing_risk") | "- Current queue timing risk: " + .summary + " — " + .details]
           | unique
           | .[0:3][]
-        ' "${run_dir}/ticketer-flags.json" 2>/dev/null || true
+        ' "${run_dir}/ticket-flags.json" 2>/dev/null || true
       fi
     } | awk 'NF'
   )

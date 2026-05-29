@@ -1,0 +1,9 @@
+[
+  {
+    "label": "TrackShift target workflow",
+    "kind": "document",
+    "summary": "Example future-state workflow notes supplied through assess --from.",
+    "source_path": "docs/target-workflow.md",
+    "copied_path": ".lumberhack/runs/001/spec/references/target-workflow.md"
+  }
+]

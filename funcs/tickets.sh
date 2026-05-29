@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tickets.sh — JSON contract validation and ticket-shaping helpers
 #
-# Ticket, slice, and flag validators form the boundary between agent output and
+# Ticket, slice, and flag validators form the boundary between LLM output and
 # durable run artifacts. They prefer explicit contract failures over silently
 # repairing malformed queues in place.
 
@@ -824,7 +824,7 @@ _single_ticket_contract_issues() {
 
   ticket_array_json=$(printf '%s' "$ticket_json" | jq -cs '.')
   contract_issues=$(_tickets_contract_issues "$ticket_array_json" "$discipline" "$expected_id")
-  quality_issues=$(_ticketer_description_quality_issues "$ticket_json")
+  quality_issues=$(_ticket_description_quality_issues "$ticket_json")
 
   if [[ -n "$contract_issues" && -n "$quality_issues" ]]; then
     printf '%s\n%s\n' "$contract_issues" "$quality_issues"
@@ -841,7 +841,7 @@ _single_ticket_contract_issues() {
   fi
 }
 
-_ticketer_description_quality_issues() {
+_ticket_description_quality_issues() {
   local ticket_json="$1"
   local description=""
   local project_idx=""
@@ -935,9 +935,9 @@ _ticketer_description_quality_issues() {
   )
 
   acceptance_bullets=$(printf '%s\n' "$acceptance_body" | awk '
-    /^[[:space:]]*[-*][[:space:]]+/ {
+    /^\s*[-*]\s+/ {
       line=$0
-      gsub(/^[[:space:]]*[-*][[:space:]]*/, "", line)
+      gsub(/^\s*[-*]\s*/, "", line)
       if (tolower(line) ~ /^(todo|tbd|details pending|placeholder|to be decided|to be determined|implement this ticket|implement as needed|improve as needed)$/) {
         next
       }
@@ -952,9 +952,9 @@ _ticketer_description_quality_issues() {
     function is_placeholder(text) {
       return (tolower(text) ~ /^(todo|tbd|details pending|placeholder|to be decided|to be determined|implement this ticket|not available|n\/a|na)$/);
     }
-    /^[[:space:]]*[-*][[:space:]]+/ {
+    /^\s*[-*]\s+/ {
       line=$0
-      gsub(/^[[:space:]]*[-*][[:space:]]*/, "", line)
+      gsub(/^\s*[-*]\s*/, "", line)
       if (tolower(line) ~ /^not applicable for this ticket:/) {
         if (length(line) > 28) {
           found_not_applicable=1
@@ -1141,7 +1141,7 @@ _tickets_queue_contract_issues() {
 
   while IFS= read -r ticket_json; do
     [[ -n "$ticket_json" ]] || continue
-    quality_issues=$(_ticketer_description_quality_issues "$ticket_json")
+    quality_issues=$(_ticket_description_quality_issues "$ticket_json")
     if [[ -n "$quality_issues" ]]; then
       issues+=("Ticket #$(printf '%s' "$ticket_json" | jq -r '.id'): ${quality_issues#Ticket description quality issues: }")
     fi
@@ -1260,7 +1260,7 @@ _slice_result_contract_issues() {
   printf '%s\n' "${issues[@]}"
 }
 
-_ticketer_result_contract_issues() {
+_ticket_result_contract_issues() {
   local result_json="$1"
   local discipline="$2"
   local expected_id="$3"
@@ -1281,7 +1281,7 @@ _ticketer_result_contract_issues() {
     (.ticket | type == "object")
     and (.flags | type == "array")
   ' > /dev/null 2>&1; then
-    printf 'Ticketer response must include ticket and flags fields.\n'
+    printf 'Ticket response must include ticket and flags fields.\n'
     return 0
   fi
 
@@ -1430,14 +1430,14 @@ _slice_flag_groups_for_json() {
 
     def workflow_markers($item):
       [
-        if (slice_text($item) | test("bootstrap|foundation|shell|app shell|runtime")) then "bootstrap" else empty end,
-        if (slice_text($item) | test("open|load|import|ingest|capture|collect|select|upload|input|intake")) then "input" else empty end,
-        if (slice_text($item) | test("search|filter|sort|browse|list|discover|lookup|query")) then "discovery" else empty end,
-        if (slice_text($item) | test("view|display|visual|dashboard|report|chart|table|screen|page")) then "display" else empty end,
-        if (slice_text($item) | test("create|edit|update|modify|configure|manage|compose|author|approve|workflow")) then "mutation" else empty end,
-        if (slice_text($item) | test("run|execute|process|calculate|transform|sync|integrat|generate|orchestrat|pipeline|job|worker")) then "processing" else empty end,
-        if (slice_text($item) | test("review|test|verify|validate|audit|inspect|simulate")) then "validation" else empty end,
-        if (slice_text($item) | test("save|publish|deploy|release|deliver|archive|download|output")) then "delivery" else empty end
+        if (scope_text($item) | test("bootstrap|foundation|shell|app shell|runtime")) then "bootstrap" else empty end,
+        if (scope_text($item) | test("open|load|import|ingest|capture|collect|select|upload|input|intake")) then "input" else empty end,
+        if (scope_text($item) | test("search|filter|sort|browse|list|discover|lookup|query")) then "discovery" else empty end,
+        if (scope_text($item) | test("view|display|visual|dashboard|report|chart|table|screen|page")) then "display" else empty end,
+        if (scope_text($item) | test("create|edit|update|modify|configure|manage|compose|author|approve|workflow|controls?")) then "mutation" else empty end,
+        if (scope_text($item) | test("run|execute|process|calculate|transform|sync|integrat|generate|orchestrat|pipeline|job|worker|preview|playback|trigger")) then "processing" else empty end,
+        if (scope_text($item) | test("review|test|verify|validate|audit|inspect|simulate")) then "validation" else empty end,
+        if (scope_text($item) | test("save|publish|deploy|release|deliver|archive|download|output|export")) then "delivery" else empty end
       ] | unique;
 
     def has_ui_surface_terms($item):
@@ -1449,7 +1449,7 @@ _slice_flag_groups_for_json() {
     def has_runtime_wiring_terms($item):
       (
         scope_text($item)
-        | test("(controller|runtime|service|adapter|integration|backend|api|store|domain|process|job|worker|queue|orchestrat|synchron|persist|database|data flow|external command|subprocess|child process|command|pipeline|render path|export action|backing implementation|trigger)")
+        | test("(controller|runtime|service|adapter|integration|backend|api|store|domain|process|job|worker|queue|orchestrat|synchron|persist|database|data flow|external command|subprocess|child process|command|backing implementation|preview behavior|export pipeline|render path|render pipeline)")
       );
 
     def has_ui_runtime_mix($item):
@@ -1463,11 +1463,8 @@ _slice_flag_groups_for_json() {
       | . as $item
       | (workflow_markers($item)) as $markers
       | select(
-          (
-            ((slice_text($item) | test("combines|both|multiple|shared|same screen|same view|end-to-end")) and (($markers | length) >= 2))
-            or has_ui_runtime_mix($item)
-            or has_async_or_status($item)
-          )
+          ((scope_text($item) | test("combines|both|multiple|shared|same screen|same view|end-to-end|\\band\\b")))
+          and (($markers | length) >= 2)
         )
       | {
           discipline: $item.discipline,
@@ -1532,14 +1529,14 @@ _ticket_timing_risk_flags_json() {
     def has_runtime_wiring_terms:
       (
         scope_text
-        | test("(controller|runtime|service|adapter|integration|backend|api|store|domain|process|job|worker|queue|orchestrat|synchron|persist|database|data flow|external command|subprocess|child process|command)")
+        | test("(controller|runtime|service|adapter|integration|backend|api|store|domain|process|job|worker|queue|orchestrat|synchron|persist|database|data flow|external command|subprocess|child process|command|preview behavior|export pipeline|render path|render pipeline)")
       );
 
     def has_ui_runtime_mix:
       (has_ui_surface_terms and has_runtime_wiring_terms);
 
     def has_async_or_status:
-      (scope_text | test("(async|progress|retry|cancel|status|feedback|success or failure)"));
+      (scope_text | test("(async|progress|retry|cancel|status)"));
 
     def has_external_process_and_tests:
       ((scope_text | test("(subprocess|external process|child process|external command|process)"))
@@ -1620,7 +1617,7 @@ _render_grouped_flag_section() {
   fi
 }
 
-_render_ticketer_grouped_flags_markdown() {
+_render_ticket_grouped_flags_markdown() {
   local groups_json="$1"
   local output_file="$2"
   local flat_entries_json
@@ -1630,13 +1627,13 @@ _render_ticketer_grouped_flags_markdown() {
   flag_count=$(printf '%s' "$flat_entries_json" | jq 'length')
 
   {
-    printf '# Ticketer Flags\n\n'
+    printf '# Ticket Flags\n\n'
 
     printf '## Coverage Warnings\n\n'
     if [[ "$flag_count" -gt 0 ]]; then
-      printf -- '- Ticketer raised %s internal concern(s) while generating tickets.\n\n' "$flag_count"
+      printf -- '- Ticket raised %s internal concern(s) while generating tickets.\n\n' "$flag_count"
     else
-      printf -- '- Ticketer found no internal concerns while generating tickets.\n\n'
+      printf -- '- Ticket found no internal concerns while generating tickets.\n\n'
     fi
 
     printf '## Missing Counterparts\n\n'

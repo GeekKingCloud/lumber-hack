@@ -15,12 +15,12 @@ setup() {
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumberhack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumberhack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" .lumberhack/runs/001/unapproved_tickets.json
-  cat > .lumberhack/runs/001/ticketer-flags.md <<'EOF'
-# Ticketer Flags
+  cat > .lumberhack/runs/001/ticket-flags.md <<'EOF'
+# Ticket Flags
 
 ## Coverage Warnings
 
-- Ticketer raised 2 internal concern(s) while generating tickets.
+- Ticket raised 2 internal concern(s) while generating tickets.
 
 ## Weak Tickets
 
@@ -54,7 +54,7 @@ teardown() {
   jq -e '.realign.change_mode == "patched"' .lumberhack/runs/001/meta.json > /dev/null
 }
 
-@test "realign overrides a ready agent verdict when a greenfield queue is missing executable groundwork" {
+@test "realign overrides a ready LLM verdict when a greenfield queue is missing executable groundwork" {
   cat > .lumberhack/runs/001/tickets.json <<'EOF'
 [
   {

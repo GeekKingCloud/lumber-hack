@@ -3,14 +3,17 @@
 #
 # Usage:
 #   lumberhack assess [concept]
+#   lumberhack assess --from <path> [--from <path>] [concept]
 #   lumberhack assess --answer
 #   lumberhack assess --assume
 #
 # Options:
-#   --answer    Provide answers (reads from answers.json or prompts interactively)
-#   --assume    Have a coding agent answer unanswered questions automatically
+#   --from <path>      Use a file or folder as future-state/spec source material; repeat for multiple sources
+#   --form <path>      Alias for --from
+#   --answer           Provide answers (reads from answers.json or prompts interactively)
+#   --assume           Have a coding agent answer unanswered questions automatically
 #   --run <id|latest>  Use a specific run instead of the latest run
-#   --json     Output in JSON format
+#   --json             Output in JSON format
 #
 # -- Setup ---------------------------------------------------------------------
 set -euo pipefail
@@ -24,6 +27,7 @@ run_selector=""
 json=0
 quiet=0
 concept=""
+future_source_inputs=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -34,6 +38,10 @@ while [[ $# -gt 0 ]]; do
     --assume)
       assume_mode=1
       shift ;;
+    --from|--form)
+      [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
+      future_source_inputs+=("$2")
+      shift 2 ;;
     --force)
       _error "unknown option for assess: $1" ;;
     --quiet|-q)
@@ -74,6 +82,17 @@ fi
 development_plan_file="${RUN_DIR}/development_plan.md"
 answers_file="${RUN_DIR}/answers.json"
 max_iterations=3
+future_source_abs=()
+future_sources_json="[]"
+future_sources_prepared=0
+
+for source_path in "${future_source_inputs[@]}"; do
+  _scan_require_readable_source "$source_path"
+  future_source_abs+=("$(_scan_absolute_source_path "$source_path")")
+done
+if [[ "${#future_source_abs[@]}" -gt 0 ]]; then
+  future_sources_json="$(printf '%s\n' "${future_source_abs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))')"
+fi
 
 IFS=$'\t' read -r iteration status questions_total questions_answered \
   <<< "$(_read_assessment_state "$development_plan_file")"
@@ -82,26 +101,37 @@ if [[ -n "$answer_mode" && -n "$assume_mode" ]]; then
   _error "--answer and --assume cannot be used together"
 fi
 
+prepare_future_sources_once() {
+  if [[ "$future_sources_prepared" == "0" ]]; then
+    _prepare_assessment_source_context "$RUN_DIR" "$future_sources_json"
+    future_sources_prepared=1
+  fi
+}
+
 run_assess_generation() {
   print_section "Generating assessment (iteration $iteration/$max_iterations)"
 
-  agent_prompt=$(_build_assess_agent_prompt "$RUN_DIR" "$development_plan_file" "$iteration" "$concept")
+  prepare_future_sources_once
+
+  SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/ASSESS.md")
+  user_prompt=$(_build_assess_generation_prompt "$RUN_DIR" "$development_plan_file" "$iteration" "$concept")
 
   if [[ "$quiet" == "1" ]]; then
     _spinner_start "Analyzing project..."
-    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_ASSESS" "assess")
+    llm_response=$(_llm_call "$SYSTEM_PROMPT" "$user_prompt")
     _spinner_stop
   else
-    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_ASSESS" "assess")
+    llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
   fi
 
-  IFS=$'\t' read -r status new_questions <<< "$(_write_initial_assessment "$development_plan_file" "$RUN_ID" "$iteration" "$max_iterations" "$agent_response" "${RUN_DIR}/project_context.md" "$concept")"
+  IFS=$'\t' read -r status new_questions <<< "$(_write_initial_assessment "$development_plan_file" "$RUN_ID" "$iteration" "$max_iterations" "$llm_response" "${RUN_DIR}/project_context.md" "$concept")"
 
   tmp=$(mktemp)
   jq --arg iteration "$iteration" --arg status "$status" \
     --arg concept "$concept" \
     '.iteration = ($iteration | tonumber) | .status = $status | .concept = $concept' \
     "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
+  _write_assessment_spec_bundle "$RUN_DIR"
   _write_execution_memory "$RUN_DIR"
 }
 
@@ -115,6 +145,7 @@ run_assess_answer_cycle() {
 
   _require_run_file "development_plan.md" "lumberhack assess --run ${RUN_ID}" > /dev/null
   print_section "Processing answers (iteration $iteration/$max_iterations)"
+  prepare_future_sources_once
 
   if [[ "$answer_strategy" == "assume" ]]; then
     if [[ "$quiet" == "1" ]]; then
@@ -153,24 +184,25 @@ run_assess_answer_cycle() {
   _sync_assessment_metadata "$development_plan_file" "$iteration" "$max_iterations" "$status" "$questions_total" "$questions_answered"
 
   next_iteration=$((iteration + 1))
-  agent_prompt=$(_build_assess_validation_agent_prompt "$RUN_DIR" "$development_plan_file" "$answers_file" "$iteration" "$max_iterations")
+  SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/ASSESS.md")
+  user_prompt=$(_build_assess_validation_prompt "$RUN_DIR" "$development_plan_file" "$answers_file" "$iteration" "$max_iterations")
 
   if [[ "$quiet" == "1" ]]; then
     _spinner_start "Validating understanding..."
-    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_ASSESS" "assess")
+    llm_response=$(_llm_call "$SYSTEM_PROMPT" "$user_prompt")
     _spinner_stop
   else
-    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_ASSESS" "assess")
+    llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
   fi
 
-  filtered_followup_questions=$(_assessment_filtered_question_blocks "$agent_response" "${RUN_DIR}/project_context.md")
+  filtered_followup_questions=$(_assessment_filtered_question_blocks "$llm_response" "${RUN_DIR}/project_context.md")
   followup_questions=$(printf '%s\n' "$filtered_followup_questions" | grep -c . || true)
   determined_status="validated"
   current_iteration="$iteration"
 
-  if [[ "$agent_response" != *"VALIDATED"* ]]; then
+  if [[ "$llm_response" != *"VALIDATED"* ]]; then
     if [[ "$followup_questions" -gt 0 && "$next_iteration" -le "$max_iterations" ]]; then
-      _append_followup_questions "$development_plan_file" "$next_iteration" "$agent_response" "$questions_total" "${RUN_DIR}/project_context.md"
+      _append_followup_questions "$development_plan_file" "$next_iteration" "$llm_response" "$questions_total" "${RUN_DIR}/project_context.md"
       determined_status="questions_generated"
       current_iteration="$next_iteration"
     elif [[ "$next_iteration" -gt "$max_iterations" ]]; then
@@ -189,6 +221,7 @@ run_assess_answer_cycle() {
   jq --arg iteration "$current_iteration" --arg status "$determined_status" \
     '.iteration = ($iteration | tonumber) | .status = $status' \
     "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
+  _write_assessment_spec_bundle "$RUN_DIR"
   _write_execution_memory "$RUN_DIR"
 
   iteration="$current_iteration"
@@ -249,6 +282,8 @@ if [[ "$json" == "1" ]]; then
   "status": "$status",
   "questions_unanswered": $unanswered,
   "development_plan_file": "$development_plan_file",
+  "spec_file": "${RUN_DIR}/spec/spec.md",
+  "spec_dir": "${RUN_DIR}/spec",
   "execution_memory_file": "${RUN_DIR}/execution_memory.md",
   "next_action": "$next_action"
 }
@@ -270,6 +305,7 @@ else
   fi
 
   _outf '  Development plan: %s\n' "$development_plan_file"
+  _outf '  Spec bundle: %s/spec\n' "$RUN_DIR"
 fi
 
 if _assessment_is_delegatable "$development_plan_file"; then

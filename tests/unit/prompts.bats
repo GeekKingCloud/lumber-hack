@@ -3,14 +3,14 @@
 
 @test "all prompt files are referenced by runtime scripts" {
   expected=$(cd "$BATS_TEST_DIRNAME/../.." && find prompts -mindepth 2 -maxdepth 2 -type f -name '*.md' | sort)
-  referenced=$(grep -RhoE 'prompts/agent/[A-Za-z0-9_-]+\.md' "$BATS_TEST_DIRNAME/../../"*.sh "$BATS_TEST_DIRNAME/../../funcs" \
+  referenced=$(grep -RhoE 'prompts/(agent|llm)/[A-Za-z0-9_-]+\.md' "$BATS_TEST_DIRNAME/../../"*.sh "$BATS_TEST_DIRNAME/../../funcs" \
     | sort -u)
 
   [ "$referenced" = "$expected" ]
 }
 
 @test "ticket prompts share size and priority standards" {
-  prompt_file="$BATS_TEST_DIRNAME/../../prompts/agent/TICKETER.md"
+  prompt_file="$BATS_TEST_DIRNAME/../../prompts/llm/TICKET.md"
 
   for expected_line in \
     '**Priority Standards:**' \

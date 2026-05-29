@@ -21,17 +21,17 @@ seed_slice_inputs() {
   printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/disciplines.json"
 }
 
-seed_ticketer_inputs() {
+seed_ticket_inputs() {
   seed_slice_inputs
   printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/slices.json"
   printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/slice-flags.json"
 }
 
 seed_realign_inputs() {
-  seed_ticketer_inputs
+  seed_ticket_inputs
   printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/unapproved_tickets.json"
-  printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticketer-flags.json"
-  printf '# Ticketer Flags\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticketer-flags.md"
+  printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticket-flags.json"
+  printf '# Ticket Flags\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticket-flags.md"
 }
 
 teardown() {
@@ -51,7 +51,7 @@ teardown() {
     _pipeline_require_assess_inputs
   ' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Missing project-context/analysis.md"* ]]
+  [[ "$output" == *"Missing project_context.md"* ]]
 }
 
 @test "_pipeline_require_slice_inputs succeeds when disciplines.json exists" {
@@ -61,10 +61,10 @@ teardown() {
   [ "$status" -eq 0 ]
 }
 
-@test "_pipeline_require_ticketer_inputs succeeds when slices.json exists" {
-  seed_ticketer_inputs
+@test "_pipeline_require_ticket_inputs succeeds when slices.json exists" {
+  seed_ticket_inputs
 
-  run _pipeline_require_ticketer_inputs
+  run _pipeline_require_ticket_inputs
   [ "$status" -eq 0 ]
 }
 
@@ -131,22 +131,23 @@ EOF
   export TIMEOUT_M=9999
   export PIPELINE_TIMEOUT_SCAN=""
   export PIPELINE_TIMEOUT_ASSESS=""
+  export PIPELINE_TIMEOUT_TICKET=""
   export PIPELINE_TIMEOUT_GENERAL=""
 
   [[ "$(_pipeline_stage_timeout_seconds scan)" == "1800" ]]
   [[ "$(_pipeline_stage_timeout_seconds assess)" == "900" ]]
+  [[ "$(_pipeline_stage_timeout_seconds ticket)" == "900" ]]
+  [[ "$(_pipeline_stage_timeout_seconds ticket)" == "900" ]]
   [[ "$(_pipeline_stage_timeout_seconds unknown_stage)" == "900" ]]
 }
 
 @test "_pipeline_stage_command_timeout_seconds adds wrap-up time only for managed coding-agent stages" {
   export PIPELINE_TIMEOUT_SCAN=11
   export PIPELINE_TIMEOUT_DELEGATE=17
-  export PIPELINE_TIMEOUT_TICKETER=19
   export PIPELINE_WRAPUP_TIMEOUT_SECONDS=5
 
   [[ "$(_pipeline_stage_command_timeout_seconds scan)" == "16" ]]
-  [[ "$(_pipeline_stage_command_timeout_seconds delegate)" == "22" ]]
-  [[ "$(_pipeline_stage_command_timeout_seconds ticketer)" == "24" ]]
+  [[ "$(_pipeline_stage_command_timeout_seconds delegate)" == "17" ]]
 }
 
 @test "_pipeline_require_slice_inputs rejects malformed disciplines.json" {
@@ -160,21 +161,21 @@ EOF
   [[ "$output" == *"Run: lumberhack delegate"* ]]
 }
 
-@test "_pipeline_require_ticketer_inputs rejects malformed slices.json" {
-  seed_ticketer_inputs
+@test "_pipeline_require_ticket_inputs rejects malformed slices.json" {
+  seed_ticket_inputs
   printf '{}\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/slices.json"
 
-  run _pipeline_require_ticketer_inputs
+  run _pipeline_require_ticket_inputs
   [ "$status" -eq 1 ]
   [[ "$output" == *"Invalid slices.json"* ]]
   [[ "$output" == *"Run: lumberhack slice"* ]]
 }
 
-@test "_pipeline_require_ticketer_inputs rejects malformed slice-flags.json" {
-  seed_ticketer_inputs
+@test "_pipeline_require_ticket_inputs rejects malformed slice-flags.json" {
+  seed_ticket_inputs
   printf '{}\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/slice-flags.json"
 
-  run _pipeline_require_ticketer_inputs
+  run _pipeline_require_ticket_inputs
   [ "$status" -eq 1 ]
   [[ "$output" == *"Invalid slice-flags.json"* ]]
   [[ "$output" == *"Run: lumberhack slice"* ]]
@@ -187,18 +188,29 @@ EOF
   run _pipeline_require_realign_inputs
   [ "$status" -eq 1 ]
   [[ "$output" == *"Invalid unapproved_tickets.json"* ]]
-  [[ "$output" == *"Run: lumberhack ticketer"* ]]
+  [[ "$output" == *"Run: lumberhack ticket"* ]]
 }
 
-@test "_pipeline_require_realign_inputs fails when ticketer flags companion artifacts are missing" {
+@test "_pipeline_require_realign_inputs rejects final tickets without draft queue" {
   seed_realign_inputs
-  rm -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticketer-flags.json"
-  rm -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticketer-flags.md"
+  rm -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/unapproved_tickets.json"
+  printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/tickets.json"
 
   run _pipeline_require_realign_inputs
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Missing ticketer-flags.md (or ticketer-flags.json)"* ]]
-  [[ "$output" == *"Run: lumberhack ticketer"* ]]
+  [[ "$output" == *"Missing unapproved_tickets.json"* ]]
+  [[ "$output" == *"Run: lumberhack ticket"* ]]
+}
+
+@test "_pipeline_require_realign_inputs fails when ticket flags companion artifacts are missing" {
+  seed_realign_inputs
+  rm -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticket-flags.json"
+  rm -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticket-flags.md"
+
+  run _pipeline_require_realign_inputs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Missing ticket-flags.md (or ticket-flags.json)"* ]]
+  [[ "$output" == *"Run: lumberhack ticket"* ]]
 }
 
 @test "_pipeline_require_apply_inputs rejects malformed tickets.json" {
@@ -208,4 +220,5 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"Invalid tickets.json"* ]]
   [[ "$output" == *"expected JSON array"* ]]
+  [[ "$output" == *"Run: lumberhack realign"* ]]
 }

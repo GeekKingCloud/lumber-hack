@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh — lumberhack system installer
+# install.sh — lumber-hack system installer
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | bash
@@ -14,23 +14,6 @@ REPO="https://github.com/GeekKingCloud/lumberhack.git"
 INSTALL_DIR="$HOME/.lumberhack"
 BIN_DIR="$HOME/.local/bin"
 quiet=0
-
-require_modern_bash() {
-  local major="${BASH_VERSINFO[0]:-0}"
-  local minor="${BASH_VERSINFO[1]:-0}"
-
-  if (( major > 4 || (major == 4 && minor >= 3) )); then
-    return 0
-  fi
-
-  printf 'Error: Lumberhack requires Bash 4.3 or newer; current shell is Bash %s.\n' "${BASH_VERSION:-unknown}" >&2
-  printf 'On macOS, install modern Bash with: brew install bash\n' >&2
-  printf 'Then run the installer with: "$(brew --prefix)/bin/bash" install.sh\n' >&2
-  printf 'For curl installs, use: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | "$(brew --prefix)/bin/bash"\n' >&2
-  exit 1
-}
-
-require_modern_bash
 
 for _a in "$@"; do
   case "$_a" in
@@ -57,16 +40,6 @@ _outf() {
   [[ "$quiet" == "1" ]] || printf "$@"
 }
 
-shell_quote() {
-  local value="${1//\'/\'\\\'\'}"
-  printf "'%s'" "$value"
-}
-
-cmd_escape_path() {
-  local value="${1//%/%%}"
-  printf '%s' "$value"
-}
-
 write_windows_cmd_wrapper() {
   local command_name="$1"
   local target_script="$2"
@@ -89,14 +62,12 @@ write_windows_cmd_wrapper() {
     bash_path="$(cygpath -w "$(command -v bash)")"
   fi
   target_path="$(cygpath -w "$target_script")"
-  bash_path="$(cmd_escape_path "$bash_path")"
-  target_path="$(cmd_escape_path "$target_path")"
   printf '@echo off\r\nsetlocal\r\n"%s" "%s" %%*\r\n' "$bash_path" "$target_path" > "$BIN_DIR/$command_name.cmd"
 }
 
 _outf '\n'
 _outf '+--------------------------------------------------+\n'
-_outf '|          lumberhack — installer                  |\n'
+_outf '|          lumber-hack — installer                  |\n'
 _outf '+--------------------------------------------------+\n'
 _outf '\n'
 
@@ -117,26 +88,26 @@ done
 if [[ -d "$INSTALL_DIR/.git" ]]; then
   _outf 'Updating existing install at %s...\n' "$INSTALL_DIR"
   git -C "$INSTALL_DIR" pull --ff-only
-  _outf '\n  [OK] lumberhack updated.\n'
+  _outf '\n  [OK] lumber-hack updated.\n'
 else
   _outf 'Installing to %s...\n' "$INSTALL_DIR"
   git clone --filter=blob:none --sparse "$REPO" "$INSTALL_DIR"
   git -C "$INSTALL_DIR" sparse-checkout set --no-cone \
     '/*' '!tests' '!.github' '!CHANGELOG.md'
-  _outf '\n  [OK] lumberhack cloned.\n'
+  _outf '\n  [OK] lumber-hack cloned.\n'
 fi
 
 # -- Create bin wrappers -------------------------------------------------------
 mkdir -p "$BIN_DIR"
 chmod +x "$INSTALL_DIR/lumberhack.sh"
-for _cmd in lumberhack lh; do
-  printf '#!/usr/bin/env bash\nexec %s "$@"\n' "$(shell_quote "$INSTALL_DIR/lumberhack.sh")" > "$BIN_DIR/$_cmd"
+for _cmd in lumberhack lumber lh; do
+  printf '#!/usr/bin/env bash\nexec "%s/lumberhack.sh" "$@"\n' "$INSTALL_DIR" > "$BIN_DIR/$_cmd"
   chmod +x "$BIN_DIR/$_cmd"
   write_windows_cmd_wrapper "$_cmd" "$INSTALL_DIR/lumberhack.sh"
 done
-_outf '  [OK] Installed: %s/{lumberhack,lh}\n' "$BIN_DIR"
-if [[ -f "$BIN_DIR/lumberhack.cmd" || -f "$BIN_DIR/lh.cmd" ]]; then
-  _outf '  [OK] Installed: %s/{lumberhack.cmd,lh.cmd}\n' "$BIN_DIR"
+_outf '  [OK] Installed: %s/{lumberhack,lumber,lh}\n' "$BIN_DIR"
+if [[ -f "$BIN_DIR/lumberhack.cmd" || -f "$BIN_DIR/lumber.cmd" || -f "$BIN_DIR/lh.cmd" ]]; then
+  _outf '  [OK] Installed: %s/{lumberhack.cmd,lumber.cmd,lh.cmd}\n' "$BIN_DIR"
 fi
 
 # -- PATH test -----------------------------------------------------------------

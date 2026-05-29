@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# tests/unit/lumberhack.bats — dispatcher tests
+# tests/unit/lumber-hack.bats — dispatcher tests
 
 load '../helpers/setup.bash'
 
@@ -12,7 +12,7 @@ setup() {
   cp "$LUMBERHACK_DIR/VERSION" "$DISPATCHER_DIR/VERSION"
   chmod +x "$DISPATCHER_DIR/lumberhack.sh"
 
-  for command_name in install uninstall init update scan assess delegate slice ticketer realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
     cat > "$DISPATCHER_DIR/${command_name}.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
@@ -44,23 +44,29 @@ teardown() {
 @test "version command prints repo version" {
   run bash "$DISPATCHER_DIR/lumberhack.sh" version
   [ "$status" -eq 0 ]
-  [ "$output" = "lumberhack 1.0.0" ]
+  [ "$output" = "lumber-hack 1.0.0" ]
 }
 
 @test "--version flag prints repo version" {
   run bash "$DISPATCHER_DIR/lumberhack.sh" --version
   [ "$status" -eq 0 ]
-  [ "$output" = "lumberhack 1.0.0" ]
+  [ "$output" = "lumber-hack 1.0.0" ]
 }
 
 @test "-v flag prints repo version" {
   run bash "$DISPATCHER_DIR/lumberhack.sh" -v
   [ "$status" -eq 0 ]
-  [ "$output" = "lumberhack 1.0.0" ]
+  [ "$output" = "lumber-hack 1.0.0" ]
 }
 
 @test "repo bin/lumberhack wrapper routes to dispatcher" {
   run bash "$LUMBERHACK_DIR/bin/lumberhack" help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage:"* ]]
+}
+
+@test "repo bin/lumber wrapper routes to dispatcher" {
+  run bash "$LUMBERHACK_DIR/bin/lumber" help
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage:"* ]]
 }
@@ -71,14 +77,34 @@ teardown() {
   [[ "$output" == *"Usage:"* ]]
 }
 
+@test "repo ticket script exposes canonical help" {
+  run bash "$LUMBERHACK_DIR/ticket.sh" --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"lumberhack ticket"* ]]
+}
+
 @test "unknown command exits 1" {
   run bash "$DISPATCHER_DIR/lumberhack.sh" notacommand
   [ "$status" -eq 1 ]
   [[ "$output" == *"unknown command"* ]]
 }
 
+@test "removed ticket-generation names are not accepted" {
+  run bash "$DISPATCHER_DIR/lumberhack.sh" ticketer
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unknown command"* ]]
+}
+
+@test "help command advertises thematic and cyberpunk aliases" {
+  run bash "$DISPATCHER_DIR/lumberhack.sh" help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"init       | plant    | boot"* ]]
+  [[ "$output" == *"ticket     | tag      | map"* ]]
+  [[ "$output" == *"cancel     | stump    | terminate"* ]]
+}
+
 @test "dispatcher routes every public command to its matching script" {
-  for command_name in install uninstall init update scan assess delegate slice ticketer realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
     run bash "$DISPATCHER_DIR/lumberhack.sh" "$command_name" alpha beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -87,8 +113,44 @@ teardown() {
   done
 }
 
+@test "dispatcher normalizes thematic and cyberpunk aliases" {
+  while IFS=: read -r alias_name canonical_name; do
+    run bash "$DISPATCHER_DIR/lumberhack.sh" "$alias_name" alpha
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"command=$canonical_name"* ]]
+    [[ "$output" == *"arg=alpha"* ]]
+  done <<'CASES'
+plant:init
+boot:init
+whet:update
+patch:update
+leave:uninstall
+purge:uninstall
+survey:scan
+probe:scan
+size:assess
+eval:assess
+man:delegate
+bounce:delegate
+chop:slice
+seg:slice
+tag:ticket
+map:ticket
+stack:realign
+sync:realign
+haul:apply
+load:apply
+hew:run
+execute:run
+inspect:check
+ping:check
+stump:cancel
+terminate:cancel
+CASES
+}
+
 @test "dispatcher forwards --quiet explicitly for every public command" {
-  for command_name in install uninstall init update scan assess delegate slice ticketer realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
     run bash "$DISPATCHER_DIR/lumberhack.sh" --quiet "$command_name" alpha -q beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -100,7 +162,7 @@ teardown() {
 }
 
 @test "dispatcher leaves json as a command-local argument" {
-  for command_name in install uninstall init update scan assess delegate slice ticketer realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
     run bash "$DISPATCHER_DIR/lumberhack.sh" "$command_name" alpha --json beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -111,7 +173,7 @@ teardown() {
 }
 
 @test "dispatcher leaves -j as a command-local argument" {
-  for command_name in install uninstall init update scan assess delegate slice ticketer realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
     run bash "$DISPATCHER_DIR/lumberhack.sh" "$command_name" alpha -j beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]

@@ -1,6 +1,6 @@
-# Lumberhack Jira Adapter
+# lumber-hack Jira Adapter
 
-> **Status: outline** — `adapter.sh` validates Lumberhack adapter requests and fails as `not_implemented` until the Jira API behavior is built.
+> **Status: outline** — `adapter.sh` validates lumber-hack adapter requests and fails as `not_implemented` until the Jira API behavior is built.
 
 You will create issues in Jira using the Jira REST API v3.
 

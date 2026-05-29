@@ -1,0 +1,9 @@
+[
+  {
+    "label": "TrackShift current-state notes",
+    "kind": "document",
+    "summary": "Example current-state notes supplied through scan --from so downstream agents can inspect original context.",
+    "source_path": "docs/current-state-notes.md",
+    "copied_path": ".lumberhack/runs/001/project-context/references/current-state-notes.md"
+  }
+]

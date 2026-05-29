@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-# lumberhack — staged planning and ticket-generation CLI
+# lumber-hack — staged planning and ticket-generation CLI
 #
 # Usage:
 #   lumberhack <command> [options]  Run a command
 #   lumberhack                      Show interactive menu
 #
 # Commands:
-#   install                                         — Install lumberhack on this machine
-#   uninstall                                       — Remove lumberhack
-#   init                                            — Initialise .lumberhack/ in current directory
-#   update                                          — Update lumberhack to the latest version
-#   scan                                            — Step 0: scan or distill current project context
-#   assess                                          — Step 1: analyze scope, questions, and requirements
-#   delegate                                        — Step 2: break project into disciplines
-#   slice                                           — Step 3: create dependency-ordered ticket slices
-#   ticketer                                        — Step 4: generate a draft queue from slices
-#   realign                                         — Step 5: approve or minimally repair the draft queue
-#   apply                                           — Step 6: import tickets through the selected adapter
-#   run                                             — Full pipeline: steps 0 -> 1 -> 2 -> 3 -> 4 -> 5, then apply
-#   check                                           — Report run status, issues, and next steps
-#   cancel                                          — Stop live Lumberhack work recorded for this project
-#   help       | --help    | -h                     — Print the command menu
-#   version    | --version | -v                     — Print the lumberhack version
+#   install    |          |                        — Install lumber-hack on this machine
+#   uninstall  | leave    | purge                  — Remove lumber-hack
+#   init       | plant    | boot                   — Initialise .lumberhack/ in current directory
+#   update     | whet     | patch                  — Update lumber-hack to the latest version
+#   scan       | survey   | probe                  — Step 0: scan codebase and gather requirements
+#   assess     | size     | eval                   — Step 1: analyze scope, questions, and requirements
+#   delegate   | man      | bounce                 — Step 2: break project into disciplines
+#   slice      | chop     | seg                    — Step 3: create dependency-ordered ticket slices
+#   ticket     | tag      | map                    — Step 4: generate a draft queue from slices
+#   realign    | stack    | sync                   — Step 5: approve or minimally repair the draft queue
+#   apply      | haul     | load                   — Step 6: import tickets through the selected adapter
+#   run        | hew      | execute                — Full pipeline: steps 0 -> 1 -> 2 -> 3 -> 4 -> 5, then apply
+#   check      | inspect  | ping                   — Report run status, issues, and next steps
+#   cancel     | stump    | terminate              — Stop live lumber-hack work recorded for this project
+#   help       | --help   | -h                     — Print the command menu
+#   version    | --version | -v                    — Print the lumber-hack version
 #
 # Global flags:
 #   --quiet    | -q                               — Suppress decorative output
@@ -35,46 +35,10 @@ set -euo pipefail
 LUMBERHACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # -- Helpers -------------------------------------------------------------------
-_require_modern_bash() {
-  local major="${BASH_VERSINFO[0]:-0}"
-  local minor="${BASH_VERSINFO[1]:-0}"
-
-  if (( major > 4 || (major == 4 && minor >= 3) )); then
-    return 0
-  fi
-
-  printf 'Error: Lumberhack requires Bash 4.3 or newer; current shell is Bash %s.\n' "${BASH_VERSION:-unknown}" >&2
-  printf 'On macOS, the system /bin/bash is usually 3.2. Install a modern Bash with: brew install bash\n' >&2
-  printf 'Then put /opt/homebrew/bin or /usr/local/bin before /bin in PATH and rerun Lumberhack.\n' >&2
-  exit 1
-}
-
-_require_modern_bash
-
-_terminal_safe_text() {
-  {
-    if (($# > 0)); then
-      printf '%s' "$1"
-    else
-      cat
-    fi
-  } |
-    LC_ALL=C sed -E $'s/\x1B\\][^\x07\x1B]*(\x07|\x1B\\\\)//g; s/\x1B[P_^X][^\x1B]*(\x1B\\\\)//g; s/\x1B\\[[0-?]*[ -/]*[@-~]//g; s/\x1B\\].*//g; s/\x1B[P_^X].*//g; s/\x1B[@-Z\\\\-_]//g; s/\x1B//g' |
-    LC_ALL=C tr -d '\000-\010\013\014\015-\037\177'
-}
-
-_terminal_safe_line() {
-  local s
-  s="$(_terminal_safe_text "${1:-}")"
-  s="${s//$'\n'/ }"
-  s="${s//$'\t'/ }"
-  printf '%s' "$s"
-}
-
 _print_version() {
   local version=''
   IFS= read -r version < "$LUMBERHACK_DIR/VERSION"
-  printf 'lumberhack %s\n' "$version"
+  printf 'lumber-hack %s\n' "$version"
 }
 
 _show_help() {
@@ -103,46 +67,46 @@ _show_menu() {
   fi
   printf '\n'
   printf '+--------------------------------------------------+\n'
-  printf '|  lumberhack — Menu                               |\n'
+  printf '|  lumber-hack — Menu                               |\n'
   printf '+--------------------------------------------------+\n'
   printf '\n'
-  printf '  0) init       — Initialise .lumberhack/ in current directory\n'
-  printf '  1) scan       — Step 0: scan or distill current project context\n'
-  printf '  2) assess     — Step 1: analyze scope, questions, and requirements\n'
-  printf '  3) delegate   — Step 2: break project into disciplines\n'
-  printf '  4) slice      — Step 3: create dependency-ordered ticket slices\n'
-  printf '  5) ticketer   — Step 4: generate a draft queue from slices\n'
-  printf '  6) realign    — Step 5: approve or minimally repair the draft queue\n'
-  printf '  7) apply      — Step 6: import tickets through the selected adapter\n'
-  printf '  8) run        — Full pipeline (through apply)\n'
-  printf '  9) check      — Report run status, issues, and next steps\n'
-  printf ' 10) cancel     — Stop live Lumberhack work for this project\n'
-  printf ' 11) update     — Update lumberhack to the latest version\n'
-  printf ' 12) install    — Install lumberhack on this machine\n'
-  printf ' 13) uninstall  — Remove lumberhack\n'
-  printf ' 14) version    — Print the lumberhack version\n'
+  printf '  0) init       | plant    | boot       — Initialise .lumberhack/ in current directory\n'
+  printf '  1) scan       | survey   | probe      — Step 0: scan codebase and gather requirements\n'
+  printf '  2) assess     | size     | eval       — Step 1: analyze scope, questions, and requirements\n'
+  printf '  3) delegate   | man      | bounce     — Step 2: break project into disciplines\n'
+  printf '  4) slice      | chop     | seg        — Step 3: create dependency-ordered ticket slices\n'
+  printf '  5) ticket     | tag      | map        — Step 4: generate a draft queue from slices\n'
+  printf '  6) realign    | stack    | sync       — Step 5: approve or minimally repair the draft queue\n'
+  printf '  7) apply      | haul     | load       — Step 6: import tickets through the selected adapter\n'
+  printf '  8) run        | hew      | execute    — Full pipeline (through apply)\n'
+  printf '  9) check      | inspect  | ping       — Report run status, issues, and next steps\n'
+  printf ' 10) cancel     | stump    | terminate  — Stop live lumber-hack work for this project\n'
+  printf ' 11) update     | whet     | patch      — Update lumber-hack to the latest version\n'
+  printf ' 12) install    |          |            — Install lumber-hack on this machine\n'
+  printf ' 13) uninstall  | leave    | purge      — Remove lumber-hack\n'
+  printf ' 14) version    |          |            — Print the lumber-hack version\n'
   printf '\n'
   local choice
   _tty_read choice 'Choose a command [0-14]: '
   printf '\n'
   case "$choice" in
-    0|init)           CMD="init"         ;;
-    1|scan)           CMD="scan"         ;;
-    2|assess)         CMD="assess"       ;;
-    3|delegate)       CMD="delegate"     ;;
-    4|slice)          CMD="slice"        ;;
-    5|ticketer)       CMD="ticketer"     ;;
-    6|realign)        CMD="realign"      ;;
-    7|apply)          CMD="apply"        ;;
-    8|run)            CMD="run"          ;;
-    9|check)          CMD="check"        ;;
-    10|cancel)        CMD="cancel"       ;;
-    11|update)        CMD="update"       ;;
-    12|install)       CMD="install"      ;;
-    13|uninstall)     CMD="uninstall"    ;;
-    14|version)       CMD="version"      ;;
+    0|init|plant|boot)             CMD="init"       ;;
+    1|scan|survey|probe)           CMD="scan"       ;;
+    2|assess|size|eval)            CMD="assess"     ;;
+    3|delegate|man|bounce)         CMD="delegate"   ;;
+    4|slice|chop|seg)              CMD="slice"      ;;
+    5|ticket|tag|map)              CMD="ticket"     ;;
+    6|realign|stack|sync)          CMD="realign"    ;;
+    7|apply|haul|load)             CMD="apply"      ;;
+    8|run|hew|execute)             CMD="run"        ;;
+    9|check|inspect|ping)          CMD="check"      ;;
+    10|cancel|stump|terminate)     CMD="cancel"     ;;
+    11|update|whet|patch)          CMD="update"     ;;
+    12|install)                    CMD="install"    ;;
+    13|uninstall|leave|purge)      CMD="uninstall"  ;;
+    14|version)                    CMD="version"    ;;
     *)
-      printf 'Error: unknown choice: %s\n' "$(_terminal_safe_line "$choice")" >&2
+      printf 'Error: unknown choice: %s\n' "$choice" >&2
       exit 1
       ;;
   esac
@@ -165,28 +129,28 @@ CMD="${1:-}"
 shift || true
 
 case "$CMD" in
-  install)           CMD="install"      ;;
-  uninstall)         CMD="uninstall"    ;;
-  init)              CMD="init"         ;;
-  update)            CMD="update"       ;;
-  scan)              CMD="scan"         ;;
-  assess)            CMD="assess"       ;;
-  delegate)          CMD="delegate"     ;;
-  slice)             CMD="slice"        ;;
-  ticketer)          CMD="ticketer"     ;;
-  realign)           CMD="realign"      ;;
-  apply)             CMD="apply"        ;;
-  run)               CMD="run"          ;;
-  check)             CMD="check"        ;;
-  cancel)            CMD="cancel"       ;;
+  install)                    CMD="install"    ;;
+  uninstall|leave|purge)      CMD="uninstall"  ;;
+  init|plant|boot)            CMD="init"       ;;
+  update|whet|patch)          CMD="update"     ;;
+  scan|survey|probe)          CMD="scan"       ;;
+  assess|size|eval)           CMD="assess"     ;;
+  delegate|man|bounce)        CMD="delegate"   ;;
+  slice|chop|seg)             CMD="slice"      ;;
+  ticket|tag|map)             CMD="ticket"     ;;
+  realign|stack|sync)         CMD="realign"    ;;
+  apply|haul|load)            CMD="apply"      ;;
+  run|hew|execute)            CMD="run"        ;;
+  check|inspect|ping)         CMD="check"      ;;
+  cancel|stump|terminate)     CMD="cancel"     ;;
   version|--version|-v)
     if [[ $# -gt 0 ]]; then
       case "$1" in
         -*)
-          printf 'Error: unknown option for version: %s\n' "$(_terminal_safe_line "$1")" >&2
+          printf 'Error: unknown option for version: %s\n' "$1" >&2
           ;;
         *)
-          printf 'Error: unexpected argument for version: %s\n' "$(_terminal_safe_line "$1")" >&2
+          printf 'Error: unexpected argument for version: %s\n' "$1" >&2
           ;;
       esac
       exit 1
@@ -202,7 +166,7 @@ case "$CMD" in
     _show_menu
     ;;
   *)
-    printf 'Error: unknown command: %s\n' "$(_terminal_safe_line "$CMD")" >&2
+    printf 'Error: unknown command: %s\n' "$CMD" >&2
     printf 'Run "lumberhack help" for available commands.\n' >&2
     exit 1
     ;;
@@ -210,6 +174,6 @@ esac
 
 # -- Dispatch ------------------------------------------------------------------
 if [[ "$quiet" == "1" ]]; then
-  exec "${BASH:-bash}" "$LUMBERHACK_DIR/${CMD}.sh" --quiet "$@"
+  exec bash "$LUMBERHACK_DIR/${CMD}.sh" --quiet "$@"
 fi
-exec "${BASH:-bash}" "$LUMBERHACK_DIR/${CMD}.sh" "$@"
+exec bash "$LUMBERHACK_DIR/${CMD}.sh" "$@"

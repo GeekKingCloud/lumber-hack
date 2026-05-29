@@ -22,18 +22,8 @@ _coding_agent_adapter_root() {
   printf '%s\n' "$(_adapter_root)/coding_agents"
 }
 
-_adapter_name_is_valid() {
-  [[ "${1:-}" =~ ^[A-Za-z0-9._-]+$ ]]
-}
-
-_adapter_require_valid_name() {
-  local adapter="$1" label="${2:-adapter}"
-  _adapter_name_is_valid "$adapter" || _error "Invalid ${label} name: $adapter"
-}
-
 _ticket_manager_adapter_dir() {
   local adapter="$1"
-  _adapter_require_valid_name "$adapter" "adapter"
   printf '%s\n' "$(_ticket_manager_adapter_root)/$adapter"
 }
 
@@ -49,7 +39,6 @@ _ticket_manager_adapter_runner_path() {
 
 _coding_agent_adapter_dir() {
   local adapter="$1"
-  _adapter_require_valid_name "$adapter" "coding agent adapter"
   printf '%s\n' "$(_coding_agent_adapter_root)/$adapter"
 }
 

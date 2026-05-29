@@ -1,4 +1,4 @@
-# Lumberhack Test Suite
+# lumber-hack Test Suite
 
 ## Layout
 
@@ -28,12 +28,6 @@ bats tests/unit
 bats tests/unit/adapters
 ```
 
-On macOS, install modern Bash before running the suite:
-
-```bash
-brew install bash bats-core jq git
-```
-
 On Windows, run the suites from the repo root with the installed `bats.cmd`
 wrapper so they execute through the local Git Bash / MSYS environment:
 
@@ -50,16 +44,18 @@ GitHub Actions runs the same unit surface in timeout-visible shards:
 
 | Job label | Coverage |
 |---|---|
-| `Core/config` | dispatcher, config, public boundaries, install/update/uninstall, and basic helpers |
+| `Core/config` | dispatcher, command aliases, config, public boundaries, install/update/uninstall, and basic helpers |
 | `Planning/prompts` | scan, assessment, delegation, slicing, ticketing, prompt context, fixtures, and generated examples |
 | `Pipeline/state` | run selection, locks, cancel/check, pipeline orchestration, realign, and ticket contracts |
 | `Adapters/apply` | adapter registry, coding-agent adapters, ticket-manager adapters, and apply preflight |
 
 The workflow includes a shard coverage guard. When a new unit Bats file is added anywhere under `tests/unit/`, update `.github/workflows/test.yml` in the same change.
 
+CI also runs platform smoke jobs for Linux, macOS, and Windows. Those jobs syntax-check shipped shell entrypoints, exercise repo-local launchers, and verify installed command wrappers for the supported command names.
+
 ## Coverage
 
-- `tests/unit/` covers helpers, run management, the dispatcher, the pipeline scripts, and JSON utilities.
+- `tests/unit/` covers helpers, run management, the dispatcher, the pipeline scripts, and LLM utilities.
 - Public commands should each have a dedicated unit test file.
 - `tests/unit/adapters/ticket_managers/<adapter>/` covers ticket-manager adapter contracts.
 - `tests/unit/adapters/coding_agents/<adapter>/` covers coding-agent adapter contracts.
@@ -71,14 +67,15 @@ The workflow includes a shard coverage guard. When a new unit Bats file is added
 ## Conventions
 
 - Use `tests/helpers/setup.bash` to create isolated temp projects.
-- Use the test coding-agent adapter in tests that invoke `scan`, `assess`, `delegate`, `slice`, `ticketer`, coding-agent repair/check paths, or full `run`; use a test ticket-manager adapter for `apply`.
-- Source `funcs/json.sh` in helper tests that need JSON extraction helpers.
+- Stub `_llm_call` in sourced helper tests that exercise LLM-backed helpers.
+- Use the test coding-agent adapter in tests that invoke `scan`, coding-agent repair/check paths, or full `run`; use a test ticket-manager adapter for `apply`.
+- Export `_llm_extract_json` when a subprocess needs it.
 - `tests/fixtures/sample_project/` is the realistic TrackShift planning seed used to generate the captured AI fixtures.
 - `tests/fixtures/ai_responses/` contains captured live TrackShift run artifacts plus documented derived and scenario fixtures.
 - `tests/fixtures/assessment_iterations/` contains small synthetic fixtures used to exercise iterative assessment paths in unit tests.
 - `tests/fixtures/ai_responses/README.md` documents fixture ownership and regeneration scope.
 - `tests/fixtures/assessment_iterations/README.md` documents the purpose of the assessment-loop helpers.
-- `tests/fixtures/regenerate_fixtures.sh` is maintainer refresh tooling. It rebuilds the checked-in fixtures from a live coding-agent run using either root `.lumberhack/config.env` or `--config <path>`.
+- `tests/fixtures/regenerate_fixtures.sh` is maintainer refresh tooling. It rebuilds the checked-in fixtures from a live coding-agent + AI run using either root `.lumberhack/config.env` or `--config <path>`.
 
 ## Adding Tests
 

@@ -5,8 +5,8 @@ setup() {
   TEST_ROOT="$(mktemp -d)"
   HOME_DIR="$TEST_ROOT/home"
   mkdir -p "$HOME_DIR/.local/bin" "$HOME_DIR/.lumberhack"
-  touch "$HOME_DIR/.local/bin/lumberhack" "$HOME_DIR/.local/bin/lh"
-  touch "$HOME_DIR/.local/bin/lumberhack.cmd" "$HOME_DIR/.local/bin/lh.cmd"
+  touch "$HOME_DIR/.local/bin/lumberhack" "$HOME_DIR/.local/bin/lumber" "$HOME_DIR/.local/bin/lh"
+  touch "$HOME_DIR/.local/bin/lumberhack.cmd" "$HOME_DIR/.local/bin/lumber.cmd" "$HOME_DIR/.local/bin/lh.cmd"
 }
 
 teardown() {
@@ -24,13 +24,14 @@ teardown() {
   [[ ! -e "$HOME_DIR/.local/bin/lumber" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lh" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lumberhack.cmd" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lumber.cmd" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lh.cmd" ]]
   [[ -d "$HOME_DIR/.lumberhack" ]]
 }
 
 @test "uninstall succeeds when the launcher is already absent" {
-  rm -f "$HOME_DIR/.local/bin/lumberhack" "$HOME_DIR/.local/bin/lh"
-  rm -f "$HOME_DIR/.local/bin/lumberhack.cmd" "$HOME_DIR/.local/bin/lh.cmd"
+  rm -f "$HOME_DIR/.local/bin/lumberhack" "$HOME_DIR/.local/bin/lumber" "$HOME_DIR/.local/bin/lh"
+  rm -f "$HOME_DIR/.local/bin/lumberhack.cmd" "$HOME_DIR/.local/bin/lumber.cmd" "$HOME_DIR/.local/bin/lh.cmd"
 
   run env \
     HOME="$HOME_DIR" \
@@ -39,8 +40,10 @@ teardown() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [[ ! -e "$HOME_DIR/.local/bin/lumberhack" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lumber" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lh" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lumberhack.cmd" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lumber.cmd" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lh.cmd" ]]
   [[ -d "$HOME_DIR/.lumberhack" ]]
 }
@@ -55,8 +58,10 @@ teardown() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [[ ! -e "$HOME_DIR/.local/bin/lumberhack" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lumber" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lh" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lumberhack.cmd" ]]
+  [[ ! -e "$HOME_DIR/.local/bin/lumber.cmd" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lh.cmd" ]]
   [[ ! -d "$HOME_DIR/.lumberhack" ]]
 }

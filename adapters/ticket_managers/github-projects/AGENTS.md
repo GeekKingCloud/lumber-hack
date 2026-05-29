@@ -1,6 +1,6 @@
-# Lumberhack GitHub Projects Adapter
+# lumber-hack GitHub Projects Adapter
 
-> **Status: outline** — `adapter.sh` validates Lumberhack adapter requests and fails as `not_implemented` until the GitHub Projects behavior is built.
+> **Status: outline** — `adapter.sh` validates lumber-hack adapter requests and fails as `not_implemented` until the GitHub Projects behavior is built.
 
 You will create GitHub Issues and add them to a GitHub Project using the `gh` CLI.
 

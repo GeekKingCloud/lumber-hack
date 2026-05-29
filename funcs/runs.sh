@@ -267,9 +267,9 @@ _acquire_run_lock() {
   if [[ "$acquired_lock" -ne 1 ]]; then
     holder_info=$(cat "$lock_file" 2>/dev/null || true)
     if [[ -n "$holder_info" ]]; then
-      _error "Run ${run_id} is already active in another lumberhack process. ${holder_info}"
+      _error "Run ${run_id} is already active in another lumber-hack process. ${holder_info}"
     fi
-    _error "Run ${run_id} is already active in another lumberhack process."
+    _error "Run ${run_id} is already active in another lumber-hack process."
   fi
 
   printf 'pid=%s started=%s cwd=%s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PWD" > "$lock_file"
@@ -297,7 +297,11 @@ _setup_run() {
   "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "concept": null,
   "git_hash": "$(git rev-parse HEAD 2>/dev/null || echo 'null')",
-  "coding_agent": "${CODING_AGENT:-unknown}"
+  "llm_model": "${LLM_MODEL:-unknown}",
+  "token_usage": {
+    "prompt": 0,
+    "completion": 0
+  }
 }
 EOF
   
@@ -387,18 +391,10 @@ _get_run_file() {
 
 _get_draft_tickets_file() {
   local run_id="${1:-}"
-  local unapproved_path tickets_path
+  local unapproved_path
 
   unapproved_path=$(_get_run_file "unapproved_tickets.json" "$run_id")
-  tickets_path=$(_get_run_file "tickets.json" "$run_id")
-
-  if [[ -f "$unapproved_path" ]]; then
-    printf '%s\n' "$unapproved_path"
-  elif [[ -f "$tickets_path" ]]; then
-    printf '%s\n' "$tickets_path"
-  else
-    printf '%s\n' "$unapproved_path"
-  fi
+  printf '%s\n' "$unapproved_path"
 }
 
 _require_run_file() {

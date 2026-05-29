@@ -28,6 +28,10 @@ write_checked_run() {
     "reason": "invalid_ticket_contract",
     "error": "Realign produced an invalid tickets.json.",
     "blocked_ticket_ids": [2]
+  },
+  "token_usage": {
+    "prompt": 0,
+    "completion": 0
   }
 }
 JSON
@@ -104,7 +108,7 @@ JSON
   run bash "$LUMBERHACK_DIR/lumberhack.sh" check
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Lumberhack check"* ]]
+  [[ "$output" == *"lumber-hack check"* ]]
   [[ "$output" == *"Run ID: 002"* ]]
   [[ "$output" == *"Status: realign_failed"* ]]
   [[ "$output" == *"Check report:"* ]]
@@ -129,6 +133,18 @@ JSON
   [ "$(jq -r '.error_count > 0' <<< "$output")" = "true" ]
   [ "$(jq -r 'any(.issues[]; .ticket_ids == [2])' <<< "$output")" = "true" ]
   [ "$(jq -r '.next_steps[0].command' <<< "$output")" = "Fix the reported ticket issue, then lumberhack realign --run 002" ]
+}
+
+@test "check reports missing final tickets instead of inspecting draft queue" {
+  write_checked_run
+  rm -f .lumberhack/runs/002/tickets.json
+
+  run bash "$LUMBERHACK_DIR/lumberhack.sh" check 2 --json
+
+  [ "$status" -eq 0 ]
+  [ "$(jq -r 'any(.issues[]; .reason == "missing_artifact" and (.summary | contains("Missing tickets.json")))' <<< "$output")" = "true" ]
+  [ "$(jq -r 'any(.issues[]; .artifact | endswith("/tickets.json"))' <<< "$output")" = "true" ]
+  [ "$(jq -r 'any(.issues[]; .reason == "invalid_ticket_contract" and (.artifact | endswith("/unapproved_tickets.json")))' <<< "$output")" = "false" ]
 }
 
 @test "check fix reuses existing report and writes fix report" {

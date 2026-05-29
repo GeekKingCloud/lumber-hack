@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# config.sh — config loading and mutation helpers for lumberhack
+# config.sh — config loading and mutation helpers for lumber-hack
 
 if [[ -n "${_CONFIG_SH_LOADED:-}" ]]; then
   return 0
@@ -162,7 +162,7 @@ _config_template() {
   coding_agent_adapters="$(_config_adapter_names "$LUMBERHACK_DIR/adapters/coding_agents")"
 
   cat <<EOF
-# .lumberhack/config.env - Lumberhack project configuration
+# .lumberhack/config.env - lumber-hack project configuration
 #
 # This file is local project config. Keep it out of git when it contains API keys
 # or machine-specific adapter selections. Shared run artifacts live under
@@ -173,13 +173,28 @@ _config_template() {
 # Available: ${ticket_manager_adapters:-none found}
 ADAPTER=${ADAPTER}
 
-# Coding-agent adapter used by scan, assess, delegate, slice, ticketer, realign,
-# check --fix, and any other stage that needs to inspect or edit the checkout.
+# Coding-agent adapter used by scan, assess --answer, realign, check --fix, and
+# any other stage that needs to inspect or edit the project checkout.
 # Available: ${coding_agent_adapters:-none found}
 CODING_AGENT=${CODING_AGENT}
 
+# -- LLM settings -------------------------------------------------------------
+# OpenAI-compatible endpoint. Works with OpenAI, Moonshot, Ollama, LM Studio,
+# and any provider that exposes the OpenAI chat completions API shape.
+LLM_URL="${LLM_URL}"
+
+# Model to use for LLM-backed planning stages.
+LLM_MODEL="${LLM_MODEL}"
+
+# API key / bearer token for the LLM endpoint. Leave empty for local models.
+LLM_API_KEY="${LLM_API_KEY}"
+
+# Request timeout and delay for LLM calls, in seconds.
+LUMBERHACK_LLM_TIMEOUT=${LUMBERHACK_LLM_TIMEOUT}
+LUMBERHACK_LLM_DELAY=${LUMBERHACK_LLM_DELAY}
+
 # -- Ticket size guidance -----------------------------------------------------
-# These are execution-time budgets used when Lumberhack asks agents to size work.
+# These are execution-time budgets used when lumber-hack asks agents to size work.
 TIMEOUT_XS=${TIMEOUT_XS}
 TIMEOUT_S=${TIMEOUT_S}
 TIMEOUT_M=${TIMEOUT_M}
@@ -192,7 +207,7 @@ PIPELINE_TIMEOUT_SCAN=${PIPELINE_TIMEOUT_SCAN}
 PIPELINE_TIMEOUT_ASSESS=${PIPELINE_TIMEOUT_ASSESS}
 PIPELINE_TIMEOUT_DELEGATE=${PIPELINE_TIMEOUT_DELEGATE}
 PIPELINE_TIMEOUT_SLICE=${PIPELINE_TIMEOUT_SLICE}
-PIPELINE_TIMEOUT_TICKETER=${PIPELINE_TIMEOUT_TICKETER}
+PIPELINE_TIMEOUT_TICKET=${PIPELINE_TIMEOUT_TICKET}
 PIPELINE_TIMEOUT_REALIGN=${PIPELINE_TIMEOUT_REALIGN}
 PIPELINE_TIMEOUT_APPLY=${PIPELINE_TIMEOUT_APPLY}
 PIPELINE_TIMEOUT_GENERAL=${PIPELINE_TIMEOUT_GENERAL}
@@ -252,7 +267,7 @@ _sync_config_vars() {
   [[ "${#missing_lines[@]}" -gt 0 ]] || return 0
 
   {
-    printf '\n# -- Added by lumberhack update ------------------------------------------------\n'
+    printf '\n# -- Added by lumber-hack update ----------------------------------------------\n'
     printf '# Missing keys from the current config template. Existing comments and\n'
     printf '# project-specific values above are preserved.\n'
     printf '%s\n' "${missing_lines[@]}"

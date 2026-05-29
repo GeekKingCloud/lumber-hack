@@ -40,12 +40,12 @@ teardown() {
 }
 
 @test "ambient dependency override env vars do not replace production dependency map" {
-  LUMBERHACK_DEP_CODING_AGENT_RUN="_fake_coding_agent_run"
+  LUMBERHACK_DEP_LLM_CALL="_fake_llm_call"
   LUMBERHACK_DEP_POLICY_ADAPTER_LIST="critical"
   source "$LUMBERHACK_DIR/funcs/helpers.sh"
   _load_config "$TEST_PROJECT_DIR"
-  buildDeps "$CONFIG_FILE" "lumberhack"
+  buildDeps "$CONFIG_FILE" "lumber-hack"
 
-  [[ "${LH_DEP_FN_MAP[coding_agent.run]}" == "_deps_default_coding_agent_run" ]]
+  [[ "${LH_DEP_FN_MAP[llm.call]}" == "_deps_default_llm_call" ]]
   [[ "${LH_DEP_FN_MAP[adapter.list]}" == "_deps_default_adapter_list" ]]
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# output.sh — output mode and shared stdout helpers for lumberhack
+# output.sh — output mode and shared stdout helpers for lumber-hack
 #
 # Sourced automatically by helpers.sh — do not source directly.
 

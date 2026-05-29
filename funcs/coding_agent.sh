@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# coding_agent.sh — coding-agent adapter helpers for lumberhack
+# coding_agent.sh — coding-agent adapter helpers for lumber-hack
 
-if [[ -n "${_CODING_AGENT_SH_LOADED:-}" ]]; then
+if [[ -n "${_CODING_AGENT_SH_LOADED:-}" ]] \
+  && declare -f _coding_agent_require_available >/dev/null 2>&1 \
+  && declare -f _coding_agent_prompt_header >/dev/null 2>&1; then
   return 0
 fi
 _CODING_AGENT_SH_LOADED=1
@@ -52,36 +54,6 @@ _coding_agent_timeout_seconds() {
 
 _coding_agent_wrapup_timeout_seconds() {
   _pipeline_wrapup_timeout_seconds
-}
-
-_coding_agent_export_git_safe_directories() {
-  local path key value count=0
-  local -A seen=()
-
-  if [[ -n "${GIT_CONFIG_COUNT:-}" && "$GIT_CONFIG_COUNT" =~ ^[0-9]+$ ]]; then
-    while (( count < GIT_CONFIG_COUNT )); do
-      unset "GIT_CONFIG_KEY_$count" "GIT_CONFIG_VALUE_$count"
-      count=$((count + 1))
-    done
-  fi
-
-  count=0
-  for path in "$@"; do
-    [[ -n "$path" && -d "$path" ]] || continue
-    [[ -z "${seen[$path]+x}" ]] || continue
-    seen["$path"]=1
-    key="GIT_CONFIG_KEY_$count"
-    value="GIT_CONFIG_VALUE_$count"
-    export "$key=safe.directory"
-    export "$value=$path"
-    count=$((count + 1))
-  done
-
-  if (( count > 0 )); then
-    export GIT_CONFIG_COUNT="$count"
-  else
-    unset GIT_CONFIG_COUNT
-  fi
 }
 
 _coding_agent_timeout_context_dir() {
@@ -200,7 +172,7 @@ _coding_agent_prompt_header() {
   local prompt_kind="$1"
 
   cat <<EOF
-# Lumberhack Coding Agent Task
+# lumber-hack Coding Agent Task
 
 You are operating inside a real project checkout on disk.
 Follow the task instructions exactly.
@@ -238,7 +210,6 @@ _coding_agent_run_local() {
   local error_detail=""
   local had_errexit=0
   local response=""
-  local -a adapter_cmd=()
 
   adapter="$(_coding_agent_adapter_local)"
   runner="$(_coding_agent_adapter_require_local "$adapter")"
@@ -250,20 +221,6 @@ _coding_agent_run_local() {
   output_file=$(mktemp)
   prompt_file=$(mktemp)
   printf '%s' "$prompt" > "$prompt_file"
-  _coding_agent_export_git_safe_directories "${PROJECT_ROOT:-}" "$cwd"
-  adapter_cmd=(
-    env
-    "LUMBERHACK_DIR=$LUMBERHACK_DIR"
-    "${BASH:-bash}"
-    "$runner"
-    "$mode"
-    "$cwd"
-    "$prompt_file"
-    "$output_file"
-    "$timeout_seconds"
-    "$wrapup_seconds"
-    "$stage_label"
-  )
 
   if [[ "$-" == *e* ]]; then
     had_errexit=1
@@ -276,7 +233,7 @@ _coding_agent_run_local() {
     "" \
     "$stdout_file" \
     "$stderr_file" \
-    "${adapter_cmd[@]}"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$runner" "$mode" "$cwd" "$prompt_file" "$output_file" "$timeout_seconds" "$wrapup_seconds" "$stage_label"
   status=$?
 
   if [[ "$had_errexit" -eq 1 ]]; then

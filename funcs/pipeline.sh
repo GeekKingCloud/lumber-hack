@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# pipeline.sh — shared orchestration and prerequisite helpers for lumberhack
+# pipeline.sh — shared orchestration and prerequisite helpers for lumber-hack
 #
-# Pipeline commands run other Lumberhack stages as child shell processes. The
+# Pipeline commands run other lumber-hack stages as child shell processes. The
 # watchdog helpers are the only place that owns timeout enforcement and process
 # registry records for those child commands.
 
@@ -29,7 +29,7 @@ _wait_for_pid_until() {
 }
 
 # Run a stage-like command with combined log output. The registry record lets
-# `lumberhack cancel` stop only Lumberhack-owned live work for this project.
+# `lumberhack cancel` stop only lumber-hack-owned live work for this project.
 _watchdog_run_to_log() {
   local timeout_seconds="$1"
   local wrapup_seconds="$2"
@@ -198,7 +198,7 @@ _pipeline_stage_cmd() {
   fi
 
   if [[ "${LUMBERHACK_OUTPUT_QUIET:-0}" == "1" ]]; then
-    stage_args=(--quiet "${stage_args[@]+"${stage_args[@]}"}")
+    stage_args=(--quiet "${stage_args[@]}")
   fi
 
   if _timeout_is_positive_integer "$command_timeout_seconds"; then
@@ -246,8 +246,8 @@ _pipeline_stage_timeout_seconds() {
     slice)
       printf '%s' "${PIPELINE_TIMEOUT_SLICE:-900}"
       ;;
-    ticketer)
-      printf '%s' "${PIPELINE_TIMEOUT_TICKETER:-900}"
+    ticket)
+      printf '%s' "${PIPELINE_TIMEOUT_TICKET:-900}"
       ;;
     realign)
       printf '%s' "${PIPELINE_TIMEOUT_REALIGN:-900}"
@@ -269,7 +269,7 @@ _pipeline_stage_supports_wrapup() {
   local stage="$1"
 
   case "$stage" in
-    scan|assess|delegate|slice|ticketer|realign|apply)
+    scan|assess|slice|realign|apply)
       return 0
       ;;
     *)
@@ -361,15 +361,15 @@ _pipeline_require_json_artifact() {
   printf '%s' "$path"
 }
 
-_pipeline_require_ticketer_flags_artifact() {
+_pipeline_require_ticket_flags_artifact() {
   local json_path md_path
 
-  json_path=$(_get_run_file "ticketer-flags.json")
-  md_path=$(_get_run_file "ticketer-flags.md")
+  json_path=$(_get_run_file "ticket-flags.json")
+  md_path=$(_get_run_file "ticket-flags.md")
 
   if [[ -f "$json_path" ]]; then
     if ! _pipeline_json_file_has_type "$json_path" "array"; then
-      _error "Invalid ticketer-flags.json in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Run: lumberhack ticketer"
+      _error "Invalid ticket-flags.json in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Run: lumberhack ticket"
     fi
     return 0
   fi
@@ -378,7 +378,7 @@ _pipeline_require_ticketer_flags_artifact() {
     return 0
   fi
 
-  _error "Missing ticketer-flags.md (or ticketer-flags.json) in run ${RUN_ID}. Run: lumberhack ticketer"
+  _error "Missing ticket-flags.md (or ticket-flags.json) in run ${RUN_ID}. Run: lumberhack ticket"
 }
 
 _pipeline_has_valid_draft_queue() {
@@ -402,10 +402,7 @@ _require_run_artifact() {
 }
 
 _pipeline_require_assess_inputs() {
-  _require_run_artifact "project-context/analysis.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "project-context/metadata.json" "lumberhack scan" > /dev/null
   _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "scan_metadata.json" "lumberhack scan" > /dev/null
 }
 
 _pipeline_require_delegate_inputs() {
@@ -431,7 +428,7 @@ _pipeline_require_slice_inputs() {
   _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
 }
 
-_pipeline_require_ticketer_inputs() {
+_pipeline_require_ticket_inputs() {
   _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
   _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
   _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
@@ -450,15 +447,15 @@ _pipeline_require_realign_inputs() {
   if _pipeline_has_valid_draft_queue; then
     :
   elif [[ -f "$draft_queue_path" ]]; then
-    _error "Invalid $(basename "$draft_queue_path") in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Run: lumberhack ticketer"
+    _error "Invalid $(basename "$draft_queue_path") in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Run: lumberhack ticket"
   else
-    _error "Missing unapproved_tickets.json in run ${RUN_ID}. Run: lumberhack ticketer"
+    _error "Missing unapproved_tickets.json in run ${RUN_ID}. Run: lumberhack ticket"
   fi
-  _pipeline_require_ticketer_flags_artifact
+  _pipeline_require_ticket_flags_artifact
 }
 
 _pipeline_require_apply_inputs() {
-  _pipeline_require_json_artifact "tickets.json" "lumberhack ticketer" "array" > /dev/null
+  _pipeline_require_json_artifact "tickets.json" "lumberhack realign" "array" > /dev/null
 }
 
 _pipeline_next_steps() {
@@ -468,7 +465,7 @@ _pipeline_next_steps() {
   if [[ "$pipeline_status" == "assessment_needs_answers" ]]; then
     printf 'Answer questions with lumberhack assess --answer --run %s' "${RUN_ID}"
   elif [[ -f "${run_dir}/slices.json" && ! -f "$(_get_draft_tickets_file "$RUN_ID")" ]]; then
-    printf 'Review slices in %s/slices.json or run lumberhack ticketer --run %s' "$run_dir" "${RUN_ID}"
+    printf 'Review slices in %s/slices.json or run lumberhack ticket --run %s' "$run_dir" "${RUN_ID}"
   elif [[ -f "${run_dir}/unapproved_tickets.json" && ! -f "${run_dir}/tickets.json" ]]; then
     printf 'Review draft queue in %s/unapproved_tickets.json or run lumberhack realign --run %s' "$run_dir" "${RUN_ID}"
   elif [[ -f "${run_dir}/tickets.json" ]]; then

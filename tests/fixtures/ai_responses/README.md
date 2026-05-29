@@ -1,4 +1,4 @@
-# Agent Fixture Contract
+# AI Fixture Contract
 
 This directory contains generated run artifacts plus a small number of
 scenario-shaped fixtures for parser, realign, and apply tests.
@@ -10,12 +10,10 @@ fixtures consumed by unit tests.
 ## Live-Run Artifacts
 
 `tests/fixtures/regenerate_fixtures.sh` refreshes these files from a live
-coding-agent run:
+coding-agent and LLM run:
 
 - `project_context.md`
 - `scan_metadata.json`
-- `project-context/analysis.md`
-- `project-context/metadata.json`
 - `development_plan.md`
 - `execution_memory.md`
 - `disciplines.json`
@@ -23,8 +21,9 @@ coding-agent run:
 - `slice-flags.json`
 - `slice-flags.md`
 - `unapproved_tickets.json`
-- `ticketer-flags.json`
-- `ticketer-flags.md`
+- `ticket-flags.json`
+- `ticket-flags.md`
+- `ticket-contract-failures.json`
 - `tickets.json`
 - `assessment/assessment-initial.md`
 
@@ -57,7 +56,7 @@ mind. Do not imply it came from the current live regenerated run.
 ## Regeneration
 
 Use `tests/fixtures/regenerate_fixtures.sh --config <path>` to rebuild the
-live-run artifacts from a live coding-agent run, or create root
+live-run artifacts from a live coding-agent and LLM run, or create root
 `.lumberhack/config.env` and run the script without arguments.
 
 Tests consume checked-in fixtures directly; regeneration is maintainer refresh

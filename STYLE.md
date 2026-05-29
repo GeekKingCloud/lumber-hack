@@ -1,6 +1,6 @@
-# Lumberhack Development Style Guide
+# lumber-hack Development Style Guide
 
-This guide is for contributors working on lumberhack itself. `README.md` is the user contract; `AGENTS.md` is the agent-facing contract.
+This guide is for contributors working on lumber-hack itself. `README.md` is the user contract; `AGENTS.md` is the agent-facing contract.
 
 ## Architecture
 
@@ -23,6 +23,7 @@ This guide is for contributors working on lumberhack itself. `README.md` is the 
   - each command file header comment
   - `README.md`
   - `AGENTS.md`
+- Keep public command aliases in simple, lumber-themed, cyberpunk order.
 - Do not document commands, files, flags, or workflows that do not exist in the current codebase.
 
 ## Shell Standards
@@ -62,7 +63,7 @@ Example — simple two-column list:
 
 ```text
 printf '  0) init       — Initialise .lumberhack/ in current directory\n'
-printf '  1) scan       — Step 0: scan or distill current project context\n'
+printf '  1) scan       — Step 0: scan codebase and gather requirements\n'
 printf '  2) slice      — Step 3: create dependency-ordered ticket slices\n'
 ```
 
@@ -123,42 +124,45 @@ done
 - Prefer `_outf` for non-error human output so quiet mode works everywhere.
 - Keep machine-readable output behind `--json`.
 - When a command supports `--json`, keep the human output path and JSON output path both tested.
-- Do not read hidden Lumberhack behavior from ambient env. CLI behavior comes from explicit args, `.lumberhack/config.env`, or standard OS runtime environment.
+- Do not read hidden lumber-hack behavior from ambient env. CLI behavior comes from explicit args, `.lumberhack/config.env`, or standard OS runtime environment.
 
 ## Isolation Rules
 
-- Core Lumberhack code must not reference Reef, Octopush, or Goldfish.
+- Core lumber-hack code must not reference Reef, Octopush, or Goldfish.
 - Ticket-manager integrations live under `adapters/ticket_managers/<adapter>/adapter.sh` plus `AGENTS.md` and optional adapter config.
 - Coding-agent integrations live under `adapters/coding_agents/<adapter>/adapter.sh`; core must treat `CODING_AGENT` as an opaque adapter selector.
-- Lumberhack emits the canonical ticket schema, but core must not hardcode ticket-manager adapter behavior.
+- lumber-hack emits the canonical ticket schema, but core must not hardcode ticket-manager adapter behavior.
 
 ## Shared Runtime Rules
 
 - Mutable runtime defaults live in `funcs/config_vars.sh`.
 - Project `config.env` files are inert key/value input. Do not source project-owned config files; parse them through `funcs/config.sh`.
 - `funcs/helpers.sh` should stay a thin bootstrap that discovers the repo root, provides interactive shell primitives, and sources shared modules.
-- Core Lumberhack shell code requires Bash 4.3 or newer and must stay portable across normal modern Bash environments. Do not introduce `flock`, `timeout`, `gtimeout`, `sort -V`, or Python fallbacks when a Bash-native implementation will do.
+- Core lumber-hack shell code must stay portable across Bash environments. Do not introduce `flock`, `timeout`, `gtimeout`, `sort -V`, or Python fallbacks when a Bash-native implementation will do.
 - Do not hardcode absolute machine paths, usernames, WSL bridges, or repo-external temp locations into runtime code or permanent tests.
 - `curl` is acceptable for explicit bootstrap commands. Do not execute remote installers from update or normal run/pipeline commands.
-- Stage runtime budgets use `PIPELINE_TIMEOUT_*`; coding-agent timeout wrap-up uses `PIPELINE_WRAPUP_TIMEOUT_SECONDS`.
+- Canonical timeout/delay config names are `LUMBERHACK_LLM_TIMEOUT` and `LUMBERHACK_LLM_DELAY`.
 - Keep project resolution behavior consistent:
   - `update --walk` enables parent-directory walking
 - Repo-local `bin/` wrappers are not part of the tracked public contract. Tests must create their own wrappers or use install-generated ones.
-- `--run <id|latest>` is the stage-targeting contract for `assess`, `delegate`, `slice`, `ticketer`, `realign`, `apply`, and `run`.
+- `--run <id|latest>` is the stage-targeting contract for `assess`, `delegate`, `slice`, `ticket`, `realign`, `apply`, and `run`.
 
 ## Pipeline Expectations
 
-- `scan` creates a new run and invokes the configured coding agent to inspect the repo or distill a `--from`/`--form` context source, then refreshes the portable `project-context/analysis.md` and `project-context/metadata.json` bundle plus compatibility `project_context.md` and `scan_metadata.json` files.
+- `scan` creates a new run for plain repository scans, invokes the configured coding agent, and refreshes the generated `## Scan Findings` section inside `project_context.md`.
+- `scan --from PATH` accepts files or folders as current-state source material, repeats for multiple explicit sources, copies preserved references under `project-context/references/`, and updates the latest run by default so repeated source ingestion merges into the current project context.
 - `scan` does not accept the future-state concept; `assess [concept]` owns it.
+- `assess --from PATH` accepts files or folders as future-state source material, repeats for multiple explicit sources, and has the configured coding agent summarize the sources into `spec/source_context.md` before the assessment LLM runs.
 - `run` must operate on one run directory for the whole invocation.
 - `run --run latest` resumes an existing run instead of creating a new one.
 - `run` may stop after assessment with a partial status when answers are still needed.
 - `development_plan.md` is the canonical planning artifact for assessment findings, questions, answers, and iteration history.
+- `spec/spec.md` is a compatibility copy of the current development plan for downstream tools that ingest future-state/spec bundles. Do not make downstream lumber-hack stages depend on it while `development_plan.md` remains canonical.
 - `run --skip` is artifact-aware and accepts comma-separated and space-separated stage names after a single `--skip`.
-- `ticketer` writes the provisional queue to `unapproved_tickets.json`.
+- `ticket` writes the provisional queue to `unapproved_tickets.json`.
 - `realign` is the single semantic approval gate before apply and writes the final `tickets.json`.
 - `apply` imports tickets through the selected adapter and records structured history in `meta.json`.
-- Core Lumberhack must not know about Reef, Octopush, or Goldfish.
+- Core lumber-hack must not know about Reef, Octopush, or Goldfish.
 - `validated` and `max_iteration_reached` are both acceptable delegation states.
 
 ## Testing
@@ -176,10 +180,11 @@ Do not rely on `bats tests/` as the primary contributor workflow unless discover
 
 - Keep tests isolated with `tests/helpers/setup.bash`
 - Tests should assert both exit status and user-visible behavior
-- Use a test coding-agent adapter for `scan`, `assess`, `delegate`, `slice`, `ticketer`, coding-agent repair/check paths, and `run` tests that cover those stages. Use a test ticket-manager adapter for `apply`.
-- Source `funcs/json.sh` when a sourced helper test needs JSON extraction helpers.
+- Stub `_llm_call` for LLM-backed stages (`assess`, `delegate`, `slice`, `ticket`, and `run` when those stages execute)
+- Use a test coding-agent adapter for `scan`, coding-agent repair/check paths, and `run` tests that cover those stages. Use a test ticket-manager adapter for `apply`.
+- Export `_llm_extract_json` when a subprocess needs JSON extraction helpers
 - Prefer fixtures in `tests/fixtures/ai_responses/`
-- Keep prompt and adapter fixtures where their scope lives. Runtime prompt assets used by Lumberhack belong in `prompts/`; prompts created only for tests belong under `tests/`.
+- Keep prompt and adapter fixtures where their scope lives. Runtime prompt assets used by lumber-hack belong in `prompts/`; prompts created only for tests belong under `tests/`.
 - If every coding-agent adapter test uses the same test prompt, keep one shared fixture under `tests/unit/adapters/coding_agents/`. If a prompt is specific to one adapter, keep it in that adapter's own test folder.
 - Adapter-specific executable test doubles belong in the specific adapter test folder they support. Extensionless files are acceptable when the fixture intentionally mimics an installed command name.
 - Keep raw model responses separate from synthesized saved artifacts and document the distinction when fixtures are regenerated.

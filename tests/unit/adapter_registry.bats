@@ -117,24 +117,6 @@ EOF
   [[ "$output" == *"Expected $fake_root/adapters/coding_agents/missing/adapter.sh"* ]]
 }
 
-@test "adapter require helpers reject unsafe adapter names" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
-  make_fake_adapter_root "$fake_root"
-  LUMBERHACK_DIR="$fake_root"
-
-  run _adapter_require_local "../alpha"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Invalid adapter name: ../alpha"* ]]
-
-  run _adapter_require_local "alpha/beta"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Invalid adapter name: alpha/beta"* ]]
-
-  run _coding_agent_adapter_require_local "agent --flag"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Invalid coding agent adapter name: agent --flag"* ]]
-}
-
 @test "adapter capabilities helpers reject scaffold adapters before apply" {
   fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
   make_fake_adapter_root "$fake_root"

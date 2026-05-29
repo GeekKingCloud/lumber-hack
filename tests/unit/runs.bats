@@ -80,7 +80,7 @@ teardown() {
   run jq -e '.timestamp' "$RUN_DIR/meta.json"
   [ "$status" -eq 0 ]
   
-  run jq -e '.coding_agent' "$RUN_DIR/meta.json"
+  run jq -e '.token_usage' "$RUN_DIR/meta.json"
   [ "$status" -eq 0 ]
 }
 
@@ -144,7 +144,7 @@ teardown() {
           -u LUMBERHACK_RUN_LOCKED_RUN_ID \
           bash -lc 'source "$1/funcs/helpers.sh"; cd "$2"; _use_run 001' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Run 001 is already active in another lumberhack process."* ]]
+  [[ "$output" == *"Run 001 is already active in another lumber-hack process."* ]]
 }
 
 @test "_use_run clears stale lock directories before reacquiring a run" {
@@ -194,5 +194,5 @@ teardown() {
 @test "config defaults remain available through helpers" {
   [[ "$ADAPTER" == "" ]]
   [[ "$CODING_AGENT" == "" ]]
-  [[ "$PIPELINE_TIMEOUT_ASSESS" == "900" ]]
+  [[ "$LLM_MODEL" == "moonshot-v1-32k" ]]
 }

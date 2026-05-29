@@ -9,10 +9,100 @@ setup() {
 
   # Create required input files from fixtures
   create_run_fixture 001
-  seed_scan_artifacts 001
-  create_mock_coding_agent
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/001/
 
+  # Source llm.sh to get all function definitions
+  source "$LUMBERHACK_DIR/funcs/llm.sh"
+
+  # Stub _llm_call to return staged assessment fixtures
+  _llm_call() {
+    if [[ "$2" == *"# New Answers from Agent"* ]]; then
+      local validation_count_file="${RUN_DIR}/.assessment-validation-count"
+      local validation_count=0
+      if [[ -f "$validation_count_file" ]]; then
+        validation_count=$(cat "$validation_count_file")
+      fi
+      validation_count=$((validation_count + 1))
+      printf '%s' "$validation_count" > "$validation_count_file"
+      if [[ "$validation_count" -eq 1 ]]; then
+        cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-update-1.md"
+      else
+        cat <<'EOF'
+VALIDATED
+
+## Risks & Unknowns
+
+- No additional blocking unknowns remain for the first MVP.
+
+## Scope & Timeline
+
+- The queue can stay focused on the local first-run workflow.
+
+## Technical Requirements
+
+- Keep the implementation local, Windows-first, and FFmpeg-backed.
+
+## Business Requirements
+
+- Deliver a simple workflow for opening, editing, previewing, and exporting a corrected video.
+EOF
+      fi
+    else
+      cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-initial.md"
+    fi
+  }
+  _coding_agent_run() {
+    if [[ -n "${CODING_AGENT_RUN_TIMEOUT_LOG:-}" ]]; then
+      printf '%s\n' "${4:-}" > "$CODING_AGENT_RUN_TIMEOUT_LOG"
+    fi
+    if [[ -n "${CODING_AGENT_RUN_STAGE_LOG:-}" ]]; then
+      printf '%s\n' "${5:-}" > "$CODING_AGENT_RUN_STAGE_LOG"
+    fi
+    if [[ "$3" == *"Task kind: assess_source_context"* ]]; then
+      request_file=$(printf '%s\n' "$3" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+      refs_json='[]'
+      if [[ -n "$request_file" && -f "$request_file" ]]; then
+        refs_json=$(jq '[.source_paths[]? | {label:"Test future-state source", kind:"document", summary:"Test future-state material", source_path:.}]' "$request_file")
+      fi
+      jq -n --argjson refs "$refs_json" '{
+        ok: true,
+        summary_markdown: "# Future-State Source Material\n\n- Test future-state material for assessment.",
+        references: $refs
+      }'
+      return 0
+    fi
+    printf '%s\n' "$3" | awk '
+      /^### Q[0-9]+$/ {
+        q=$0
+        sub(/^### Q/, "", q)
+        print q
+      }
+    ' | jq -Rn '
+      reduce inputs as $q (
+        {answers: {}};
+        if $q == "" then
+          .
+        else
+          .answers[$q] = ("Assumed answer for question " + $q)
+        end
+      )
+    '
+  }
+  _coding_agent_require_available() {
+    return 0
+  }
+  _coding_agent_prompt_header() {
+    printf 'Task kind: %s\n\n' "$1"
+  }
+  export -f _llm_call
+  export -f _llm_extract_json
+  export -f _coding_agent_run
+  export -f _coding_agent_require_available
+  export -f _coding_agent_prompt_header
   export BATS_TEST_DIRNAME
+  # Prevent subprocess from re-sourcing llm.sh (which would overwrite stub)
+  export _LLM_SH_LOADED=1
+  export _CODING_AGENT_SH_LOADED=1
 }
 
 teardown() {
@@ -100,13 +190,13 @@ teardown() {
     bash "$LUMBERHACK_DIR/assess.sh" --quiet --assume
   [ "$status" -eq 0 ]
 
-  [[ "$(sort -u "$timeout_log")" == "321" ]]
-  [[ "$(sort -u "$stage_log")" == "assess" ]]
+  [[ "$(cat "$timeout_log")" == "321" ]]
+  [[ "$(cat "$stage_log")" == "assess" ]]
 }
 
 @test "assess supports --run latest" {
   create_run_fixture 002
-  seed_scan_artifacts 002
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/002/
 
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet --run latest "Build latest app"
   [ "$status" -eq 1 ]
@@ -117,11 +207,36 @@ teardown() {
 
 @test "assess supports --run 001" {
   create_run_fixture 002
-  seed_scan_artifacts 002
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/002/
 
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet --run 001 "Build selected app"
   [ "$status" -eq 1 ]
 
   [[ -f ".lumberhack/runs/001/development_plan.md" ]]
   [[ ! -f ".lumberhack/runs/002/development_plan.md" ]]
+}
+
+@test "assess --from accepts repeated files and folders and writes spec bundle" {
+  mkdir -p design
+  printf '# Target UX\n\nUse a two-pane review screen.\n' > design/ux.md
+  printf '# Target Schema\n\nKeep clips and notes linked.\n' > design/schema.md
+
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet --from design/ux.md --from design "Build test app"
+  [ "$status" -eq 1 ]
+
+  [[ -f ".lumberhack/runs/001/spec/spec.md" ]]
+  [[ -f ".lumberhack/runs/001/spec/development_plan.md" ]]
+  [[ -f ".lumberhack/runs/001/spec/questions.json" ]]
+  [[ -f ".lumberhack/runs/001/spec/source_context.md" ]]
+  [[ -f ".lumberhack/runs/001/spec/references.json" ]]
+  [[ -d ".lumberhack/runs/001/spec/references" ]]
+  jq -e 'length == 2' ".lumberhack/runs/001/spec/references.json" > /dev/null
+  jq -e 'length > 0' ".lumberhack/runs/001/spec/questions.json" > /dev/null
+  grep -q "Future-State Source Material" ".lumberhack/runs/001/spec/source_context.md"
+}
+
+@test "assess --from rejects missing source paths clearly" {
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet --from missing/design.md "Build test app"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Error: Missing context source: missing/design.md"* ]]
 }

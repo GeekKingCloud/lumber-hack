@@ -35,11 +35,11 @@ assert_script_rejects() {
 @test "command-local flag parser contract" {
   # Keep this file as focused parser-family coverage for contracts that span
   # command files.
-  for command_name in scan assess delegate slice ticketer realign apply run check cancel init install update uninstall version; do
+  for command_name in scan assess delegate slice ticket realign apply run check cancel init install update uninstall version; do
     assert_rejects "Error: unknown option for ${command_name}: -j" "$command_name" -j
   done
 
-  for command_name in scan assess delegate slice ticketer realign apply run cancel; do
+  for command_name in scan assess delegate slice ticket realign apply run cancel; do
     assert_script_rejects "Error: unknown option for ${command_name}: -j" "$command_name" -j --help
   done
 
@@ -66,7 +66,7 @@ assert_script_rejects() {
   assert_rejects "Error: unknown option for run: --noapply" run --noapply
   assert_rejects "Error: unknown option for apply: --adapter" apply --adapter test_ticket_manager
 
-  for command_name in apply delegate slice ticketer realign cancel; do
+  for command_name in apply delegate slice ticket realign cancel; do
     assert_rejects "Error: unexpected argument for ${command_name}: stray" "$command_name" stray
     assert_script_rejects "Error: unexpected argument for ${command_name}: stray" "$command_name" stray --help
   done

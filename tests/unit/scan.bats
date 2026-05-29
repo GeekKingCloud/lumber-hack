@@ -105,97 +105,16 @@ teardown() {
   [ "$status" -eq 0 ]
 
   [[ -f ".lumberhack/runs/001/project_context.md" ]]
-  [[ -f ".lumberhack/runs/001/project-context/analysis.md" ]]
   [[ -f ".lumberhack/runs/001/execution_memory.md" ]]
   [[ -f ".lumberhack/runs/001/scan_metadata.json" ]]
+  [[ -f ".lumberhack/runs/001/project-context/analysis.md" ]]
   [[ -f ".lumberhack/runs/001/project-context/metadata.json" ]]
   [[ -s ".lumberhack/runs/001/project_context.md" ]]
   grep -q "^# Project Context" .lumberhack/runs/001/project_context.md
-  grep -q "^# Project Context" .lumberhack/runs/001/project-context/analysis.md
   grep -q "^# Execution Memory" .lumberhack/runs/001/execution_memory.md
   grep -q "^## Original Ask" .lumberhack/runs/001/project_context.md
   grep -q "^## Scan Findings" .lumberhack/runs/001/project_context.md
   grep -q "Future-state concept is captured in development_plan.md by assess." .lumberhack/runs/001/project_context.md
-  cmp -s .lumberhack/runs/001/project_context.md .lumberhack/runs/001/project-context/analysis.md
-  cmp -s .lumberhack/runs/001/scan_metadata.json .lumberhack/runs/001/project-context/metadata.json
-}
-
-@test "scan from asks coding agent to distill canonical context source" {
-  cat > imported-context.md <<'EOF'
-# Project Context
-
-## Original Ask
-
-Imported ask.
-
-## Scan Findings
-
-### Repo Classification
-
-- **Classification**: mature existing system
-- **Evidence**: imported evidence
-
-## Current State Notes
-
-Imported current notes.
-
-## Constraints
-
-- Imported constraint
-
-## Planning Notes
-
-Imported planning notes.
-EOF
-  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh" --from imported-context.md --json
-  [ "$status" -eq 0 ]
-  json_output="$(printf '%s\n' "$output" | awk 'found || /^\{/ { found=1; print }')"
-  [ "$(echo "$json_output" | jq -r '.context_source')" = "imported-context.md" ]
-  grep -q "Test coding-agent scan inspected the working tree." .lumberhack/runs/001/project_context.md
-  grep -q "Test coding-agent scan inspected the working tree." .lumberhack/runs/001/project-context/analysis.md
-  jq -e '.classification == "existing prototype"' .lumberhack/runs/001/scan_metadata.json > /dev/null
-  jq -e '.classification == "existing prototype"' .lumberhack/runs/001/project-context/metadata.json > /dev/null
-}
-
-@test "scan from project-context folder passes portable bundle to coding agent" {
-  mkdir -p project-context
-  cat > project-context/analysis.md <<'EOF'
-# Project Context
-
-Bundled current-state notes.
-EOF
-  cat > project-context/metadata.json <<'JSON'
-{"classification":"mature existing system"}
-JSON
-
-  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh" --from project-context --json
-  [ "$status" -eq 0 ]
-  json_output="$(printf '%s\n' "$output" | awk 'found || /^\{/ { found=1; print }')"
-  [ "$(echo "$json_output" | jq -r '.context_source')" = "project-context" ]
-  [[ "$(echo "$json_output" | jq -r '.project_context_file')" == */project-context/analysis.md ]]
-  [[ "$(echo "$json_output" | jq -r '.analysis_file')" == */project-context/analysis.md ]]
-  [[ "$(echo "$json_output" | jq -r '.metadata_file')" == */project-context/metadata.json ]]
-  [[ "$(echo "$json_output" | jq -r '.legacy_project_context_file')" == */project_context.md ]]
-  grep -q "Test coding-agent scan inspected the working tree." .lumberhack/runs/001/project-context/analysis.md
-  jq -e '.classification == "existing prototype"' .lumberhack/runs/001/project-context/metadata.json > /dev/null
-}
-
-@test "scan form asks coding agent to distill free-form context source" {
-  cat > imported-notes.md <<'EOF'
-Free-form current-state notes.
-EOF
-
-  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh" --form imported-notes.md
-  [ "$status" -eq 0 ]
-  grep -q "^# Project Context" .lumberhack/runs/001/project_context.md
-  grep -q "Test coding-agent scan inspected the working tree." .lumberhack/runs/001/project_context.md
-  jq -e '.classification == "existing prototype"' .lumberhack/runs/001/scan_metadata.json > /dev/null
-}
-
-@test "scan rejects missing from value" {
-  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh" --from
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"missing value for --from"* ]]
 }
 
 @test "scan passes PIPELINE_TIMEOUT_SCAN to the coding agent" {
@@ -242,17 +161,52 @@ EOF
   echo "$json_output" | jq -e '.run_dir' > /dev/null
   echo "$json_output" | jq -e '.execution_memory_file' > /dev/null
   echo "$json_output" | jq -e '.scan_metadata_file' > /dev/null
-  echo "$json_output" | jq -e '.project_context_dir' > /dev/null
-  echo "$json_output" | jq -e '.analysis_file' > /dev/null
-  echo "$json_output" | jq -e '.metadata_file' > /dev/null
   echo "$json_output" | jq -e '.status' > /dev/null
   [[ $(echo "$json_output" | jq -r '.status') == "scan_complete" ]]
-  [[ "$(echo "$json_output" | jq -r '.project_context_file')" == */project-context/analysis.md ]]
-  [[ "$(echo "$json_output" | jq -r '.analysis_file')" == */project-context/analysis.md ]]
-  [[ "$(echo "$json_output" | jq -r '.scan_metadata_file')" == */project-context/metadata.json ]]
-  [[ "$(echo "$json_output" | jq -r '.metadata_file')" == */project-context/metadata.json ]]
-  [[ "$(echo "$json_output" | jq -r '.legacy_project_context_file')" == */project_context.md ]]
-  [[ "$(echo "$json_output" | jq -r '.legacy_scan_metadata_file')" == */scan_metadata.json ]]
+}
+
+@test "scan accepts repeated --from source files and folders" {
+  mkdir -p notes
+  printf '# Current Architecture\n\nExisting service inventory.\n' > notes/architecture.md
+  printf '# Current Schema\n\nExisting database tables.\n' > notes/schema.md
+  prompt_log="$TEST_PROJECT_DIR/scan-prompt.log"
+
+  run env PATH="$MOCK_BIN_DIR:$PATH" SCAN_PROMPT_LOG="$prompt_log" bash "$LUMBERHACK_DIR/scan.sh" --from notes/architecture.md --from notes
+  [ "$status" -eq 0 ]
+
+  grep -q "Request JSON" "$prompt_log"
+  jq -e '.source_paths | length == 2' ".lumberhack/runs/001/scan_reports/001/request.json" > /dev/null
+  [[ -f ".lumberhack/runs/001/project-context/references.json" ]]
+  [[ -d ".lumberhack/runs/001/project-context/references" ]]
+  jq -e 'length == 2' ".lumberhack/runs/001/project-context/references.json" > /dev/null
+  jq -e 'map(.source_path | contains("notes")) | all' ".lumberhack/runs/001/project-context/references.json" > /dev/null
+  jq -e 'map(.copied_path | contains("/project-context/references/")) | all' ".lumberhack/runs/001/project-context/references.json" > /dev/null
+  while IFS= read -r copied_path; do
+    [[ -e "$copied_path" ]]
+    [[ "$copied_path" == "$TEST_PROJECT_DIR/.lumberhack/runs/001/project-context/references/"* ]]
+  done < <(jq -r '.[].copied_path' ".lumberhack/runs/001/project-context/references.json")
+}
+
+@test "scan --from reruns merge into latest run by default" {
+  mkdir -p docs
+  printf 'first source\n' > docs/first.md
+  printf 'second source\n' > docs/second.md
+
+  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh" --from docs/first.md
+  [ "$status" -eq 0 ]
+  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh" --from docs/second.md
+  [ "$status" -eq 0 ]
+
+  [[ -d ".lumberhack/runs/001" ]]
+  [[ ! -d ".lumberhack/runs/002" ]]
+  jq -e 'map(.source_path | endswith("/docs/first.md")) | any' ".lumberhack/runs/001/project-context/references.json" > /dev/null
+  jq -e 'map(.source_path | endswith("/docs/second.md")) | any' ".lumberhack/runs/001/project-context/references.json" > /dev/null
+}
+
+@test "scan --from rejects missing source paths clearly" {
+  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh" --from missing/context.md
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Error: Missing context source: missing/context.md"* ]]
 }
 
 @test "scan fails when coding agent inspection fails" {

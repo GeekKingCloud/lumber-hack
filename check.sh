@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check.sh — Report Lumberhack run status, issues, and recommended next steps
+# check.sh — Report lumber-hack run status, issues, and recommended next steps
 #
 # Usage:
 #   lumberhack check [latest|RUN_ID] [options]

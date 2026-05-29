@@ -16,12 +16,12 @@ setup() {
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumberhack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumberhack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-pre-realign.json" .lumberhack/runs/001/unapproved_tickets.json
-  cat > .lumberhack/runs/001/ticketer-flags.md <<'EOF'
-# Ticketer Flags
+  cat > .lumberhack/runs/001/ticket-flags.md <<'EOF'
+# Ticket Flags
 
 ## Coverage Warnings
 
-- Ticketer found no internal concerns while generating tickets.
+- Ticket found no internal concerns while generating tickets.
 EOF
 }
 
@@ -215,7 +215,7 @@ EOF
 ]
 EOF
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumberhack.sh" realign --run 001 --json
+  run env REALIGN_DEPENDENCY_ORDER_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumberhack.sh" realign --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(jq -r '.[0].title' .lumberhack/runs/001/tickets.json)" == "Bootstrap Runnable App Shell" ]]

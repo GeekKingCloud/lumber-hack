@@ -52,30 +52,30 @@ _use_run "${run_selector:-latest}"
 # -- Verify prerequisites ------------------------------------------------------
 _pipeline_require_delegate_inputs
 
-# -- Prepare coding-agent task -------------------------------------------------
+# -- Prepare context for LLM ---------------------------------------------------
 print_section "Delegating to disciplines"
 
+SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/DELEGATE.md")
 retry_feedback=""
 attempt=1
 max_attempts=2
 disciplines_json=""
-agent_response=""
 
 while (( attempt <= max_attempts )); do
   _outf '  Attempt %s/%s: requesting discipline breakdown\n' "$attempt" "$max_attempts"
-  agent_prompt=$(_build_delegate_agent_prompt "$RUN_DIR" "$retry_feedback")
+  user_prompt=$(_build_delegate_user_prompt "$RUN_DIR" "$retry_feedback")
 
   if [[ "$quiet" == "1" ]]; then
     _spinner_start "Analyzing disciplines..."
-    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_DELEGATE" "delegate")
+    llm_response=$(_llm_call "$SYSTEM_PROMPT" "$user_prompt")
     _spinner_stop
   else
-    agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_DELEGATE" "delegate")
+    llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
   fi
 
-  if ! disciplines_json=$(_json_extract "$agent_response" 2>/dev/null); then
+  if ! disciplines_json=$(_llm_extract_json "$llm_response" 2>/dev/null); then
     _debug "Failed to extract JSON, trying raw response"
-    disciplines_json="$agent_response"
+    disciplines_json="$llm_response"
   fi
 
   if ! echo "$disciplines_json" | jq -e . > /dev/null 2>&1; then
@@ -89,11 +89,11 @@ while (( attempt <= max_attempts )); do
 
   if (( attempt == max_attempts )); then
     if ! echo "$disciplines_json" | jq -e . > /dev/null 2>&1; then
-      _error "Invalid JSON response from coding agent"
+      _error "Invalid JSON response from LLM"
     else
       _error "Delegate returned invalid discipline data"
     fi
-    _error "Response: ${agent_response:0:500}"
+    _error "Response: ${llm_response:0:500}"
     exit 1
   fi
 

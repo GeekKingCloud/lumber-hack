@@ -91,7 +91,7 @@ EOF
 EOF
   }
 
-  cat > "$RUN_DIR/ticketer-flags.json" <<'EOF'
+  cat > "$RUN_DIR/ticket-flags.json" <<'EOF'
 [
   {
     "discipline": "Frontend",

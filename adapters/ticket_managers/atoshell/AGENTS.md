@@ -1,4 +1,4 @@
-# Lumberhack Atoshell Adapter
+# lumber-hack Atoshell Adapter
 
 You are creating tickets in an **atoshell** project.
 
@@ -30,7 +30,7 @@ The project must already contain `.atoshell/`. If it does not, stop and tell the
 - `import_tickets`: imports the request `tickets` array.
 - `add_ticket`: imports the single request `ticket` object.
 
-The ticket payload uses canonical Lumberhack ticket objects:
+The ticket payload uses canonical lumber-hack ticket objects:
 
 ```json
 [
@@ -75,12 +75,12 @@ jq 'length' "$work_file"
 
 ### Step 2 — Import with `--import`
 
-Always create Lumberhack tickets through `atoshell add --import <path-to-json>`.
+Always create lumber-hack tickets through `atoshell add --import <path-to-json>`.
 That is the canonical import path for queue creation in atoshell.
 
 What `--import` is for:
 - It reads a JSON array of ticket objects from disk.
-- It preserves the structured ticket fields from Lumberhack, including `title`, `description`, `size`, `priority`, `disciplines`, and `dependencies`.
+- It preserves the structured ticket fields from lumber-hack, including `title`, `description`, `size`, `priority`, `disciplines`, and `dependencies`.
 - It avoids shell-escaping problems that can corrupt multiline descriptions.
 - It keeps ticket creation in one explicit file-based handoff instead of reconstructing tickets field-by-field at the command line.
 
@@ -122,13 +122,13 @@ atoshell show board     # visual overview of the board
 
 ## Field mapping
 
-| lumberhack field | atoshell field | Notes                                              |
+| lumber-hack field | atoshell field | Notes                                              |
 |------------------|----------------|----------------------------------------------------|
 | `id`             | `id`           | Auto-assigned by atoshell, but IDs already set   |
 | `title`          | `title`        | Required                                           |
 | `description`    | `description`  | Includes acceptance criteria                       |
-| `size`           | `size`         | XS/S/M/L/XL, from LUMBERHACK constants            |
-| `priority`       | `priority`     | P0/P1/P2/P3, from LUMBERHACK constants            |
+| `size`           | `size`         | XS/S/M/L/XL, from lumber-hack constants            |
+| `priority`       | `priority`     | P0/P1/P2/P3, from lumber-hack constants            |
 | `disciplines`    | `disciplines`  | Array: ["Backend"], not single string             |
 | `dependencies`   | `dependencies` | Array of numeric IDs: [1, 2]                      |
 

@@ -32,9 +32,9 @@ _slice_try_agent_repair() {
   discipline_slug=$(_discipline_slug "$discipline")
   repair_timeout="$(_pipeline_stage_timeout_seconds slice)"
   repair_prompt=$(_build_slice_repair_prompt "$discipline" "$raw_response" "$contract_issues")
-  repair_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$repair_prompt" "$repair_timeout" "slice") || return 1
+  repair_response=$(_coding_agent_run "inspect" "$PWD" "$repair_prompt" "$repair_timeout" "slice") || return 1
 
-  if ! repaired_json=$(_json_extract "$repair_response" 2>/dev/null); then
+  if ! repaired_json=$(_llm_extract_json "$repair_response" 2>/dev/null); then
     repaired_json="$repair_response"
   fi
 
@@ -101,6 +101,7 @@ _pipeline_require_slice_inputs
 
 print_section "Slicing work"
 
+SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/SLICE.md")
 disciplines_json=$(cat "${RUN_DIR}/disciplines.json")
 disciplines_to_process_json="$disciplines_json"
 retry_feedback=""
@@ -146,16 +147,16 @@ while IFS= read -r discipline_entry; do
   while (( attempt <= max_attempts )); do
     _outf '    Attempt %s/%s for %s\n' "$attempt" "$max_attempts" "$discipline"
     discipline_slug=$(_discipline_slug "$discipline")
-    agent_prompt=$(_build_slice_agent_prompt "$RUN_DIR" "$discipline" "$discipline_context" "$slices_json" "$retry_feedback")
+    user_prompt=$(_build_slice_user_prompt "$RUN_DIR" "$discipline" "$discipline_context" "$slices_json" "$retry_feedback")
 
     if [[ "$quiet" == "1" ]]; then
-      agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_SLICE" "slice")
+      llm_response=$(_llm_call "$SYSTEM_PROMPT" "$user_prompt")
     else
-      agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_SLICE" "slice")
+      llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
     fi
 
-    if ! discipline_result=$(_json_extract "$agent_response" 2>/dev/null); then
-      discipline_result="$agent_response"
+    if ! discipline_result=$(_llm_extract_json "$llm_response" 2>/dev/null); then
+      discipline_result="$llm_response"
     fi
 
     contract_issues=$(_slice_result_contract_issues "$discipline_result" "$discipline")
@@ -164,7 +165,7 @@ while IFS= read -r discipline_entry; do
     fi
 
 
-    if repaired_result=$(_slice_try_agent_repair "$RUN_DIR" "$discipline" "$agent_response" "$contract_issues" "$attempt"); then
+    if repaired_result=$(_slice_try_agent_repair "$RUN_DIR" "$discipline" "$llm_response" "$contract_issues" "$attempt"); then
       discipline_result="$repaired_result"
       break
     fi
@@ -227,7 +228,7 @@ if [[ "$json" == "1" ]]; then
   "slice_flags_json": "${slice_flags_json_file}",
   "slice_flags": "${slice_flags_file}",
   "execution_memory_file": "${RUN_DIR}/execution_memory.md",
-  "next": "ticketer"
+  "next": "ticket"
 }
 EOF
 else
@@ -237,7 +238,7 @@ else
   _outf '  File: %s/slices.json\n\n' "$RUN_DIR"
   _outf '  Flags JSON: %s/slice-flags.json\n\n' "$RUN_DIR"
   _outf '  Flags: %s/slice-flags.md\n\n' "$RUN_DIR"
-  _outf '  Next step: lumberhack ticketer\n\n'
+  _outf '  Next step: lumberhack ticket\n\n'
 fi
 
 exit 0

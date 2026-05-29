@@ -26,23 +26,35 @@ teardown() {
   [[ "$output" != *"# Execution Context"* ]]
 }
 
-@test "_build_delegate_agent_prompt wraps discipline guidance in coding-agent instructions" {
-  run _build_delegate_agent_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Task kind: delegate"* ]]
-  [[ "$output" == *"## Repository Instructions"* ]]
-  [[ "$output" == *"discipline-based epic briefs"* ]]
-  [[ "$output" == *"# Project Context"* ]]
-  [[ "$output" == *"# Development Plan"* ]]
-  [[ "$output" == *"Return ONLY the raw JSON array"* ]]
-}
-
 @test "_build_assess_generation_prompt includes downstream planning guidance" {
   run _build_assess_generation_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "$TEST_PROJECT_DIR/.lumberhack/runs/001/development_plan.md" "1"
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Downstream Planning Goal"* ]]
   [[ "$output" == *"discipline delegation, slicing, and ticket writing"* ]]
   [[ "$output" == *"Avoid generic timeline, staffing, scalability, CI/CD, or governance questions"* ]]
+}
+
+@test "_build_assess_generation_prompt includes future-state source context when present" {
+  mkdir -p .lumberhack/runs/001/spec
+  cat > .lumberhack/runs/001/spec/source_context.md <<'EOF'
+# Future-State Source Material
+
+- Figma mockup requires a two-pane review workflow.
+EOF
+
+  run _build_assess_generation_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "$TEST_PROJECT_DIR/.lumberhack/runs/001/development_plan.md" "1"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"# Future-State Source Context"* ]]
+  [[ "$output" == *"two-pane review workflow"* ]]
+}
+
+@test "_build_assess_source_context_prompt requests agent-owned source interpretation" {
+  run _build_assess_source_context_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001/spec/source_context_request.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Task kind: assess_source_context"* ]]
+  [[ "$output" == *"Inspect every explicit source path"* ]]
+  [[ "$output" == *"Do not inline raw binary/image content"* ]]
+  [[ "$output" == *"$TEST_PROJECT_DIR/.lumberhack/runs/001/spec/source_context_request.json"* ]]
 }
 
 @test "_build_assess_validation_prompt de-prioritizes generic planning follow-ups" {
@@ -97,11 +109,20 @@ EOF
   run _build_scan_agent_prompt
   [ "$status" -eq 0 ]
   [[ "$output" == *"Task kind: scan"* ]]
-  [[ "$output" == *"Classify the repository as exactly one of"* ]]
+  [[ "$output" == *"Classify the project as"* ]]
   [[ "$output" == *"Architecture And Key Files"* ]]
   [[ "$output" == *"Verification Commands"* ]]
-  [[ "$output" == *"captured in scan metadata"* ]]
+  [[ "$output" == *"structured \`metadata\` object"* ]]
 }
+
+@test "_build_scan_agent_prompt includes request JSON path for scan task" {
+  run _build_scan_agent_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001/scan_reports/001/request.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Task Files"* ]]
+  [[ "$output" == *"$TEST_PROJECT_DIR/.lumberhack/runs/001/scan_reports/001/request.json"* ]]
+  [[ "$output" == *"Return exactly one JSON object"* ]]
+}
+
 @test "coding-agent prompts include repository AGENTS instructions" {
   run _build_scan_agent_prompt
   [ "$status" -eq 0 ]
@@ -123,19 +144,8 @@ EOF
   [[ "$output" == *'"slice":"Import media"'* ]]
 }
 
-@test "_build_slice_agent_prompt wraps slice guidance in coding-agent instructions" {
-  run _build_slice_agent_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "Architecture" "Architecture brief" '[{"discipline":"Core","slice":"Import media","context":"Earlier slice"}]'
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Task kind: slice"* ]]
-  [[ "$output" == *"## Repository Instructions"* ]]
-  [[ "$output" == *"dependency-ordered implementation slices"* ]]
-  [[ "$output" == *"# Discipline: Architecture"* ]]
-  [[ "$output" == *"# Existing Slices"* ]]
-  [[ "$output" == *"Return ONLY the raw JSON object"* ]]
-}
-
-@test "_build_ticketer_user_prompt includes slice context and existing tickets" {
-  run _build_ticketer_user_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "Frontend brief goes here" '{"discipline":"Frontend","slice":"Build Video Open Workflow","context":"Create the open-file flow."}' '{"discipline":"Frontend","slice":"Build Video Open Workflow","flags":[]}' "7" '[{"id":1,"title":"Bootstrap Windows Desktop Shell"}]'
+@test "_build_ticket_user_prompt includes slice context and existing tickets" {
+  run _build_ticket_user_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "Frontend brief goes here" '{"discipline":"Frontend","slice":"Build Video Open Workflow","context":"Create the open-file flow."}' '{"discipline":"Frontend","slice":"Build Video Open Workflow","flags":[]}' "7" '[{"id":1,"title":"Bootstrap Windows Desktop Shell"}]'
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Execution Memory"* ]]
   [[ "$output" == *"# Discipline Brief"* ]]
@@ -146,24 +156,13 @@ EOF
   [[ "$output" == *"# Starting Ticket ID"* ]]
   [[ "$output" == *"# Existing Tickets"* ]]
   [[ "$output" == *"# Ticket Size Guidance"* ]]
-  [[ "$output" == *"These size bands describe ticket execution scope, not Lumberhack command runtimes."* ]]
+  [[ "$output" == *"These size bands describe ticket execution scope, not lumber-hack command runtimes."* ]]
   [[ "$output" == *"Equal sizes or priorities are valid when they are genuinely warranted."* ]]
   [[ "$output" == *"keep the ticket tightly scoped to the selected slice instead of absorbing neighboring workflow endpoints"* ]]
 }
 
-@test "_build_ticketer_agent_prompt wraps ticket guidance in coding-agent instructions" {
-  run _build_ticketer_agent_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "Frontend brief goes here" '{"discipline":"Frontend","slice":"Build Video Open Workflow","context":"Create the open-file flow."}' '{"discipline":"Frontend","slice":"Build Video Open Workflow","flags":[]}' "7" '[{"id":1,"title":"Bootstrap Windows Desktop Shell"}]'
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Task kind: ticketer"* ]]
-  [[ "$output" == *"## Repository Instructions"* ]]
-  [[ "$output" == *"execution-ready backlog ticket"* ]]
-  [[ "$output" == *"# Slice"* ]]
-  [[ "$output" == *"# Existing Tickets"* ]]
-  [[ "$output" == *"Return ONLY the raw JSON object"* ]]
-}
-
 @test "_build_realign_prompt includes draft queue and deterministic findings context" {
-  cat > .lumberhack/runs/001/ticketer-flags.json <<'EOF'
+  cat > .lumberhack/runs/001/ticket-flags.json <<'EOF'
 [{"discipline":"Architecture","slice":"Bootstrap Windows Desktop Shell","flags":[{"kind":"weak_ticket","summary":"Example concern","details":"Keep it executable."}]}]
 EOF
   printf '[{"id":1,"title":"Stub"}]\n' > .lumberhack/runs/001/unapproved_tickets.json
@@ -173,7 +172,7 @@ EOF
   [[ "$output" == *"Task kind: realign"* ]]
   [[ "$output" == *"## Execution Memory"* ]]
   [[ "$output" == *"## Draft Queue"* ]]
-  [[ "$output" == *"## Ticketer Flags"* ]]
+  [[ "$output" == *"## Ticket Flags"* ]]
   [[ "$output" == *"## Deterministic Approval Findings"* ]]
   [[ "$output" == *"Missing tickets to add: none"* ]]
   [[ "$output" == *'"title":"Stub"'* ]]

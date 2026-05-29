@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# prompt_context.sh — prompt assembly helpers for lumberhack
+# prompt_context.sh — prompt assembly helpers for lumber-hack
 #
 # Prompt text lives in prompts/. These helpers add run-specific context,
 # execution memory, and retry feedback without embedding long prompt bodies in
@@ -52,6 +52,7 @@ _build_assess_generation_prompt() {
 
   {
     [[ -f "${run_dir}/project_context.md" ]] && printf '# Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md")"
+    [[ -f "${run_dir}/spec/source_context.md" ]] && printf '# Future-State Source Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/spec/source_context.md" 220)"
     [[ -f "$development_plan_file" ]] && printf '# Current Development Plan\n\n%s\n\n' "$(_prompt_excerpt "$development_plan_file")"
     if [[ -n "${concept//[[:space:]]/}" ]]; then
       printf '# Requested Future State\n\n%s\n\n' "$concept"
@@ -68,41 +69,38 @@ _build_assess_generation_prompt() {
   }
 }
 
-_build_assess_agent_prompt() {
-  local run_dir="$1"
-  local development_plan_file="$2"
-  local iteration="$3"
-  local concept="${4:-}"
+_build_assess_source_context_prompt() {
+  local request_file="$1"
 
   {
-    _coding_agent_prompt_header "assess"
-    cat "$LUMBERHACK_DIR/prompts/agent/ASSESS.md"
-    printf '\n## Assessment Context\n\n'
-    _build_assess_generation_prompt "$run_dir" "$development_plan_file" "$iteration" "$concept"
-    printf '\n## Output Contract\n\n'
-    printf 'Return only the assessment markdown described above.\n'
-    printf 'Do not include markdown fences or commentary outside the assessment.\n'
+    _coding_agent_prompt_header "assess_source_context"
+    printf 'Prepare future-state source context for a lumberhack assessment.\n\n'
+    printf 'Requirements:\n'
+    printf -- '- Read the request JSON exactly as written.\n'
+    printf -- '- Inspect every explicit source path listed in `source_paths`; files and folders are both valid.\n'
+    printf -- '- Treat these sources as future-state product, design, architecture, schema, Figma/link, proof, or concept material for `lumberhack assess`.\n'
+    printf -- '- Summarize what downstream planning agents need to know in concise markdown.\n'
+    printf -- '- Preserve references that should remain inspectable later by returning local paths or URLs in `references`.\n'
+    printf -- '- Do not inline raw binary/image content.\n'
+    printf -- '- Do not invent requirements that are not supported by the supplied sources.\n'
+    printf -- '- Return ONLY one JSON object with this shape: {"ok":true,"summary_markdown":"...","references":[{"source_path":"...","summary":"..."}]}.\n'
+    printf -- '- On failure, return ONLY {"ok":false,"error":"..."}.\n\n'
+    printf '## Task Files\n\n'
+    printf -- '- Request JSON: `%s`\n\n' "$request_file"
   }
 }
 
 _build_scan_agent_prompt() {
-  local source_path="${1:-}"
+  local request_file="${1:-}"
 
   {
     _coding_agent_prompt_header "scan"
     cat "$LUMBERHACK_DIR/prompts/agent/SCAN.md"
-    printf '\n## Scan Scope\n\n'
-    if [[ -n "$source_path" ]]; then
-      printf 'Read and understand this context source, then distill it into current-state scan findings: `%s`.\n' "$source_path"
-      printf 'The source may be a file or folder from another tool. Summarize it thoughtfully; do not copy it blindly.\n'
-      printf 'If the source is a `project-context/` bundle, treat `analysis.md` as the canonical source and `metadata.json` as supporting derived context that may be stale.\n'
-    else
-      printf 'Inspect the current repository state only.\n'
+    if [[ -n "$request_file" ]]; then
+      printf '\n\n## Task Files\n\n'
+      printf -- '- Request JSON: `%s`\n' "$request_file"
+      printf '\nRead the request JSON exactly as written. Return exactly one JSON object and do not wrap it in code fences.\n'
     fi
-    printf 'Do not infer or plan the future product concept; that belongs to assessment.\n\n'
-    printf '## Output Contract\n\n'
-    printf 'Write the complete canonical `project_context.md` markdown file.\n'
-    printf 'Do not use code fences or add text outside the markdown file.\n'
   }
 }
 
@@ -115,6 +113,7 @@ _build_assess_validation_prompt() {
 
   {
     [[ -f "${run_dir}/project_context.md" ]] && printf '# Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md")"
+    [[ -f "${run_dir}/spec/source_context.md" ]] && printf '# Future-State Source Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/spec/source_context.md" 220)"
     [[ -f "$development_plan_file" ]] && printf '# Current Development Plan\n\n%s\n\n' "$(_prompt_excerpt "$development_plan_file")"
     [[ -f "$answers_file" ]] && printf '# New Answers from Agent\n\n%s\n\n' "$(_prompt_excerpt "$answers_file")"
     printf '# Downstream Planning Goal\n\n'
@@ -131,31 +130,13 @@ _build_assess_validation_prompt() {
   }
 }
 
-_build_assess_validation_agent_prompt() {
-  local run_dir="$1"
-  local development_plan_file="$2"
-  local answers_file="$3"
-  local iteration="$4"
-  local max_iterations="$5"
-
-  {
-    _coding_agent_prompt_header "assess"
-    cat "$LUMBERHACK_DIR/prompts/agent/ASSESS.md"
-    printf '\n## Assessment Validation Context\n\n'
-    _build_assess_validation_prompt "$run_dir" "$development_plan_file" "$answers_file" "$iteration" "$max_iterations"
-    printf '\n## Output Contract\n\n'
-    printf 'Return only VALIDATED or the remaining material follow-up questions in the required assessment markdown format.\n'
-    printf 'Do not include markdown fences or commentary outside the assessment.\n'
-  }
-}
-
 _build_assess_assume_prompt() {
   local run_dir="$1"
   local development_plan_file="$2"
 
   {
     _coding_agent_prompt_header "assess_assume"
-    printf 'Answer the currently unanswered assessment questions for Lumberhack.\n\n'
+    printf 'Answer the currently unanswered assessment questions for lumber-hack.\n\n'
     printf 'Requirements:\n'
     printf -- '- Read the project context and current development plan.\n'
     printf -- '- Answer EVERY currently unanswered question.\n'
@@ -166,6 +147,7 @@ _build_assess_assume_prompt() {
     printf -- '- Do not include commentary, markdown fences, or explanations outside the JSON object.\n'
     printf -- '- Return ONLY a JSON object in this shape: {"answers":{"1":"...","2":"..."}}\n\n'
     [[ -f "${run_dir}/project_context.md" ]] && printf '## Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md" 180)"
+    [[ -f "${run_dir}/spec/source_context.md" ]] && printf '## Future-State Source Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/spec/source_context.md" 180)"
     [[ -f "$development_plan_file" ]] && printf '## Current Development Plan\n\n%s\n\n' "$(_prompt_excerpt "$development_plan_file" 220)"
     printf '## Unanswered Questions\n\n'
     while IFS=$'\t' read -r question_num question_text question_why question_recommended question_scope; do
@@ -196,21 +178,6 @@ _build_delegate_user_prompt() {
   }
 }
 
-_build_delegate_agent_prompt() {
-  local run_dir="$1"
-  local retry_feedback="${2:-}"
-
-  {
-    _coding_agent_prompt_header "delegate"
-    cat "$LUMBERHACK_DIR/prompts/agent/DELEGATE.md"
-    printf '\n## Delegate Context\n\n'
-    _build_delegate_user_prompt "$run_dir" "$retry_feedback"
-    printf '\n## Output Contract\n\n'
-    printf 'Return ONLY the raw JSON array of discipline brief objects.\n'
-    printf 'Do not include markdown fences, explanations, comments, or text outside the JSON array.\n'
-  }
-}
-
 _build_slice_user_prompt() {
   local run_dir="$1"
   local discipline="$2"
@@ -233,25 +200,7 @@ _build_slice_user_prompt() {
   }
 }
 
-_build_slice_agent_prompt() {
-  local run_dir="$1"
-  local discipline="$2"
-  local discipline_context="$3"
-  local existing_slices_json="$4"
-  local retry_feedback="${5:-}"
-
-  {
-    _coding_agent_prompt_header "slice"
-    cat "$LUMBERHACK_DIR/prompts/agent/SLICE.md"
-    printf '\n## Slice Context\n\n'
-    _build_slice_user_prompt "$run_dir" "$discipline" "$discipline_context" "$existing_slices_json" "$retry_feedback"
-    printf '\n## Output Contract\n\n'
-    printf 'Return ONLY the raw JSON object with top-level `slices` and `flags` arrays.\n'
-    printf 'Do not include markdown fences, explanations, comments, or text outside the JSON object.\n'
-  }
-}
-
-_build_ticketer_user_prompt() {
+_build_ticket_user_prompt() {
   local run_dir="$1"
   local discipline_context="$2"
   local slice_json="$3"
@@ -281,7 +230,7 @@ _build_ticketer_user_prompt() {
     printf '# Instructions\n'
     printf 'Generate exactly one ticket for the selected slice using ticket ID %s.\n' "$starting_id"
     printf 'Use existing tickets above when setting dependencies.\n'
-    printf 'Choose the smallest honest size for the downstream implementation work. These size bands describe ticket execution scope, not Lumberhack command runtimes.\n'
+    printf 'Choose the smallest honest size for the downstream implementation work. These size bands describe ticket execution scope, not lumber-hack command runtimes.\n'
     printf 'Do not undersize work just to make the queue look tidy. Equal sizes or priorities are valid when they are genuinely warranted.\n'
     printf 'If slice flags call out overlap or scope risk for this area, keep the ticket tightly scoped to the selected slice instead of absorbing neighboring workflow endpoints.\n'
     printf 'If slice flags or execution memory call out timing risk for similar work, bias the ticket size upward or split the work rather than forcing it into a narrow size tier.\n'
@@ -291,27 +240,7 @@ _build_ticketer_user_prompt() {
   }
 }
 
-_build_ticketer_agent_prompt() {
-  local run_dir="$1"
-  local discipline_context="$2"
-  local slice_json="$3"
-  local slice_flags_json="$4"
-  local starting_id="$5"
-  local existing_tickets="$6"
-  local retry_feedback="${7:-}"
-
-  {
-    _coding_agent_prompt_header "ticketer"
-    cat "$LUMBERHACK_DIR/prompts/agent/TICKETER.md"
-    printf '\n## Ticketer Context\n\n'
-    _build_ticketer_user_prompt "$run_dir" "$discipline_context" "$slice_json" "$slice_flags_json" "$starting_id" "$existing_tickets" "$retry_feedback"
-    printf '\n## Output Contract\n\n'
-    printf 'Return ONLY the raw JSON object with top-level `ticket` and `flags` fields.\n'
-    printf 'Do not include markdown fences, explanations, comments, or text outside the JSON object.\n'
-  }
-}
-
-# Repair prompts are coding-agent prompts: they transform
+# Repair prompts are coding-agent prompts, not LLM prompts: they transform
 # malformed model output into a valid contract shape without adding new scope.
 _build_slice_repair_prompt() {
   local discipline="$1"
@@ -320,7 +249,7 @@ _build_slice_repair_prompt() {
 
   {
     _coding_agent_prompt_header "slice_repair"
-    printf 'Repair a malformed slice response into a valid raw JSON object for Lumberhack.\n\n'
+    printf 'Repair a malformed slice response into a valid raw JSON object for lumber-hack.\n\n'
     printf 'Requirements:\n'
     printf -- '- Return ONLY a JSON object with top-level `slices` and `flags` arrays.\n'
     printf -- '- Preserve complete slice objects from the raw response where possible.\n'
@@ -346,14 +275,13 @@ _build_realign_prompt() {
   local contract_failures_file=""
 
   draft_tickets_file="${run_dir}/unapproved_tickets.json"
-  [[ -f "$draft_tickets_file" ]] || draft_tickets_file="${run_dir}/tickets.json"
-  if [[ -f "${run_dir}/ticketer-flags.json" ]]; then
-    flags_file="${run_dir}/ticketer-flags.json"
-  elif [[ -f "${run_dir}/ticketer-flags.md" ]]; then
-    flags_file="${run_dir}/ticketer-flags.md"
+  if [[ -f "${run_dir}/ticket-flags.json" ]]; then
+    flags_file="${run_dir}/ticket-flags.json"
+  elif [[ -f "${run_dir}/ticket-flags.md" ]]; then
+    flags_file="${run_dir}/ticket-flags.md"
   fi
-  if [[ -f "${run_dir}/ticketer-contract-failures.json" ]]; then
-    contract_failures_file="${run_dir}/ticketer-contract-failures.json"
+  if [[ -f "${run_dir}/ticket-contract-failures.json" ]]; then
+    contract_failures_file="${run_dir}/ticket-contract-failures.json"
   fi
 
   {
@@ -364,8 +292,8 @@ _build_realign_prompt() {
     _prompt_execution_memory_section "$run_dir" 140 "## Execution Memory"
     printf '## Draft Queue\n\n%s\n\n' "$(_prompt_excerpt "$draft_tickets_file")"
     [[ -f "${run_dir}/slices.json" ]] && printf '## Slices\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/slices.json")"
-    [[ -n "$flags_file" ]] && printf '## Ticketer Flags\n\n%s\n\n' "$(_prompt_excerpt "$flags_file")"
-    [[ -n "$contract_failures_file" ]] && printf '## Ticketer Contract Failures\n\n%s\n\n' "$(_prompt_excerpt "$contract_failures_file")"
+    [[ -n "$flags_file" ]] && printf '## Ticket Flags\n\n%s\n\n' "$(_prompt_excerpt "$flags_file")"
+    [[ -n "$contract_failures_file" ]] && printf '## Ticket Contract Failures\n\n%s\n\n' "$(_prompt_excerpt "$contract_failures_file")"
     if [[ -n "$approval_findings" ]]; then
       printf '## Deterministic Approval Findings\n\n%s\n\n' "$approval_findings"
     fi

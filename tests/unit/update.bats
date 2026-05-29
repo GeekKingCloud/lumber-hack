@@ -57,7 +57,7 @@ case "${1:-}" in
     exit 0
     ;;
   log)
-    printf '%s\n' "${UPDATE_TEST_GIT_LOG_OUTPUT:-abc123 Update lumberhack fixtures}"
+    printf '%s\n' "${UPDATE_TEST_GIT_LOG_OUTPUT:-abc123 Update lumber-hack fixtures}"
     ;;
   *)
     exit 0
@@ -99,6 +99,7 @@ teardown() {
   [ "$status" -eq 0 ]
   grep -q 'pull --ff-only$' "$git_log"
   [[ "$(cat "$git_rev_parse_count")" == "2" ]]
+  grep -q '^LLM_URL=' "$TEST_PROJECT_DIR/.lumberhack/config.env"
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumberhack/config.env"
 }
 
@@ -163,8 +164,10 @@ EOF
 }
 
 @test "update syncs missing config keys into config.env" {
-cat > "$TEST_PROJECT_DIR/.lumberhack/config.env" <<'EOF'
-ADAPTER="test_ticket_manager"
+  cat > "$TEST_PROJECT_DIR/.lumberhack/config.env" <<'EOF'
+LLM_URL="https://example.com/v1"
+LLM_MODEL="test-model"
+LLM_API_KEY="test-key"
 EOF
 
   run env \
@@ -173,16 +176,20 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
 
   [ "$status" -eq 0 ]
+  grep -q '^LUMBERHACK_LLM_TIMEOUT=' "$TEST_PROJECT_DIR/.lumberhack/config.env"
+  grep -q '^LUMBERHACK_LLM_DELAY=' "$TEST_PROJECT_DIR/.lumberhack/config.env"
   grep -q '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumberhack/config.env"
   grep -q '^PIPELINE_TIMEOUT_GENERAL=' "$TEST_PROJECT_DIR/.lumberhack/config.env"
   grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' "$TEST_PROJECT_DIR/.lumberhack/config.env"
-  grep -q '^ADAPTER="test_ticket_manager"$' "$TEST_PROJECT_DIR/.lumberhack/config.env"
+  grep -q '^ADAPTER=$' "$TEST_PROJECT_DIR/.lumberhack/config.env"
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumberhack/config.env"
 }
 
 @test "update reruns idempotently without duplicating synced config keys" {
-cat > "$TEST_PROJECT_DIR/.lumberhack/config.env" <<'EOF'
-ADAPTER="test_ticket_manager"
+  cat > "$TEST_PROJECT_DIR/.lumberhack/config.env" <<'EOF'
+LLM_URL="https://example.com/v1"
+LLM_MODEL="test-model"
+LLM_API_KEY="test-key"
 EOF
 
   run env \
@@ -191,7 +198,7 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  first_added_count=$(grep -c '^# -- Added by lumberhack update ' "$TEST_PROJECT_DIR/.lumberhack/config.env")
+  first_added_count=$(grep -c '^# -- Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumberhack/config.env")
 
   run env \
     HOME="$UPDATE_HOME" \
@@ -199,13 +206,13 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  second_added_count=$(grep -c '^# -- Added by lumberhack update ' "$TEST_PROJECT_DIR/.lumberhack/config.env")
+  second_added_count=$(grep -c '^# -- Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumberhack/config.env")
   [[ "$first_added_count" -eq "$second_added_count" ]]
   [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumberhack/config.env")" == "1" ]]
   [[ "$(grep -c '^CODING_AGENT=' "$TEST_PROJECT_DIR/.lumberhack/config.env")" == "1" ]]
 }
 
-@test "update skips project sync when not inside a lumberhack project" {
+@test "update skips project sync when not inside a lumber-hack project" {
   mkdir -p "$TEST_PROJECT_DIR/outside"
   cd "$TEST_PROJECT_DIR/outside"
 
@@ -215,7 +222,7 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *'Not inside a lumberhack project'* ]]
+  [[ "$output" == *'Not inside a lumber-hack project'* ]]
   [[ ! -d "$TEST_PROJECT_DIR/outside/.lumberhack" ]]
 }
 

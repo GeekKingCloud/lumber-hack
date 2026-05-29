@@ -1,4 +1,4 @@
-# Lumberhack Queue Approval Agent
+# lumber-hack Queue Approval Agent
 
 Review the draft queue conservatively and produce the final approved `tickets.json`.
 
@@ -8,7 +8,7 @@ Requirements:
 - Treat the draft queue as the baseline. Prefer a no-op approval when it is already coherent.
 - Only make the smallest necessary repairs when there is a concrete issue such as:
   - dependency gaps
-  - schema-invalid tickets preserved from ticketer
+  - schema-invalid tickets preserved from ticket
   - non-canonical disciplines
   - vague catch-all tickets
   - obvious architecture drift against the project context
@@ -28,12 +28,12 @@ Requirements:
   - `id`: sequential number
   - `title`: non-empty string
   - `description`: markdown string
-  - `disciplines`: single-element array using one canonical Lumberhack discipline
+  - `disciplines`: single-element array using one canonical lumber-hack discipline
   - `type`: one of `Task`, `Feature`, `Bug`
   - `size`: one of `XS`, `S`, `M`, `L`, `XL`
   - `priority`: one of `P0`, `P1`, `P2`, `P3`
   - `dependencies`: numeric array
-- Preserve canonical Lumberhack discipline names only: `Research`, `Cloud`, `Architecture`, `Database`, `Core`, `Backend`, `Frontend`, `DevOps`, `Automation`, `QA`.
+- Preserve canonical lumber-hack discipline names only: `Research`, `Cloud`, `Architecture`, `Database`, `Core`, `Backend`, `Frontend`, `DevOps`, `Automation`, `QA`.
 - Keep ticket IDs sequential starting at `1` with no gaps.
 - Keep dependencies numeric and only reference tickets that still exist after realign.
 - Preserve the required ticket description sections:
@@ -61,14 +61,14 @@ Requirements:
 - If a ticket title or body promises live platform behavior, do not keep or introduce `Completion Mode: replay_allowed`.
 - Do not introduce backend, service, API, or server wording into ticket context or acceptance criteria unless the project truly includes backend work.
 - For local-first or proof-of-concept MVPs, do not add standalone QA, test-harness, CI/CD, or release-pipeline tickets unless the project context explicitly puts that hardening work in scope.
-- Do not modify `disciplines.json`, `development_plan.md`, `slices.json`, `ticketer-flags.md`, or the draft queue file.
-- If ticketer contract-failure details are provided, use them as concrete repair guidance for the affected draft tickets.
+- Do not modify `disciplines.json`, `development_plan.md`, `slices.json`, `ticket-flags.md`, or the draft queue file.
+- If ticket contract-failure details are provided, use them as concrete repair guidance for the affected draft tickets.
 
 Decision rule:
 - If the draft queue is already good enough, write the same queue to `tickets.json` unchanged.
 - If changes are needed, apply the smallest patch set that makes the queue approval-ready.
 - If the provided deterministic findings disagree with your instincts, treat them as hard guardrails rather than optional advice.
-- Serious unresolved concerns should be reported in the final realign report so Lumberhack can write `realign-flags` artifacts.
+- Serious unresolved concerns should be reported in the final realign report so lumber-hack can write `realign-flags` artifacts.
 
 Return only a concise Markdown realign report that includes:
 - whether `tickets.json` was updated

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# ticketer.sh — Step 4: Turn slices into tickets one slice at a time
+# ticket.sh — Step 4: Turn slices into tickets one slice at a time
 #
 # Usage:
-#   lumberhack ticketer [options]
+#   lumberhack ticket [options]
 #
 # Options:
 #   --run <id|latest>  Use a specific run instead of the latest run
@@ -41,23 +41,24 @@ while [[ $# -gt 0 ]]; do
       json=1
       shift ;;
     -j)
-      _error "unknown option for ticketer: $1" ;;
+      _error "unknown option for ticket: $1" ;;
     -*)
-      _error "unknown option for ticketer: $1" ;;
+      _error "unknown option for ticket: $1" ;;
     *)
-      _error "unexpected argument for ticketer: $1" ;;
+      _error "unexpected argument for ticket: $1" ;;
   esac
 done
 
 _setup
 _configure_output_mode "$quiet" "$json"
-_acquire_project_command_lock "ticketer"
+_acquire_project_command_lock "ticket"
 
 _use_run "${run_selector:-latest}"
-_pipeline_require_ticketer_inputs
+_pipeline_require_ticket_inputs
 
 print_section "Generating tickets"
 
+SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/TICKET.md")
 slices_json=$(cat "${RUN_DIR}/slices.json")
 disciplines_json=$(cat "${RUN_DIR}/disciplines.json")
 slice_flag_groups="[]"
@@ -65,9 +66,9 @@ if [[ -f "${RUN_DIR}/slice-flags.json" ]]; then
   slice_flag_groups=$(cat "${RUN_DIR}/slice-flags.json")
 fi
 slices_to_process_json="$slices_json"
-flags_json_file="${RUN_DIR}/ticketer-flags.json"
-flags_file="${RUN_DIR}/ticketer-flags.md"
-contract_failures_file="${RUN_DIR}/ticketer-contract-failures.json"
+flags_json_file="${RUN_DIR}/ticket-flags.json"
+flags_file="${RUN_DIR}/ticket-flags.md"
+contract_failures_file="${RUN_DIR}/ticket-contract-failures.json"
 _ticket_output_file="${RUN_DIR}/unapproved_tickets.json"
 if [[ -f "$_ticket_output_file" ]]; then
   tickets_array=$(cat "$_ticket_output_file")
@@ -75,14 +76,14 @@ else
   tickets_array="[]"
 fi
 if [[ -f "$flags_json_file" ]]; then
-  ticketer_flag_groups=$(cat "$flags_json_file")
+  ticket_flag_groups=$(cat "$flags_json_file")
 else
-  ticketer_flag_groups=$(_grouped_flags_template_from_slices "$slices_json")
+  ticket_flag_groups=$(_grouped_flags_template_from_slices "$slices_json")
 fi
 if [[ -f "$contract_failures_file" ]]; then
-  ticketer_contract_failures=$(cat "$contract_failures_file")
+  ticket_contract_failures=$(cat "$contract_failures_file")
 else
-  ticketer_contract_failures='[]'
+  ticket_contract_failures='[]'
 fi
 
 if [[ -n "$discipline_filter" && -n "$slice_filter" ]]; then
@@ -117,7 +118,7 @@ while IFS= read -r slice_entry; do
   attempt=1
   max_attempts=2
   slice_result='{"ticket":{},"flags":[]}'
-  agent_response=""
+  llm_response=""
   contract_issues=""
 
   if [[ "$quiet" != "1" ]]; then
@@ -126,19 +127,19 @@ while IFS= read -r slice_entry; do
 
   while (( attempt <= max_attempts )); do
     _outf '    Attempt %s/%s for %s / %s\n' "$attempt" "$max_attempts" "$discipline" "$slice_name"
-    agent_prompt=$(_build_ticketer_agent_prompt "$RUN_DIR" "$discipline_context" "$slice_entry" "$current_slice_flags" "$starting_id" "$tickets_array" "$retry_feedback")
+    user_prompt=$(_build_ticket_user_prompt "$RUN_DIR" "$discipline_context" "$slice_entry" "$current_slice_flags" "$starting_id" "$tickets_array" "$retry_feedback")
 
     if [[ "$quiet" == "1" ]]; then
-      agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_TICKETER" "ticketer")
+      llm_response=$(_llm_call "$SYSTEM_PROMPT" "$user_prompt")
     else
-      agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_TICKETER" "ticketer")
+      llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
     fi
 
-    if ! slice_result=$(_json_extract "$agent_response" 2>/dev/null); then
-      slice_result="$agent_response"
+    if ! slice_result=$(_llm_extract_json "$llm_response" 2>/dev/null); then
+      slice_result="$llm_response"
     fi
 
-    contract_issues=$(_ticketer_result_contract_issues "$slice_result" "$discipline" "$starting_id")
+    contract_issues=$(_ticket_result_contract_issues "$slice_result" "$discipline" "$starting_id")
     if [[ -z "$contract_issues" ]]; then
       break
     fi
@@ -165,9 +166,9 @@ while IFS= read -r slice_entry; do
       else
         flags_json='[]'
       fi
-      repair_summary="Ticketer contract repair needed"
+      repair_summary="Ticket contract repair needed"
       if [[ "$contract_issues" == *"Ticket description quality"* || "$contract_issues" == *"Acceptance Criteria"* || "$contract_issues" == *"Local Verification"* ]]; then
-        repair_summary="Ticketer description quality repair needed"
+        repair_summary="Ticket description quality repair needed"
       fi
 
       contract_failure_flag=$(jq -nc \
@@ -177,18 +178,18 @@ while IFS= read -r slice_entry; do
         [{
           kind: "weak_ticket",
           summary: $repair_summary,
-          details: ("Ticketer preserved this slice for realign because the generated ticket violated the ticket contract: " + $issues),
+          details: ("Ticket preserved this slice for realign because the generated ticket violated the ticket contract: " + $issues),
           ticket_ids: $ticket_ids
         }]')
       flags_json=$(jq -nc --argjson existing "$flags_json" --argjson extra "$contract_failure_flag" '$existing + $extra')
 
-      ticketer_contract_failures=$(jq -nc \
-        --argjson current "$ticketer_contract_failures" \
+      ticket_contract_failures=$(jq -nc \
+        --argjson current "$ticket_contract_failures" \
         --arg discipline "$discipline" \
         --arg slice "$slice_name" \
         --argjson expected_id "$starting_id" \
         --arg issues "$contract_issues" \
-        --arg response "$agent_response" \
+        --arg response "$llm_response" \
         --arg extracted "$slice_result" '
         $current + [{
           discipline: $discipline,
@@ -204,13 +205,13 @@ while IFS= read -r slice_entry; do
         _outf '         Preserved contract-violating draft ticket for realign repair\n'
       fi
     else
-      ticketer_contract_failures=$(jq -nc \
-        --argjson current "$ticketer_contract_failures" \
+      ticket_contract_failures=$(jq -nc \
+        --argjson current "$ticket_contract_failures" \
         --arg discipline "$discipline" \
         --arg slice "$slice_name" \
         --argjson expected_id "$starting_id" \
         --arg issues "$contract_issues" \
-        --arg response "$agent_response" \
+        --arg response "$llm_response" \
         --arg extracted "$slice_result" '
         $current + [{
           discipline: $discipline,
@@ -221,8 +222,8 @@ while IFS= read -r slice_entry; do
           extracted_result: $extracted,
           salvaged_to_draft: false
         }]')
-      printf '%s\n' "$ticketer_contract_failures" > "${RUN_DIR}/ticketer-contract-failures.json"
-      _error "Ticketer failed for ${discipline} / ${slice_name}: ${contract_issues//$'\n'/ }"
+      printf '%s\n' "$ticket_contract_failures" > "${RUN_DIR}/ticket-contract-failures.json"
+      _error "Ticket generation failed for ${discipline} / ${slice_name}: ${contract_issues//$'\n'/ }"
     fi
   else
     ticket_json=$(printf '%s' "$slice_result" | jq -c '.ticket')
@@ -233,12 +234,12 @@ while IFS= read -r slice_entry; do
   flags_json=$(jq -nc --argjson existing "$flags_json" --argjson extra "$deterministic_timing_flags" '$existing + $extra')
 
   tickets_array=$(_tickets_merge_arrays "$tickets_array" "$(printf '%s' "$ticket_json" | jq -cs '.')")
-  ticketer_group=$(jq -nc \
+  ticket_group=$(jq -nc \
     --arg discipline "$discipline" \
     --arg slice "$slice_name" \
     --argjson flags "$flags_json" \
     '[{discipline: $discipline, slice: $slice, flags: $flags}]')
-  ticketer_flag_groups=$(_grouped_flags_merge "$ticketer_flag_groups" "$ticketer_group")
+  ticket_flag_groups=$(_grouped_flags_merge "$ticket_flag_groups" "$ticket_group")
   _outf '  Finished %s / %s: ticket #%s, %s flag(s)\n' \
     "$discipline" \
     "$slice_name" \
@@ -247,20 +248,20 @@ while IFS= read -r slice_entry; do
   last_id="$starting_id"
 done < <(printf '%s' "$slices_to_process_json" | jq -c '.[]')
 
-group_issues=$(_grouped_flags_contract_issues "$ticketer_flag_groups")
+group_issues=$(_grouped_flags_contract_issues "$ticket_flag_groups")
 if [[ -n "$group_issues" ]]; then
-  _error "Ticketer produced invalid grouped flags: ${group_issues//$'\n'/ }"
+  _error "Ticket generation produced invalid grouped flags: ${group_issues//$'\n'/ }"
 fi
-printf '%s\n' "$ticketer_flag_groups" > "$flags_json_file"
-_render_ticketer_grouped_flags_markdown "$ticketer_flag_groups" "$flags_file"
-if [[ "$(printf '%s' "$ticketer_contract_failures" | jq 'length')" -gt 0 ]]; then
-  printf '%s\n' "$ticketer_contract_failures" > "$contract_failures_file"
+printf '%s\n' "$ticket_flag_groups" > "$flags_json_file"
+_render_ticket_grouped_flags_markdown "$ticket_flag_groups" "$flags_file"
+if [[ "$(printf '%s' "$ticket_contract_failures" | jq 'length')" -gt 0 ]]; then
+  printf '%s\n' "$ticket_contract_failures" > "$contract_failures_file"
 fi
 
 echo "$tickets_array" > "$_ticket_output_file"
 ticket_count=$(_tickets_count "$tickets_array")
 slice_count=$(printf '%s' "$slices_to_process_json" | jq 'length')
-contract_failure_count=$(printf '%s' "$ticketer_contract_failures" | jq 'length')
+contract_failure_count=$(printf '%s' "$ticket_contract_failures" | jq 'length')
 
 if [[ -f "${RUN_DIR}/meta.json" ]]; then
   tmp=$(mktemp)
@@ -268,8 +269,8 @@ if [[ -f "${RUN_DIR}/meta.json" ]]; then
     --argjson tickets "$ticket_count" \
     --argjson contract_failures "$contract_failure_count" \
     '.unapproved_ticket_count = $tickets
-     | .ticketer_contract_failure_count = $contract_failures
-     | .status = "ticketer_complete"' "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
+     | .ticket_contract_failure_count = $contract_failures
+     | .status = "ticket_complete"' "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 fi
 _write_execution_memory "$RUN_DIR"
 
@@ -281,20 +282,20 @@ if [[ "$json" == "1" ]]; then
   "slices_processed": $slice_count,
   "ticket_count": $ticket_count,
   "file": "${_ticket_output_file}",
-  "ticketer_flags_json": "${flags_json_file}",
-  "ticketer_flags": "${flags_file}",
+  "ticket_flags_json": "${flags_json_file}",
+  "ticket_flags": "${flags_file}",
   "execution_memory_file": "${RUN_DIR}/execution_memory.md",
   "next": "realign"
 }
 EOF
 else
-  print_section "Ticketer complete"
+  print_section "Ticket generation complete"
   _outf '  Run ID: %s\n' "$RUN_ID"
   _outf '  Slices processed: %s\n' "$slice_count"
   _outf '  Total tickets: %s\n\n' "$ticket_count"
   _outf '  Draft queue: %s/unapproved_tickets.json\n\n' "$RUN_DIR"
-  _outf '  Flags JSON: %s/ticketer-flags.json\n\n' "$RUN_DIR"
-  _outf '  Flags: %s/ticketer-flags.md\n\n' "$RUN_DIR"
+  _outf '  Flags JSON: %s/ticket-flags.json\n\n' "$RUN_DIR"
+  _outf '  Flags: %s/ticket-flags.md\n\n' "$RUN_DIR"
   _outf '  Next step: lumberhack realign\n\n'
 fi
 

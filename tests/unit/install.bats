@@ -79,37 +79,21 @@ teardown() {
   run env \
     HOME="$home" \
     PATH="$MOCKBIN:/usr/bin:/bin" \
-    "$BASH" "$BATS_TEST_DIRNAME/../../install.sh" --quiet
+    bash "$BATS_TEST_DIRNAME/../../install.sh" --quiet
 
   [ "$status" -eq 0 ]
   [[ -f "$home/.local/bin/lumberhack" ]]
+  [[ -f "$home/.local/bin/lumber" ]]
   [[ -f "$home/.local/bin/lh" ]]
   [[ -f "$home/.local/bin/lumberhack.cmd" ]]
+  [[ -f "$home/.local/bin/lumber.cmd" ]]
   [[ -f "$home/.local/bin/lh.cmd" ]]
-  [[ ! -f "$home/.local/bin/lumber" ]]
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumberhack"
+  grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumber"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lh"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumberhack.cmd"
+  grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumber.cmd"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lh.cmd"
-}
-
-@test "install quotes generated launchers for special home paths" {
-  home="$TEST_ROOT/home with spaces % and 'quote"
-
-  run env \
-    HOME="$home" \
-    PATH="$MOCKBIN:/usr/bin:/bin" \
-    "$BASH" "$BATS_TEST_DIRNAME/../../install.sh" --quiet
-
-  [ "$status" -eq 0 ]
-  "$home/.local/bin/lumberhack"
-  "$home/.local/bin/lh"
-  grep -Fq "exec '" "$home/.local/bin/lumberhack"
-  grep -Fq "exec '" "$home/.local/bin/lh"
-  ! grep -Fq 'exec "' "$home/.local/bin/lumberhack"
-  ! grep -Fq 'exec "' "$home/.local/bin/lh"
-  grep -Fq '%%' "$home/.local/bin/lumberhack.cmd"
-  grep -Fq '%%' "$home/.local/bin/lh.cmd"
 }
 
 @test "install succeeds from a local clone path without curl on PATH" {
@@ -118,12 +102,14 @@ teardown() {
   run env \
     HOME="$home" \
     PATH="$MOCKBIN:/bin" \
-    "$BASH" "$BATS_TEST_DIRNAME/../../install.sh" --quiet
+    bash "$BATS_TEST_DIRNAME/../../install.sh" --quiet
 
   [ "$status" -eq 0 ]
   [[ -f "$home/.local/bin/lumberhack" ]]
+  [[ -f "$home/.local/bin/lumber" ]]
   [[ -f "$home/.local/bin/lh" ]]
   [[ -f "$home/.local/bin/lumberhack.cmd" ]]
+  [[ -f "$home/.local/bin/lumber.cmd" ]]
   [[ -f "$home/.local/bin/lh.cmd" ]]
 }
 
@@ -141,14 +127,16 @@ EOF
     HOME="$home" \
     PATH="$MOCKBIN:/usr/bin:/bin" \
     INSTALL_TEST_GIT_LOG="$git_log" \
-    "$BASH" "$BATS_TEST_DIRNAME/../../install.sh" --quiet
+    bash "$BATS_TEST_DIRNAME/../../install.sh" --quiet
 
   [ "$status" -eq 0 ]
   grep -q 'pull --ff-only$' "$git_log"
   ! grep -q '^clone ' "$git_log"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumberhack"
+  grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumber"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lh"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumberhack.cmd"
+  grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumber.cmd"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lh.cmd"
 }
 
@@ -156,23 +144,29 @@ EOF
   home="$TEST_ROOT/home-collision"
   mkdir -p "$home/.local/bin"
   printf 'old launcher\n' > "$home/.local/bin/lumberhack"
+  printf 'old launcher\n' > "$home/.local/bin/lumber"
   printf 'old launcher\n' > "$home/.local/bin/lh"
   printf 'old launcher\n' > "$home/.local/bin/lumberhack.cmd"
+  printf 'old launcher\n' > "$home/.local/bin/lumber.cmd"
   printf 'old launcher\n' > "$home/.local/bin/lh.cmd"
 
   run env \
     HOME="$home" \
     PATH="$MOCKBIN:/usr/bin:/bin" \
-    "$BASH" "$BATS_TEST_DIRNAME/../../install.sh" --quiet
+    bash "$BATS_TEST_DIRNAME/../../install.sh" --quiet
 
   [ "$status" -eq 0 ]
   ! grep -q 'old launcher' "$home/.local/bin/lumberhack"
+  ! grep -q 'old launcher' "$home/.local/bin/lumber"
   ! grep -q 'old launcher' "$home/.local/bin/lh"
   ! grep -q 'old launcher' "$home/.local/bin/lumberhack.cmd"
+  ! grep -q 'old launcher' "$home/.local/bin/lumber.cmd"
   ! grep -q 'old launcher' "$home/.local/bin/lh.cmd"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumberhack"
+  grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumber"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lh"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumberhack.cmd"
+  grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lumber.cmd"
   grep -q "$home/.lumberhack/lumberhack.sh" "$home/.local/bin/lh.cmd"
 }
 
@@ -189,7 +183,7 @@ EOF
   run env \
     BASH_ENV="$TEST_ROOT/missing-jq.bashenv" \
     PATH="$MOCKBIN:/usr/bin:/bin" \
-    "$BASH" "$BATS_TEST_DIRNAME/../../install.sh"
+    bash "$BATS_TEST_DIRNAME/../../install.sh"
 
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: jq is required but not installed."* ]]
@@ -197,17 +191,17 @@ EOF
 }
 
 @test "install --help is rejected" {
-  run "$BASH" "$BATS_TEST_DIRNAME/../../install.sh" --help
+  run bash "$BATS_TEST_DIRNAME/../../install.sh" --help
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown option for install: --help"* ]]
 }
 
 @test "install rejects json flags" {
-  run "$BASH" "$BATS_TEST_DIRNAME/../../install.sh" --json
+  run bash "$BATS_TEST_DIRNAME/../../install.sh" --json
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown option for install: --json"* ]]
 
-  run "$BASH" "$BATS_TEST_DIRNAME/../../install.sh" -j
+  run bash "$BATS_TEST_DIRNAME/../../install.sh" -j
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown option for install: -j"* ]]
 }

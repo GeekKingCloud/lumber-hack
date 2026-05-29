@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# assessment.sh — assessment document helpers for lumberhack
+# assessment.sh — assessment document helpers for lumber-hack
 #
 # Assessment stores the interview, answers, and validation state inside one
 # development_plan.md file. The helpers below keep that file structured enough
-# for later delegation while still accepting plain markdown agent responses.
+# for later delegation while still accepting plain markdown LLM responses.
 
 if [[ -n "${_ASSESSMENT_SH_LOADED:-}" ]]; then
   return 0
@@ -18,7 +18,7 @@ _assessment_question_is_low_signal() {
 
   : "$question" "$why" "$recommended" "$project_context_file"
 
-  # Lumberhack does not suppress domain-specific questions in generic core.
+  # lumber-hack does not suppress domain-specific questions in generic core.
   # Prompt guidance should keep weak questions out; deterministic filters only
   # reject malformed blocks that lack a recommended default.
   return 1
@@ -198,6 +198,161 @@ _assessment_is_delegatable() {
   [[ "$unanswered" -eq 0 ]]
 }
 
+_assessment_spec_dir() {
+  printf '%s/spec' "$1"
+}
+
+_assessment_spec_file() {
+  printf '%s/spec.md' "$(_assessment_spec_dir "$1")"
+}
+
+_assessment_spec_references_dir() {
+  printf '%s/references' "$(_assessment_spec_dir "$1")"
+}
+
+_assessment_spec_references_index_file() {
+  printf '%s/references.json' "$(_assessment_spec_dir "$1")"
+}
+
+_assessment_source_context_json() {
+  local output_text="$1"
+
+  if [[ -z "${output_text//[[:space:]]/}" ]]; then
+    jq -nc '{ok:false,error:"Assessment source context task did not return output JSON."}'
+    return 0
+  fi
+  if ! printf '%s\n' "$output_text" | jq -e '
+    type == "object"
+    and ((.ok // false) | type == "boolean")
+    and (
+      (.ok == false and ((.error // "") | type == "string"))
+      or
+      (.ok == true
+       and ((.summary_markdown // "") | type == "string")
+       and ((.summary_markdown // "") | length > 0)
+       and (((.references // []) | type) == "array"))
+    )
+  ' > /dev/null 2>&1; then
+    jq -nc '{ok:false,error:"Assessment source context task returned invalid output JSON."}'
+    return 0
+  fi
+  printf '%s\n' "$output_text" | jq -c '.'
+}
+
+_prepare_assessment_source_context() {
+  local run_dir="$1"
+  local source_paths_json="${2:-[]}"
+  local spec_dir request_file output_file prompt response output_json assess_timeout project_root
+
+  if [[ "$(printf '%s\n' "$source_paths_json" | jq 'if type == "array" then length else 0 end' 2>/dev/null || printf '0')" -eq 0 ]]; then
+    return 0
+  fi
+
+  _coding_agent_require_available
+  spec_dir="$(_assessment_spec_dir "$run_dir")"
+  mkdir -p "$spec_dir" "$(_assessment_spec_references_dir "$run_dir")"
+  request_file="${spec_dir}/source_context_request.json"
+  output_file="${spec_dir}/source_context.json"
+  project_root="$PROJECT_ROOT"
+
+  jq -n \
+    --arg project_root "$project_root" \
+    --arg run_dir "$run_dir" \
+    --arg development_plan_file "${run_dir}/development_plan.md" \
+    --arg source_context_file "${spec_dir}/source_context.md" \
+    --arg reference_dir "$(_assessment_spec_references_dir "$run_dir")" \
+    --arg reference_index_file "$(_assessment_spec_references_index_file "$run_dir")" \
+    --argjson source_paths "$source_paths_json" \
+    '{
+      task: "assess_source_context",
+      project_root: $project_root,
+      run_dir: $run_dir,
+      source_paths: $source_paths,
+      existing_development_plan_file: $development_plan_file,
+      existing_source_context_file: $source_context_file,
+      reference_dir: $reference_dir,
+      reference_index_file: $reference_index_file
+    }' > "$request_file"
+
+  assess_timeout="$(_pipeline_stage_timeout_seconds assess)"
+  prompt="$(_build_assess_source_context_prompt "$request_file")"
+  response="$(_coding_agent_run "inspect" "$project_root" "$prompt" "$assess_timeout" "assess")"
+  output_json="$(_assessment_source_context_json "$response")"
+  printf '%s\n' "$output_json" > "$output_file"
+  if [[ "$(printf '%s\n' "$output_json" | jq -r '.ok')" != "true" ]]; then
+    _error "Assessment source ingestion failed: $(printf '%s\n' "$output_json" | jq -r '.error')"
+  fi
+
+  printf '%s\n' "$output_json" | jq -r '.summary_markdown' > "${spec_dir}/source_context.md"
+  _merge_reference_index_from_output \
+    "$output_json" \
+    "$(_assessment_spec_references_index_file "$run_dir")" \
+    "$(_assessment_spec_references_dir "$run_dir")" \
+    "$source_paths_json"
+}
+
+_assessment_questions_json() {
+  local file="$1"
+
+  [[ -f "$file" ]] || { printf '[]\n'; return 0; }
+  awk '
+    function emit() {
+      if (q != "") {
+        gsub(/\t/, " ", question)
+        gsub(/\t/, " ", recommended)
+        gsub(/\t/, " ", scope)
+        gsub(/\t/, " ", status)
+        gsub(/\t/, " ", answer)
+        printf "%s\t%s\t%s\t%s\t%s\t%s\n", q, question, recommended, scope, status, answer
+      }
+    }
+    /^### Q[0-9]+$/ {
+      emit()
+      q=$0
+      sub(/^### Q/, "", q)
+      question=""
+      recommended=""
+      scope=""
+      status=""
+      answer=""
+      next
+    }
+    /^\*\*Question\*\*: / { question=$0; sub(/^\*\*Question\*\*: /, "", question); next }
+    /^\*\*Recommended Default\*\*: / { recommended=$0; sub(/^\*\*Recommended Default\*\*: /, "", recommended); next }
+    /^\*\*Scope Impact\*\*: / { scope=$0; sub(/^\*\*Scope Impact\*\*: /, "", scope); next }
+    /^\*\*Status\*\*: / { status=$0; sub(/^\*\*Status\*\*: /, "", status); next }
+    /^\*\*Answer\*\*: / { answer=$0; sub(/^\*\*Answer\*\*: /, "", answer); next }
+    END { emit() }
+  ' "$file" | jq -Rsc '
+    split("\n")
+    | map(select(length > 0))
+    | map(split("\t"))
+    | map({
+        id: .[0],
+        question: .[1],
+        recommended_default: .[2],
+        scope_impact: .[3],
+        status: .[4],
+        answer: .[5]
+      })
+  '
+}
+
+_write_assessment_spec_bundle() {
+  local run_dir="$1"
+  local development_plan_file="${run_dir}/development_plan.md"
+  local spec_dir
+
+  spec_dir="$(_assessment_spec_dir "$run_dir")"
+  mkdir -p "$spec_dir" "$(_assessment_spec_references_dir "$run_dir")"
+  [[ -f "$(_assessment_spec_references_index_file "$run_dir")" ]] || printf '[]\n' > "$(_assessment_spec_references_index_file "$run_dir")"
+  if [[ -f "$development_plan_file" ]]; then
+    cp "$development_plan_file" "$(_assessment_spec_file "$run_dir")"
+    cp "$development_plan_file" "${spec_dir}/development_plan.md"
+    _assessment_questions_json "$development_plan_file" > "${spec_dir}/questions.json"
+  fi
+}
+
 _sync_assessment_metadata() {
   local file="$1"
   local iteration="$2"
@@ -322,7 +477,7 @@ _assume_answers_with_coding_agent() {
   assess_timeout="$(_pipeline_stage_timeout_seconds assess)"
   prompt=$(_build_assess_assume_prompt "$run_dir" "$development_plan_file")
   response=$(_coding_agent_run "inspect" "$project_root" "$prompt" "$assess_timeout" "assess")
-  answers_json=$(_json_extract "$response")
+  answers_json=$(_llm_extract_json "$response")
 
   if ! printf '%s\n' "$answers_json" | jq -e '
     if type != "object" then
@@ -414,34 +569,10 @@ _read_assessment_state() {
   local iteration status total answered
 
   if [[ -f "$file" ]]; then
-    iteration=$(awk '
-      /^- \*\*Iteration\*\*: [0-9][0-9]*\// {
-        line=$0
-        sub(/^- \*\*Iteration\*\*: /, "", line)
-        sub(/\/.*/, "", line)
-        print line
-        exit
-      }
-    ' "$file")
+    iteration=$(awk 'match($0, /^- \*\*Iteration\*\*: ([0-9][0-9]*)\//, m) { print m[1]; exit }' "$file")
     status=$(awk '/^- \*\*Status\*\*: / { sub(/^- \*\*Status\*\*: /, ""); print; exit }' "$file")
-    total=$(awk '
-      /^- \*\*Questions\*\*: [0-9][0-9]* total, [0-9][0-9]* answered$/ {
-        line=$0
-        sub(/^- \*\*Questions\*\*: /, "", line)
-        sub(/ total,.*/, "", line)
-        print line
-        exit
-      }
-    ' "$file")
-    answered=$(awk '
-      /^- \*\*Questions\*\*: [0-9][0-9]* total, [0-9][0-9]* answered$/ {
-        line=$0
-        sub(/^- \*\*Questions\*\*: [0-9][0-9]* total, /, "", line)
-        sub(/ answered$/, "", line)
-        print line
-        exit
-      }
-    ' "$file")
+    total=$(awk 'match($0, /^- \*\*Questions\*\*: ([0-9][0-9]*) total, ([0-9][0-9]*) answered$/, m) { print m[1]; exit }' "$file")
+    answered=$(awk 'match($0, /^- \*\*Questions\*\*: ([0-9][0-9]*) total, ([0-9][0-9]*) answered$/, m) { print m[2]; exit }' "$file")
   fi
 
   printf '%s\t%s\t%s\t%s\n' \

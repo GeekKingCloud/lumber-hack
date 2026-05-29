@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# update.sh — Pull the latest lumberhack CLI and sync project files
+# update.sh — Pull the latest lumber-hack CLI and sync project files
 #
 # Usage:
 #   lumberhack update [options]
@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
 done
 _configure_output_mode "$quiet" 0
 
-print_banner "lumberhack — update"
+print_banner "lumber-hack — update"
 
 # -- Phase 1: CLI self-update --------------------------------------------------
 _outf '  Phase 1: CLI update\n\n'
@@ -75,7 +75,7 @@ _outf '  Phase 2: Project sync\n\n'
 project_root=$(_resolve_project "$walk" 2>/dev/null) || true
 
 if [[ -z "$project_root" ]]; then
-  _outf '  [SKIP] Not inside a lumberhack project (no .lumberhack/ found).\n'
+  _outf '  [SKIP] Not inside a lumber-hack project (no .lumberhack/ found).\n'
   _outf '         Run "lumberhack init" in a project directory to set one up.\n\n'
   exit 0
 fi

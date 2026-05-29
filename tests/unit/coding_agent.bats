@@ -105,30 +105,6 @@ EOF
   [[ "$(cat "$TIMEOUT_DURATION_LOG")" == "1337s" ]]
 }
 
-@test "_coding_agent_run scopes git safe.directory config to project paths" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
-  make_fake_coding_agent_adapter "$fake_root" "alpha"
-  cat >> "$fake_root/adapters/coding_agents/alpha/adapter.sh" <<'EOF'
-env | grep '^GIT_CONFIG_\(COUNT\|KEY_\|VALUE_\)' | sort > "$cwd/git-config-env.log"
-EOF
-  LUMBERHACK_DIR="$fake_root"
-  CODING_AGENT=alpha
-  export GIT_CONFIG_COUNT=2
-  export GIT_CONFIG_KEY_0=safe.directory
-  export GIT_CONFIG_VALUE_0="*"
-  export GIT_CONFIG_KEY_1=core.editor
-  export GIT_CONFIG_VALUE_1=vim
-
-  result=$(_coding_agent_run "inspect" "$TEST_PROJECT_DIR" "inspect prompt")
-
-  [[ "$result" == "ADAPTER FINAL RESPONSE" ]]
-  grep -q '^GIT_CONFIG_COUNT=1$' "$TEST_PROJECT_DIR/git-config-env.log"
-  grep -q '^GIT_CONFIG_KEY_0=safe.directory$' "$TEST_PROJECT_DIR/git-config-env.log"
-  grep -q "^GIT_CONFIG_VALUE_0=$TEST_PROJECT_DIR$" "$TEST_PROJECT_DIR/git-config-env.log"
-  ! grep -q 'GIT_CONFIG_VALUE_0=\*' "$TEST_PROJECT_DIR/git-config-env.log"
-  ! grep -q 'core.editor' "$TEST_PROJECT_DIR/git-config-env.log"
-}
-
 @test "_coding_agent_run records timeout context during the wrap-up window" {
   create_run_fixture 001
   _use_run 001

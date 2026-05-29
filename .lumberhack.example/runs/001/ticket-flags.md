@@ -1,8 +1,8 @@
-# Ticketer Flags
+# Ticket Flags
 
 ## Coverage Warnings
 
-- Ticketer raised 1 internal concern(s) while generating tickets.
+- Ticket raised 1 internal concern(s) while generating tickets.
 
 ## Missing Counterparts
 

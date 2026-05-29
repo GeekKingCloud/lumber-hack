@@ -21,9 +21,10 @@ setup() {
   # Call directly so env vars are set in the current shell
   _load_config "$TEST_PROJECT_DIR"
 
+  [[ -n "$LLM_URL" ]]
+  [[ -n "$LLM_MODEL" ]]
   [[ "$ADAPTER" == "" ]]
   [[ "$CODING_AGENT" == "" ]]
-  [[ "$PIPELINE_TIMEOUT_ASSESS" == "900" ]]
 }
 
 @test "_load_config: handles missing config file gracefully" {
@@ -51,7 +52,7 @@ setup() {
   _setup
 
   [[ -d "$LH_DIR" ]]
-  [[ -n "$PIPELINE_TIMEOUT_ASSESS" ]]
+  [[ -n "$LLM_URL" ]]
 }
 
 @test "_setup: handles missing config file gracefully" {
@@ -155,23 +156,26 @@ setup() {
   [ "$status" -ne 0 ]
 }
 
-@test "_load_config: loads canonical pipeline timeouts from config" {
+@test "_load_config: loads canonical LLM timeout and delay from config" {
   cat > "$CONFIG_FILE" <<'EOF'
-PIPELINE_TIMEOUT_ASSESS=77
-PIPELINE_WRAPUP_TIMEOUT_SECONDS=5
+LLM_URL="https://example.com/v1"
+LLM_MODEL="test-model"
+LLM_API_KEY="test-key"
+LUMBERHACK_LLM_TIMEOUT=77
+LUMBERHACK_LLM_DELAY=5
 EOF
 
   _load_config "$TEST_PROJECT_DIR"
 
-  [[ "$PIPELINE_TIMEOUT_ASSESS" == "77" ]]
-  [[ "$PIPELINE_WRAPUP_TIMEOUT_SECONDS" == "5" ]]
+  [[ "$LUMBERHACK_LLM_TIMEOUT" == "77" ]]
+  [[ "$LUMBERHACK_LLM_DELAY" == "5" ]]
 }
 
 @test "_load_config: treats config.env as inert key-value data" {
   marker="$TEST_PROJECT_DIR/config-executed"
-cat > "$CONFIG_FILE" <<EOF
-CODING_AGENT="codex"
-PIPELINE_TIMEOUT_SCAN=\$(printf executed > "$marker")
+  cat > "$CONFIG_FILE" <<EOF
+LLM_URL="https://example.com/v1"
+LUMBERHACK_LLM_TIMEOUT=\$(printf executed > "$marker")
 ADAPTER="atoshell"
 UNKNOWN_KEY="ignored"
 EOF
@@ -179,29 +183,30 @@ EOF
   _load_config "$TEST_PROJECT_DIR"
 
   [[ ! -f "$marker" ]]
-  [[ "$CODING_AGENT" == "codex" ]]
+  [[ "$LLM_URL" == "https://example.com/v1" ]]
   [[ "$ADAPTER" == "atoshell" ]]
-  [[ "$PIPELINE_TIMEOUT_SCAN" == "1800" ]]
+  [[ "$LUMBERHACK_LLM_TIMEOUT" == "180" ]]
   [[ -z "${UNKNOWN_KEY:-}" ]]
 }
 
 @test "_load_config: ignores unsafe unquoted config syntax" {
-cat > "$CONFIG_FILE" <<'EOF'
-ADAPTER=github-projects
-PIPELINE_TIMEOUT_ASSESS=bad;value
+  cat > "$CONFIG_FILE" <<'EOF'
+LLM_URL=https://example.com/v1
+LLM_MODEL=bad;value
 CODING_AGENT=codex
 EOF
 
   _load_config "$TEST_PROJECT_DIR"
 
-  [[ "$ADAPTER" == "github-projects" ]]
-  [[ "$PIPELINE_TIMEOUT_ASSESS" == "900" ]]
+  [[ "$LLM_URL" == "https://example.com/v1" ]]
+  [[ "$LLM_MODEL" == "moonshot-v1-32k" ]]
   [[ "$CODING_AGENT" == "codex" ]]
 }
 
 @test "config defaults: config_vars defaults are loaded" {
   [[ "$ADAPTER" == "" ]]
   [[ "$CODING_AGENT" == "" ]]
+  [[ "$LUMBERHACK_LLM_TIMEOUT" == "180" ]]
   [[ "$TIMEOUT_XS" == "300" ]]
   [[ "$TIMEOUT_XL" == "2700" ]]
   [[ "$PIPELINE_TIMEOUT_SCAN" == "1800" ]]
@@ -212,16 +217,18 @@ EOF
 @test "_config_template: renders designed config from config vars" {
   result="$(_config_template)"
   adapter_line=$(printf '%s\n' "$result" | grep -n '^# -- Adapters' | cut -d: -f1)
-  size_line=$(printf '%s\n' "$result" | grep -n '^# -- Ticket size guidance' | cut -d: -f1)
+  llm_line=$(printf '%s\n' "$result" | grep -n '^# -- LLM settings' | cut -d: -f1)
 
-  [[ "$result" == *"# .lumberhack/config.env - Lumberhack project configuration"* ]]
+  [[ "$result" == *"# .lumberhack/config.env - lumber-hack project configuration"* ]]
   [[ "$result" == *$'# -- Adapters'* ]]
   [[ "$result" == *'Available: atoshell, clickup, github-projects, jira'* ]]
   [[ "$result" == *$'ADAPTER=\n'* ]]
   [[ "$result" == *'Available: claude, codex'* ]]
   [[ "$result" == *$'CODING_AGENT='* ]]
+  [[ "$result" == *"# -- LLM settings"* ]]
+  [[ "$result" == *'LLM_URL="https://api.moonshot.ai/v1"'* ]]
   [[ "$result" == *'PIPELINE_WRAPUP_TIMEOUT_SECONDS=120'* ]]
-  [[ "$adapter_line" -lt "$size_line" ]]
+  [[ "$adapter_line" -lt "$llm_line" ]]
 }
 
 @test "_config_template matches shipped example config layout" {
@@ -244,8 +251,9 @@ EOF
   LUMBERHACK_DIR="$original_lumberhack_dir"
 
   [ "$status" -eq 0 ]
-  grep -q '^# .lumberhack/config.env - Lumberhack project configuration$' "$target"
-  [[ "$(grep -n '^ADAPTER=' "$target" | cut -d: -f1)" -lt "$(grep -n '^TIMEOUT_XS=' "$target" | cut -d: -f1)" ]]
+  grep -q '^# .lumberhack/config.env - lumber-hack project configuration$' "$target"
+  [[ "$(grep -n '^ADAPTER=' "$target" | cut -d: -f1)" -lt "$(grep -n '^LLM_URL=' "$target" | cut -d: -f1)" ]]
+  grep -q '^LLM_URL="https://api.moonshot.ai/v1"$' "$target"
   grep -q '^CODING_AGENT=$' "$target"
 }
 
@@ -267,15 +275,16 @@ EOF
 }
 
 @test "_sync_config_vars: commented keys count as existing and are not duplicated" {
-cat > "$CONFIG_FILE" <<'EOF'
-#CODING_AGENT="codex"
-ADAPTER="test_ticket_manager"
+  cat > "$CONFIG_FILE" <<'EOF'
+#LLM_URL="https://example.com/v1"
+LLM_MODEL="test-model"
+LLM_API_KEY="test-key"
 EOF
 
   _sync_config_vars "$CONFIG_FILE"
   _sync_config_vars "$CONFIG_FILE"
 
-  [[ "$(grep -c '^[#]*CODING_AGENT=' "$CONFIG_FILE")" == "1" ]]
+  [[ "$(grep -c '^[#]*LLM_URL=' "$CONFIG_FILE")" == "1" ]]
   [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$CONFIG_FILE")" == "1" ]]
 }
 

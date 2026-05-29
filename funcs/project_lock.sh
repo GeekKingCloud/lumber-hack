@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# project_lock.sh — project-scoped command lock helpers for lumberhack
+# project_lock.sh — project-scoped command lock helpers for lumber-hack
 #
 # Project workflow commands share one foreground lock so two stage-changing
 # commands cannot mutate the same .lumberhack state at the same time. `cancel`
@@ -10,11 +10,10 @@ if [[ -n "${_PROJECT_LOCK_SH_LOADED:-}" ]]; then
 fi
 _PROJECT_LOCK_SH_LOADED=1
 
-LH_PROJECT_LOCK_DIR="${LH_PROJECT_LOCK_DIR:-}"
-LH_PROJECT_LOCK_FILE="${LH_PROJECT_LOCK_FILE:-}"
-LH_PROJECT_LOCK_OWNER_PID="${LH_PROJECT_LOCK_OWNER_PID:-}"
-LH_PROJECT_LOCK_COMMAND="${LH_PROJECT_LOCK_COMMAND:-}"
-LH_PROJECT_LOCK_REENTRY_TOKEN="${LH_PROJECT_LOCK_REENTRY_TOKEN:-}"
+LH_PROJECT_LOCK_DIR=""
+LH_PROJECT_LOCK_FILE=""
+LH_PROJECT_LOCK_OWNER_PID=""
+LH_PROJECT_LOCK_COMMAND=""
 
 _project_lock_dir() {
   printf '%s\n' "${LH_DIR:?}/.lock/command"
@@ -48,6 +47,11 @@ _project_lock_is_stale() {
   return 0
 }
 
+_project_lock_process_group_id() {
+  local pid="$1"
+  ps -p "$pid" 2>/dev/null | awk 'NR == 2 {print $3}'
+}
+
 _project_lock_is_owned_by_ancestor() {
   local lock_file="$1"
   local owner_pid=""
@@ -67,23 +71,25 @@ _project_lock_is_owned_by_ancestor() {
   return 1
 }
 
-# Nested stage invocations are allowed when they inherit the run-owned reentry
-# token or are direct descendants of the run owner; independent commands get a
-# clear holder message instead.
+# Nested stage invocations are allowed when they belong to the same process
+# family; independent commands get a clear holder message instead.
 _project_lock_is_owned_by_related_process() {
   local lock_file="$1"
+  local owner_pid=""
   local owner_command=""
-  local owner_token=""
+  local owner_pgid=""
+  local current_pgid=""
 
   owner_command="$(_project_lock_owner_field "$lock_file" command)"
   [[ "$owner_command" == "run" ]] || return 1
 
-  owner_token="$(_project_lock_owner_field "$lock_file" token)"
-  if [[ -n "${LH_PROJECT_LOCK_REENTRY_TOKEN:-}" && -n "$owner_token" && "$LH_PROJECT_LOCK_REENTRY_TOKEN" == "$owner_token" ]]; then
-    return 0
-  fi
-
   _project_lock_is_owned_by_ancestor "$lock_file" && return 0
+
+  owner_pid="$(_project_lock_owner_pid "$lock_file")"
+  [[ -n "$owner_pid" ]] || return 1
+  owner_pgid="$(_project_lock_process_group_id "$owner_pid")"
+  current_pgid="$(_project_lock_process_group_id "$$")"
+  [[ -n "$owner_pgid" && -n "$current_pgid" && "$owner_pgid" == "$current_pgid" ]]
 }
 
 _clear_project_lock_dir() {
@@ -127,12 +133,12 @@ _project_lock_holder_message() {
   owner_started="$(_project_lock_owner_field "$lock_file" started)"
   owner_cwd="$(_project_lock_owner_field "$lock_file" cwd)"
 
-  printf 'Another lumberhack command is already active for this project'
+  printf 'Another lumber-hack command is already active for this project'
   [[ -n "$owner_pid" ]] && printf ' (pid %s' "$owner_pid" || printf ' (pid unknown'
   [[ -n "$owner_command" ]] && printf ', command %s' "$owner_command"
   [[ -n "$owner_started" ]] && printf ', started %s' "$owner_started"
   [[ -n "$owner_cwd" ]] && printf ', cwd %s' "$owner_cwd"
-  printf '). Wait for it to finish before starting another lumberhack command.'
+  printf '). Wait for it to finish before starting another lumber-hack command.'
 }
 
 _acquire_project_command_lock() {
@@ -178,12 +184,7 @@ _acquire_project_command_lock() {
     _error "$(_project_lock_holder_message "$lock_file")"
   fi
 
-  if [[ "$command_name" == "run" && -z "${LH_PROJECT_LOCK_REENTRY_TOKEN:-}" ]]; then
-    LH_PROJECT_LOCK_REENTRY_TOKEN="lh-lock-${$}-${RANDOM:-0}-$(date +%s)"
-    export LH_PROJECT_LOCK_REENTRY_TOKEN
-  fi
-
-  printf 'pid=%s command=%s started=%s cwd=%s token=%s\n' "$$" "$command_name" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PWD" "${LH_PROJECT_LOCK_REENTRY_TOKEN:-}" > "$lock_file"
+  printf 'pid=%s command=%s started=%s cwd=%s\n' "$$" "$command_name" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PWD" > "$lock_file"
   LH_PROJECT_LOCK_DIR="$lock_dir"
   LH_PROJECT_LOCK_FILE="$lock_file"
   LH_PROJECT_LOCK_OWNER_PID="$$"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# cancel.sh — Stop live Lumberhack work recorded for this project
+# cancel.sh — Stop live lumber-hack work recorded for this project
 #
 # Usage:
 #   lumberhack cancel [--json] [--quiet|-q]
@@ -182,7 +182,7 @@ if [[ "$json" == "1" ]]; then
     }'
 else
   if [[ "$(jq 'length' <<< "$CANCEL_ITEMS_JSON")" -eq 0 ]]; then
-    _outf 'No live or stale Lumberhack work found for this project.\n'
+    _outf 'No live or stale lumber-hack work found for this project.\n'
   else
     while IFS= read -r line; do
       _outf '%s\n' "$line"

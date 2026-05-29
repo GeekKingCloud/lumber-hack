@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Mock atoshell CLI for testing
 
 set -e
@@ -53,28 +53,17 @@ case "$CMD" in
         printf '%s\n' "$payload"
       fi
     }
-
-    if [[ "$(jq 'length' "$IMPORT_FILE" | tr -d '\r')" -eq 0 ]]; then
-      if [[ "$JSON" == "1" ]]; then
-        printf '{"status": "success", "tickets_created": 0}\n'
-      else
-        echo "Tickets imported successfully"
-      fi
-      exit 0
-    fi
     
     # Build ID index for dependency validation
     declare -A ticket_ids=()
     if [[ "${ATOSHELL_IMPORT_EXISTING_ONLY:-0}" == "1" && -f .atoshell/imported_tickets.json ]]; then
       while IFS= read -r ticket; do
-        id=$(printf '%s' "$ticket" | _jq_text '.id // empty')
-        [[ -n "$id" ]] || continue
+        id=$(printf '%s' "$ticket" | _jq_text '.id')
         ticket_ids["$id"]=1
       done < <(jq -c '.[]' .atoshell/imported_tickets.json)
     else
       while IFS= read -r ticket; do
-        id=$(printf '%s' "$ticket" | _jq_text '.id // empty')
-        [[ -n "$id" ]] || continue
+        id=$(printf '%s' "$ticket" | _jq_text '.id')
         ticket_ids["$id"]=1
       done < <(jq -c '.[]' "$IMPORT_FILE")
     fi

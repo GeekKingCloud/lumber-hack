@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# prints.sh — display and rendering helpers for lumberhack
+# prints.sh — display and rendering helpers for lumber-hack
 #
 # Sourced automatically by helpers.sh — do not source directly.
 

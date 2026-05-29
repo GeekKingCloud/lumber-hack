@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check.sh — read-only run health reporting helpers for lumberhack
+# check.sh — read-only run health reporting helpers for lumber-hack
 
 if [[ -n "${_CHECK_SH_LOADED:-}" ]]; then
   return 0
@@ -101,6 +101,31 @@ _check_file_json_type() {
   printf '%s\n' "$issues_json"
 }
 
+_check_required_file_json_type() {
+  local run_id="$1"
+  local filename="$2"
+  local expected_type="$3"
+  local producer_cmd="$4"
+  local issues_json="$5"
+  local path="${RUNS_DIR}/${run_id}/${filename}"
+  local issue_json
+
+  if [[ ! -f "$path" ]]; then
+    issue_json="$(_check_issue_json \
+      artifact \
+      error \
+      missing_artifact \
+      "Missing ${filename}." \
+      "$path" \
+      '[]' \
+      "Run ${producer_cmd}.")"
+    _check_append_json "$issues_json" "$issue_json"
+    return 0
+  fi
+
+  _check_file_json_type "$run_id" "$filename" "$expected_type" "$issues_json"
+}
+
 _check_artifact_files_json() {
   local run_id="$1"
   local run_dir="${RUNS_DIR}/${run_id}"
@@ -115,9 +140,9 @@ _check_artifact_files_json() {
     --arg slice_flags_json "${run_dir}/slice-flags.json" \
     --arg slice_flags "${run_dir}/slice-flags.md" \
     --arg unapproved_tickets "${run_dir}/unapproved_tickets.json" \
-    --arg ticketer_flags_json "${run_dir}/ticketer-flags.json" \
-    --arg ticketer_flags "${run_dir}/ticketer-flags.md" \
-    --arg ticketer_contract_failures "${run_dir}/ticketer-contract-failures.json" \
+    --arg ticket_flags_json "${run_dir}/ticket-flags.json" \
+    --arg ticket_flags "${run_dir}/ticket-flags.md" \
+    --arg ticket_contract_failures "${run_dir}/ticket-contract-failures.json" \
     --arg tickets "${run_dir}/tickets.json" \
     --arg realign_flags_json "${run_dir}/realign-flags.json" \
     --arg realign_flags "${run_dir}/realign-flags.md" \
@@ -131,9 +156,9 @@ _check_artifact_files_json() {
       slice_flags_json: $slice_flags_json,
       slice_flags: $slice_flags,
       unapproved_tickets: $unapproved_tickets,
-      ticketer_flags_json: $ticketer_flags_json,
-      ticketer_flags: $ticketer_flags,
-      ticketer_contract_failures: $ticketer_contract_failures,
+      ticket_flags_json: $ticket_flags_json,
+      ticket_flags: $ticket_flags,
+      ticket_contract_failures: $ticket_contract_failures,
       tickets: $tickets,
       realign_flags_json: $realign_flags_json,
       realign_flags: $realign_flags
@@ -149,7 +174,7 @@ _check_completed_steps_json() {
   [[ -f "${run_dir}/development_plan.md" ]] && steps="$(jq -nc --argjson current "$steps" '$current + ["assess"]')"
   [[ -f "${run_dir}/disciplines.json" ]] && steps="$(jq -nc --argjson current "$steps" '$current + ["delegate"]')"
   [[ -f "${run_dir}/slices.json" ]] && steps="$(jq -nc --argjson current "$steps" '$current + ["slice"]')"
-  [[ -f "${run_dir}/unapproved_tickets.json" ]] && steps="$(jq -nc --argjson current "$steps" '$current + ["ticketer"]')"
+  [[ -f "${run_dir}/unapproved_tickets.json" ]] && steps="$(jq -nc --argjson current "$steps" '$current + ["ticket"]')"
   [[ -f "${run_dir}/tickets.json" ]] && steps="$(jq -nc --argjson current "$steps" '$current + ["realign"]')"
   if [[ -f "${run_dir}/meta.json" ]] && jq -e '(.apply.status // "") == "completed"' "${run_dir}/meta.json" >/dev/null 2>&1; then
     steps="$(jq -nc --argjson current "$steps" '$current + ["apply"]')"
@@ -188,9 +213,9 @@ _check_next_step_for_status() {
       printf 'lumberhack run --run %s --skip scan,assess,delegate' "$run_id"
       ;;
     slice_complete)
-      printf 'lumberhack ticketer --run %s' "$run_id"
+      printf 'lumberhack ticket --run %s' "$run_id"
       ;;
-    ticketer_complete)
+    ticket_complete)
       printf 'lumberhack realign --run %s' "$run_id"
       ;;
     realign_failed)
@@ -257,7 +282,7 @@ _check_report_flag_issues() {
   printf '%s\n' "$issues_json"
 }
 
-_check_report_ticketer_contract_failures() {
+_check_report_ticket_contract_failures() {
   local path="$1"
   local issues_json="$2"
   local item_json ticket_ids_json summary issue_json
@@ -274,11 +299,11 @@ _check_report_ticketer_contract_failures() {
   while IFS= read -r item_json; do
     [[ -n "$item_json" ]] || continue
     ticket_ids_json="$(printf '%s\n' "$item_json" | jq -c 'if (.starting_id // null) then [.starting_id] elif (.ticket_id // null) then [.ticket_id] else [] end')"
-    summary="$(printf '%s\n' "$item_json" | jq -r '(.discipline // "Ticket") + " / " + (.slice // "unknown slice") + ": " + (.contract_issues // "ticketer contract failure")')"
+    summary="$(printf '%s\n' "$item_json" | jq -r '(.discipline // "Ticket") + " / " + (.slice // "unknown slice") + ": " + (.contract_issues // "ticket contract failure")')"
     issue_json="$(_check_issue_json \
-      ticketer \
+      ticket \
       error \
-      ticketer_contract_failure \
+      ticket_contract_failure \
       "$summary" \
       "$path" \
       "$ticket_ids_json" \
@@ -466,21 +491,17 @@ _check_report_json() {
   issues_json="$(_check_file_json_type "$run_id" "slices.json" "array" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "slice-flags.json" "array" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "unapproved_tickets.json" "array" "$issues_json")"
-  issues_json="$(_check_file_json_type "$run_id" "ticketer-flags.json" "array" "$issues_json")"
-  issues_json="$(_check_file_json_type "$run_id" "ticketer-contract-failures.json" "array" "$issues_json")"
-  issues_json="$(_check_file_json_type "$run_id" "tickets.json" "array" "$issues_json")"
+  issues_json="$(_check_file_json_type "$run_id" "ticket-flags.json" "array" "$issues_json")"
+  issues_json="$(_check_file_json_type "$run_id" "ticket-contract-failures.json" "array" "$issues_json")"
+  issues_json="$(_check_required_file_json_type "$run_id" "tickets.json" "array" "lumberhack realign --run ${run_id}" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "realign-flags.json" "array" "$issues_json")"
 
   issues_json="$(_check_report_flag_issues slice "${run_dir}/slice-flags.json" "$issues_json")"
-  issues_json="$(_check_report_flag_issues ticketer "${run_dir}/ticketer-flags.json" "$issues_json")"
+  issues_json="$(_check_report_flag_issues ticket "${run_dir}/ticket-flags.json" "$issues_json")"
   issues_json="$(_check_report_flag_issues realign "${run_dir}/realign-flags.json" "$issues_json")"
-  issues_json="$(_check_report_ticketer_contract_failures "${run_dir}/ticketer-contract-failures.json" "$issues_json")"
+  issues_json="$(_check_report_ticket_contract_failures "${run_dir}/ticket-contract-failures.json" "$issues_json")"
 
-  if [[ -f "${run_dir}/tickets.json" ]]; then
-    ticket_file="${run_dir}/tickets.json"
-  else
-    ticket_file="${run_dir}/unapproved_tickets.json"
-  fi
+  ticket_file="${run_dir}/tickets.json"
   issues_json="$(_check_report_ticket_dependency_issues "$ticket_file" "$issues_json")"
   issues_json="$(_check_report_ticket_contract_issues "$ticket_file" "$issues_json")"
 
@@ -549,14 +570,14 @@ _check_agent_report_prompt() {
   local report_json="$2"
 
   cat <<EOF
-# Lumberhack Check Report
+# lumber-hack Check Report
 
 Task kind: check_report
 
-Analyze the Lumberhack run artifacts and produce a concise human-readable diagnostic report.
+Analyze the lumber-hack run artifacts and produce a concise human-readable diagnostic report.
 
 Do not modify files.
-Do not rerun Lumberhack commands.
+Do not rerun lumber-hack commands.
 Focus on:
 - current run status
 - the clearest failures or warnings
@@ -583,7 +604,7 @@ _check_agent_fix_prompt() {
   local report_json="$3"
 
   cat <<EOF
-# Lumberhack Check Fix
+# lumber-hack Check Fix
 
 Task kind: check_fix
 
@@ -672,7 +693,7 @@ _check_run_agent_fix_json() {
 _print_check_report() {
   local report_json="$1"
 
-  print_banner "Lumberhack check"
+  print_banner "lumber-hack check"
   _outf '  Run ID: %s\n' "$(printf '%s\n' "$report_json" | jq -r '.run_id')"
   _outf '  Run directory: %s\n' "$(printf '%s\n' "$report_json" | jq -r '.run_dir')"
   _outf '  Status: %s\n' "$(printf '%s\n' "$report_json" | jq -r '.status')"
