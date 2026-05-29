@@ -8,7 +8,7 @@
 # Commands:
 #   install    |          |                        — Install lumber-hack on this machine
 #   uninstall  | leave    | purge                  — Remove lumber-hack
-#   init       | plant    | boot                   — Initialise .lumberhack/ in current directory
+#   init       | plant    | boot                   — Initialise .lumber-hack/ in current directory
 #   update     | whet     | patch                  — Update lumber-hack to the latest version
 #   scan       | survey   | probe                  — Step 0: scan codebase and gather requirements
 #   assess     | size     | eval                   — Step 1: analyze scope, questions, and requirements
@@ -27,7 +27,7 @@
 #   --quiet    | -q                               — Suppress decorative output
 #
 # Install:
-#   curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
 
 # -- Setup ---------------------------------------------------------------------
 set -euo pipefail
@@ -70,7 +70,7 @@ _show_menu() {
   printf '|  lumber-hack — Menu                               |\n'
   printf '+--------------------------------------------------+\n'
   printf '\n'
-  printf '  0) init       | plant    | boot       — Initialise .lumberhack/ in current directory\n'
+  printf '  0) init       | plant    | boot       — Initialise .lumber-hack/ in current directory\n'
   printf '  1) scan       | survey   | probe      — Step 0: scan codebase and gather requirements\n'
   printf '  2) assess     | size     | eval       — Step 1: analyze scope, questions, and requirements\n'
   printf '  3) delegate   | man      | bounce     — Step 2: break project into disciplines\n'

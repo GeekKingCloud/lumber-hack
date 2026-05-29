@@ -46,7 +46,7 @@ EOF
 }
 
 @test "_coding_agent_run dispatches through the selected adapter runner" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_coding_agent_adapter "$fake_root" "alpha"
   LUMBERHACK_DIR="$fake_root"
   CODING_AGENT=alpha
@@ -60,7 +60,7 @@ EOF
 }
 
 @test "_coding_agent_run accepts adapter output even if runner exits nonzero after writing it" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_coding_agent_adapter "$fake_root" "alpha"
   cat >> "$fake_root/adapters/coding_agents/alpha/adapter.sh" <<'EOF'
 exit 1
@@ -92,7 +92,7 @@ EOF
 }
 
 @test "_coding_agent_run passes configured timeout to the adapter process" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_coding_agent_adapter "$fake_root" "alpha"
   LUMBERHACK_DIR="$fake_root"
   CODING_AGENT=alpha
@@ -108,7 +108,7 @@ EOF
 @test "_coding_agent_run records timeout context during the wrap-up window" {
   create_run_fixture 001
   _use_run 001
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   runner_dir="$fake_root/adapters/coding_agents/slow"
   mkdir -p "$runner_dir"
   cat > "$runner_dir/adapter.sh" <<'EOF'

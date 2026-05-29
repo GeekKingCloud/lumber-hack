@@ -10,12 +10,12 @@ setup() {
   _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_REALIGN" "90"
 
   create_run_fixture 001
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/001/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumberhack/runs/001/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumberhack/runs/001/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumberhack/runs/001/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" .lumberhack/runs/001/unapproved_tickets.json
-  cat > .lumberhack/runs/001/ticket-flags.md <<'EOF'
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" .lumber-hack/runs/001/unapproved_tickets.json
+  cat > .lumber-hack/runs/001/ticket-flags.md <<'EOF'
 # Ticket Flags
 
 ## Coverage Warnings
@@ -39,23 +39,23 @@ teardown() {
   realign_json="$output"
   [[ $(echo "$realign_json" | jq -r '.status') == "realign_complete" ]]
   [[ $(echo "$realign_json" | jq -r '.change_mode') == "patched" ]]
-  [[ -f ".lumberhack/runs/001/tickets.json" ]]
-  jq -e '.status == "realign_complete"' .lumberhack/runs/001/meta.json > /dev/null
+  [[ -f ".lumber-hack/runs/001/tickets.json" ]]
+  jq -e '.status == "realign_complete"' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "realign can still produce a patched approval" {
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-pre-realign.json" .lumberhack/runs/001/unapproved_tickets.json
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-pre-realign.json" .lumber-hack/runs/001/unapproved_tickets.json
   run env REALIGN_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --quiet --run 001 --json
   [ "$status" -eq 0 ]
 
   realign_json="$output"
   [[ $(echo "$realign_json" | jq -r '.status') == "realign_complete" ]]
   [[ $(echo "$realign_json" | jq -r '.change_mode') == "patched" ]]
-  jq -e '.realign.change_mode == "patched"' .lumberhack/runs/001/meta.json > /dev/null
+  jq -e '.realign.change_mode == "patched"' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "realign overrides a ready LLM verdict when a greenfield queue is missing executable groundwork" {
-  cat > .lumberhack/runs/001/tickets.json <<'EOF'
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
     "id": 1,
@@ -123,8 +123,8 @@ EOF
   run bash -lc '
     cd "'"$TEST_PROJECT_DIR"'"
     source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
-    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001/tickets.json")
-    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001" "$tickets_json")"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
   '
   [ "$status" -eq 0 ]
 
@@ -134,14 +134,14 @@ EOF
 }
 
 @test "realign uses scan metadata missing foundations before prose fallback" {
-  cat > .lumberhack/runs/001/project_context.md <<'EOF'
+  cat > .lumber-hack/runs/001/project_context.md <<'EOF'
 # Project Context
 
 Classification: greenfield
 
 The prose intentionally avoids the old missing-runtime phrases.
 EOF
-  cat > .lumberhack/runs/001/scan_metadata.json <<'EOF'
+  cat > .lumber-hack/runs/001/scan_metadata.json <<'EOF'
 {
   "classification": "greenfield",
   "missing_foundations": [
@@ -149,7 +149,7 @@ EOF
   ]
 }
 EOF
-  cat > .lumberhack/runs/001/tickets.json <<'EOF'
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
     "id": 1,
@@ -167,8 +167,8 @@ EOF
   run bash -lc '
     cd "'"$TEST_PROJECT_DIR"'"
     source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
-    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001/tickets.json")
-    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001" "$tickets_json")"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
   '
   [ "$status" -eq 0 ]
 
@@ -176,18 +176,18 @@ EOF
 }
 
 @test "realign adds a generic backing workflow ticket for orphaned user-facing runtime work" {
-  cat > .lumberhack/runs/001/project_context.md <<'EOF'
+  cat > .lumber-hack/runs/001/project_context.md <<'EOF'
 # Project Context
 
 Classification: mature existing system
 EOF
-  cat > .lumberhack/runs/001/scan_metadata.json <<'EOF'
+  cat > .lumber-hack/runs/001/scan_metadata.json <<'EOF'
 {
   "classification": "mature existing system",
   "missing_foundations": []
 }
 EOF
-  cat > .lumberhack/runs/001/tickets.json <<'EOF'
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
     "id": 1,
@@ -205,8 +205,8 @@ EOF
   run bash -lc '
     cd "'"$TEST_PROJECT_DIR"'"
     source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
-    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001/tickets.json")
-    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001" "$tickets_json")"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
   '
   [ "$status" -eq 0 ]
 
@@ -215,7 +215,7 @@ EOF
 }
 
 @test "_realign_heuristic_recommendations adds timing-risk size bumps and split guidance" {
-  cat > .lumberhack/runs/001/tickets.json <<'EOF'
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
     "id": 1,
@@ -243,8 +243,8 @@ EOF
   run bash -lc '
     cd "'"$TEST_PROJECT_DIR"'"
     source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
-    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001/tickets.json")
-    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001" "$tickets_json")"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
   '
   [ "$status" -eq 0 ]
 
@@ -254,7 +254,7 @@ EOF
 }
 
 @test "_realign_heuristic_recommendations adds phased execution policy guidance for proof-sensitive behavior" {
-  cat > .lumberhack/runs/001/tickets.json <<'EOF'
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
     "id": 1,
@@ -282,8 +282,8 @@ EOF
   run bash -lc '
     cd "'"$TEST_PROJECT_DIR"'"
     source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
-    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001/tickets.json")
-    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001" "$tickets_json")"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
   '
   [ "$status" -eq 0 ]
 
@@ -292,7 +292,7 @@ EOF
 }
 
 @test "_realign_heuristic_recommendations requires packaging work to depend on proof-sensitive upstream tickets" {
-  cat > .lumberhack/runs/001/tickets.json <<'EOF'
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
     "id": 1,
@@ -320,8 +320,8 @@ EOF
   run bash -lc '
     cd "'"$TEST_PROJECT_DIR"'"
     source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
-    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001/tickets.json")
-    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001" "$tickets_json")"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
   '
   [ "$status" -eq 0 ]
 
@@ -329,7 +329,7 @@ EOF
 }
 
 @test "_realign_heuristic_recommendations adds implementation_complete dependency gates for safe downstream work" {
-  cat > .lumberhack/runs/001/tickets.json <<'EOF'
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
     "id": 1,
@@ -357,8 +357,8 @@ EOF
   run bash -lc '
     cd "'"$TEST_PROJECT_DIR"'"
     source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
-    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001/tickets.json")
-    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001" "$tickets_json")"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
   '
   [ "$status" -eq 0 ]
 
@@ -366,7 +366,7 @@ EOF
 }
 
 @test "_realign_heuristic_recommendations does not upsize import UI tickets without explicit runtime wiring" {
-  cat > .lumberhack/runs/001/tickets.json <<'EOF'
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
     "id": 1,
@@ -384,8 +384,8 @@ EOF
   run bash -lc '
     cd "'"$TEST_PROJECT_DIR"'"
     source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
-    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001/tickets.json")
-    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001" "$tickets_json")"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
   '
   [ "$status" -eq 0 ]
 
@@ -393,7 +393,7 @@ EOF
 }
 
 @test "_realign_heuristic_recommendations does not treat uniform size and priority alone as a queue defect" {
-  cat > .lumberhack/runs/001/project_context.md <<'EOF'
+  cat > .lumber-hack/runs/001/project_context.md <<'EOF'
 # Project Context
 
 ## Scan Findings
@@ -402,7 +402,7 @@ EOF
 
 `existing prototype`
 EOF
-  cat > .lumberhack/runs/001/tickets.json <<'EOF'
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
     "id": 1,
@@ -450,8 +450,8 @@ EOF
   run bash -lc '
     cd "'"$TEST_PROJECT_DIR"'"
     source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
-    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001/tickets.json")
-    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumberhack/runs/001" "$tickets_json")"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
   '
   [ "$status" -eq 0 ]
 

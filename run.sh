@@ -96,7 +96,7 @@ _run_stage() {
   shift
   _outf '  START %s (run %s)\n' "$stage" "${RUN_ID:-new}"
   if ! _pipeline_stage_cmd "$stage" "$@"; then
-    _error "${stage} failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumberhack/runs/${RUN_ID:-latest}/logs/${stage}.log}"
+    _error "${stage} failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumber-hack/runs/${RUN_ID:-latest}/logs/${stage}.log}"
   fi
   _outf '  FINISH %s (run %s)\n\n' "$stage" "${RUN_ID:-unknown}"
 }
@@ -174,7 +174,7 @@ else
   else
     _outf '  START scan\n'
     if ! _pipeline_stage_cmd "scan"; then
-      _error "Scan failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumberhack/runs/latest/logs/scan.log}"
+      _error "Scan failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumber-hack/runs/latest/logs/scan.log}"
     fi
     _use_latest_run
     executed_steps+=("scan")
@@ -198,7 +198,7 @@ else
   _outf '  START assess (run %s)\n' "$RUN_ID"
   if ! _pipeline_stage_cmd "assess" "${assess_args[@]}"; then
     if [[ ! -f "${RUN_DIR}/development_plan.md" ]] || [[ "$(_assessment_unanswered_count "${RUN_DIR}/development_plan.md")" -eq 0 ]]; then
-      _error "assess failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumberhack/runs/${RUN_ID}/logs/assess.log}"
+      _error "assess failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumber-hack/runs/${RUN_ID}/logs/assess.log}"
     fi
   fi
   _outf '  FINISH assess (run %s)\n\n' "$RUN_ID"

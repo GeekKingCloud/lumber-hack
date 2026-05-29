@@ -7,7 +7,7 @@
   "key_files": [
     "README.md",
     "notes/vision.md",
-    ".lumberhack/config.env"
+    ".lumber-hack/config.env"
   ],
   "missing_foundations": [
     "No desktop runtime has been chosen or wired for a Windows executable MVP.",

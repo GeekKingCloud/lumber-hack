@@ -157,14 +157,14 @@ _jq_text() {
 _resolve_project() {
   local walk="${1:-false}"
 
-  if [[ -d "$PWD/.lumberhack" ]]; then
+  if [[ -d "$PWD/.lumber-hack" ]]; then
     printf '%s' "$PWD"
     return 0
   fi
   if [[ "$walk" == true ]]; then
     local d="$PWD"
     while [[ "$d" != "/" ]]; do
-      [[ -d "$d/.lumberhack" ]] && { printf '%s' "$d"; return 0; }
+      [[ -d "$d/.lumber-hack" ]] && { printf '%s' "$d"; return 0; }
       d="$(dirname "$d")"
     done
   fi
@@ -172,7 +172,7 @@ _resolve_project() {
   if [[ "${LH_TEST_MODE:-0}" == "1" ]]; then
     return 1
   fi
-  printf 'Error: no .lumberhack/ found in current directory.\n' >&2
+  printf 'Error: no .lumber-hack/ found in current directory.\n' >&2
   printf 'Run "lumberhack init" to initialise a project here.\n' >&2
   exit 1
 }

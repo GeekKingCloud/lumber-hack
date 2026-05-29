@@ -20,7 +20,7 @@ Build TrackShift, a Windows executable that lets a user open a video file, inspe
 - **Representative paths**:
   - `README.md`
   - `notes/vision.md`
-  - `.lumberhack/config.env`
+  - `.lumber-hack/config.env`
 
 ### Technology Signals
 

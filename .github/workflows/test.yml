@@ -82,7 +82,7 @@ jobs:
               tests/unit/helpers.bats
               tests/unit/init.bats
               tests/unit/install.bats
-              tests/unit/lumberhack.bats
+              tests/unit/lumber-hack.bats
               tests/unit/prints.bats
               tests/unit/public_config_boundaries.bats
               tests/unit/uninstall.bats
@@ -167,15 +167,15 @@ jobs:
           while IFS= read -r file; do
             bash -n "$file"
           done < <(git ls-files '*.sh' '*.bash' 'bin/*')
-          bash ./lumberhack.sh help >/tmp/lumberhack-help.out
-          bash ./bin/lumberhack help >/tmp/lumberhack-bin-help.out
+          bash ./lumber-hack.sh help >/tmp/lumber-hack-help.out
+          bash ./bin/lumberhack help >/tmp/lumber-hack-bin-help.out
           bash ./bin/lumber help >/tmp/lumber-bin-help.out
           bash ./bin/lh help >/tmp/lh-bin-help.out
 
       - name: Installed launcher smoke
         run: |
-          install_home="$RUNNER_TEMP/lumberhack-home"
-          fake_bin="$RUNNER_TEMP/lumberhack-fake-bin"
+          install_home="$RUNNER_TEMP/lumber-hack-home"
+          fake_bin="$RUNNER_TEMP/lumber-hack-fake-bin"
           mkdir -p "$install_home" "$fake_bin"
           cat > "$fake_bin/git" <<'SCRIPT'
           #!/usr/bin/env bash
@@ -196,7 +196,7 @@ jobs:
           chmod +x "$fake_bin/git"
 
           HOME="$install_home" PATH="$fake_bin:$PATH" bash ./install.sh
-          "$install_home/.local/bin/lumberhack" help >/tmp/lumberhack-installed-help.out
+          "$install_home/.local/bin/lumberhack" help >/tmp/lumber-hack-installed-help.out
           "$install_home/.local/bin/lumber" help >/tmp/lumber-installed-help.out
           "$install_home/.local/bin/lh" help >/tmp/lh-installed-help.out
 
@@ -220,8 +220,8 @@ jobs:
           while IFS= read -r file; do
             "$bash_bin" -n "$file"
           done < <(git ls-files '*.sh' '*.bash' 'bin/*')
-          "$bash_bin" ./lumberhack.sh help >/tmp/lumberhack-help.out
-          "$bash_bin" ./bin/lumberhack help >/tmp/lumberhack-bin-help.out
+          "$bash_bin" ./lumber-hack.sh help >/tmp/lumber-hack-help.out
+          "$bash_bin" ./bin/lumberhack help >/tmp/lumber-hack-bin-help.out
           "$bash_bin" ./bin/lumber help >/tmp/lumber-bin-help.out
           "$bash_bin" ./bin/lh help >/tmp/lh-bin-help.out
 
@@ -244,8 +244,8 @@ jobs:
           $workspaceUnix = (& $bash -lc "cygpath -u '$env:GITHUB_WORKSPACE'").Trim()
           & $bash -lc "cd '$workspaceUnix' && bash --version"
           & $bash -lc "cd '$workspaceUnix' && git ls-files '*.sh' '*.bash' 'bin/*' | xargs -r bash -n"
-          & $bash -lc "cd '$workspaceUnix' && ./lumberhack.sh help >/tmp/lumberhack-help.out"
-          & $bash -lc "cd '$workspaceUnix' && ./bin/lumberhack help >/tmp/lumberhack-bin-help.out"
+          & $bash -lc "cd '$workspaceUnix' && ./lumber-hack.sh help >/tmp/lumber-hack-help.out"
+          & $bash -lc "cd '$workspaceUnix' && ./bin/lumberhack help >/tmp/lumber-hack-bin-help.out"
           & $bash -lc "cd '$workspaceUnix' && ./bin/lumber help >/tmp/lumber-bin-help.out"
           & $bash -lc "cd '$workspaceUnix' && ./bin/lh help >/tmp/lh-bin-help.out"
 
@@ -254,8 +254,8 @@ jobs:
         run: |
           $bash = 'C:\Program Files\Git\bin\bash.exe'
           $workspaceUnix = (& $bash -lc "cygpath -u '$env:GITHUB_WORKSPACE'").Trim()
-          $installHome = Join-Path $env:RUNNER_TEMP 'lumberhack-home'
-          $fakeBin = Join-Path $env:RUNNER_TEMP 'lumberhack-fake-bin'
+          $installHome = Join-Path $env:RUNNER_TEMP 'lumber-hack-home'
+          $fakeBin = Join-Path $env:RUNNER_TEMP 'lumber-hack-fake-bin'
           New-Item -ItemType Directory -Force -Path $installHome, $fakeBin | Out-Null
 
           $fakeGitPath = Join-Path $fakeBin 'git'

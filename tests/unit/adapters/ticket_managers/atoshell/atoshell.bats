@@ -8,8 +8,8 @@
 setup() {
   TEST_PROJECT_DIR="$(mktemp -d)"
   cd "$TEST_PROJECT_DIR"
-  mkdir -p .lumberhack/runs/001
-  cp "$BATS_TEST_DIRNAME/../../../../fixtures/ai_responses/tickets.json" .lumberhack/runs/001/
+  mkdir -p .lumber-hack/runs/001
+  cp "$BATS_TEST_DIRNAME/../../../../fixtures/ai_responses/tickets.json" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/atoshell" . && chmod +x atoshell
   RUNNER="$BATS_TEST_DIRNAME/../../../../../adapters/ticket_managers/atoshell/adapter.sh"
   export PATH="$PWD:$PATH"
@@ -29,7 +29,7 @@ teardown() {
 # -----------------------------------------------------------------------------
 
 create_test_tickets() {
-  cat > .lumberhack/runs/001/tickets.json << 'EOF'
+  cat > .lumber-hack/runs/001/tickets.json << 'EOF'
 [
   {
     "id": 1,
@@ -58,15 +58,15 @@ EOF
 write_adapter_request() {
   local operation="$1"
   local tickets_file="$2"
-  local request_file="$TEST_PROJECT_DIR/.lumberhack/runs/001/adapter-request.json"
-  local output_file="$TEST_PROJECT_DIR/.lumberhack/runs/001/adapter-output.json"
+  local request_file="$TEST_PROJECT_DIR/.lumber-hack/runs/001/adapter-request.json"
+  local output_file="$TEST_PROJECT_DIR/.lumber-hack/runs/001/adapter-output.json"
 
   case "$operation" in
     import_tickets)
       jq -n \
         --arg project_root "$TEST_PROJECT_DIR" \
         --arg run_id "001" \
-        --arg run_dir "$TEST_PROJECT_DIR/.lumberhack/runs/001" \
+        --arg run_dir "$TEST_PROJECT_DIR/.lumber-hack/runs/001" \
         --arg output_path "$output_file" \
         --slurpfile tickets "$tickets_file" \
         '{operation:"import_tickets",project_root:$project_root,run_id:$run_id,run_dir:$run_dir,output_path:$output_path,tickets:$tickets[0]}' \
@@ -76,7 +76,7 @@ write_adapter_request() {
       jq -n \
         --arg project_root "$TEST_PROJECT_DIR" \
         --arg run_id "001" \
-        --arg run_dir "$TEST_PROJECT_DIR/.lumberhack/runs/001" \
+        --arg run_dir "$TEST_PROJECT_DIR/.lumber-hack/runs/001" \
         --arg output_path "$output_file" \
         --slurpfile tickets "$tickets_file" \
         '{operation:"add_ticket",project_root:$project_root,run_id:$run_id,run_dir:$run_dir,output_path:$output_path,ticket:$tickets[0][0]}' \
@@ -103,7 +103,7 @@ write_adapter_request() {
 @test "atoshell adapter: successfully imports valid tickets" {
   create_test_tickets
   ./atoshell init >/dev/null
-  request_file="$(write_adapter_request import_tickets "$TEST_PROJECT_DIR/.lumberhack/runs/001/tickets.json")"
+  request_file="$(write_adapter_request import_tickets "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json")"
   run bash "$RUNNER" "$request_file"
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.ok == true and .status == "imported" and .imported_count == 2' >/dev/null
@@ -115,7 +115,7 @@ write_adapter_request() {
 @test "atoshell adapter: adds one canonical ticket" {
   create_test_tickets
   ./atoshell init >/dev/null
-  request_file="$(write_adapter_request add_ticket "$TEST_PROJECT_DIR/.lumberhack/runs/001/tickets.json")"
+  request_file="$(write_adapter_request add_ticket "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json")"
   run bash "$RUNNER" "$request_file"
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.ok == true and .status == "created" and .created_count == 1' >/dev/null
@@ -125,7 +125,7 @@ write_adapter_request() {
 
 @test "atoshell adapter: maps size field correctly" {
   create_test_tickets
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/tickets.json --json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/tickets.json --json"
   [ "$status" -eq 0 ]
   first_size=$(jq -r '.[0].size' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
   [ "$first_size" = "S" ]
@@ -135,7 +135,7 @@ write_adapter_request() {
 
 @test "atoshell adapter: maps priority field correctly" {
   create_test_tickets
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/tickets.json --json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/tickets.json --json"
   [ "$status" -eq 0 ]
   first_priority=$(jq -r '.[0].priority' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
   [ "$first_priority" = "P0" ]
@@ -145,7 +145,7 @@ write_adapter_request() {
 
 @test "atoshell adapter: maps disciplines array correctly" {
   create_test_tickets
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/tickets.json --json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/tickets.json --json"
   [ "$status" -eq 0 ]
   disciplines=$(jq -r '.[0].disciplines[0]' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
   [ "$disciplines" = "Cloud" ]
@@ -153,7 +153,7 @@ write_adapter_request() {
 
 @test "atoshell adapter: preserves dependencies" {
   create_test_tickets
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/tickets.json --json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/tickets.json --json"
   [ "$status" -eq 0 ]
   first_deps=$(jq -r '.[0].dependencies' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
   [ "$first_deps" = "[]" ]
@@ -163,7 +163,7 @@ write_adapter_request() {
 
 @test "atoshell adapter: maps all required fields" {
   create_test_tickets
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/tickets.json --json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/tickets.json --json"
   [ "$status" -eq 0 ]
   title=$(jq -r '.[0].title' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
   [ "$title" = "Set up Node.js" ]
@@ -174,16 +174,16 @@ write_adapter_request() {
 }
 
 @test "atoshell adapter: handles large ticket count from fixture" {
-  cp "$BATS_TEST_DIRNAME/../../../../fixtures/ai_responses/tickets.json" "$TEST_PROJECT_DIR/.lumberhack/runs/001/large.json"
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/large.json --json"
+  cp "$BATS_TEST_DIRNAME/../../../../fixtures/ai_responses/tickets.json" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/large.json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/large.json --json"
   [ "$status" -eq 0 ]
   count=$(jq 'length' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
   [ "$count" -eq "$EXPECTED_TICKET_COUNT" ]
 }
 
 @test "atoshell adapter: preserves sequential ID order" {
-  cp "$BATS_TEST_DIRNAME/../../../../fixtures/ai_responses/tickets.json" "$TEST_PROJECT_DIR/.lumberhack/runs/001/seq.json"
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/seq.json --json"
+  cp "$BATS_TEST_DIRNAME/../../../../fixtures/ai_responses/tickets.json" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/seq.json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/seq.json --json"
   [ "$status" -eq 0 ]
   ids=$(jq -r '.[].id' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
   first=$(echo "$ids" | head -n1)
@@ -193,16 +193,16 @@ write_adapter_request() {
 }
 
 @test "atoshell adapter: integration with pipeline ticket output" {
-  cp "$BATS_TEST_DIRNAME/../../../../fixtures/ai_responses/tickets.json" "$TEST_PROJECT_DIR/.lumberhack/runs/001/pipeline.json"
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/pipeline.json --json"
+  cp "$BATS_TEST_DIRNAME/../../../../fixtures/ai_responses/tickets.json" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/pipeline.json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/pipeline.json --json"
   [ "$status" -eq 0 ]
   count=$(jq 'length' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
   [ "$count" -eq "$EXPECTED_TICKET_COUNT" ]
 }
 
 @test "atoshell adapter: handles empty tickets array" {
-  echo '[]' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/empty.json"
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/empty.json --json"
+  echo '[]' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/empty.json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/empty.json --json"
   [ "$status" -eq 0 ]
   echo "$output" | grep -q '"tickets_created": 0'
 }
@@ -220,22 +220,22 @@ write_adapter_request() {
 
 @test "atoshell adapter: errors when project not initialized" {
   create_test_tickets
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell add --import .lumberhack/runs/001/tickets.json --json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell add --import .lumber-hack/runs/001/tickets.json --json"
   [ "$status" -ne 0 ]
   [[ "$output" == *"ERROR"* ]] || [[ "$output" == *"init"* ]]
 }
 
 @test "atoshell adapter: validates JSON structure" {
-  cat > "$TEST_PROJECT_DIR/.lumberhack/runs/001/bad.json" << 'EOF'
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/bad.json" << 'EOF'
 [{ "id": 1, "description": "No title" }]
 EOF
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/bad.json --json 2>&1"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/bad.json --json 2>&1"
   [ "$status" -ne 0 ]
   [[ "$output" == *"MISSING_TITLE"* ]] || [[ "$output" == *"missing"* ]] || [[ "$output" == *"ERROR"* ]]
 }
 
 @test "atoshell adapter: rejects invalid dependencies" {
-  cat > "$TEST_PROJECT_DIR/.lumberhack/runs/001/bad_deps.json" << 'EOF'
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/bad_deps.json" << 'EOF'
 [{
   "id": 1,
   "title": "Valid",
@@ -247,13 +247,13 @@ EOF
   "dependencies": [999]
   }]
 EOF
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/bad_deps.json --json 2>&1"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/bad_deps.json --json 2>&1"
   [ "$status" -ne 0 ]
   [[ "$output" == *"DEP_NOT_FOUND"* ]] || [[ "$output" == *"ERROR"* ]] || [[ "$output" == *"invalid"* ]]
 }
 
 @test "atoshell adapter: handles tickets with special characters" {
-  cat > "$TEST_PROJECT_DIR/.lumberhack/runs/001/special.json" << 'EOF'
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/special.json" << 'EOF'
 [{
   "id": 1,
   "title": "Handle: \"quotes\" & 'apostrophes'",
@@ -265,7 +265,7 @@ EOF
   "dependencies": []
 }]
 EOF
-  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumberhack/runs/001/special.json --json"
+  run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/special.json --json"
   [ "$status" -eq 0 ]
   title=$(jq -r '.[0].title' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
   [[ "$title" == *'"quotes"'* ]]
@@ -274,7 +274,7 @@ EOF
 }
 @test "atoshell adapter: refuses to initialize atoshell implicitly" {
   create_test_tickets
-  request_file="$(write_adapter_request import_tickets "$TEST_PROJECT_DIR/.lumberhack/runs/001/tickets.json")"
+  request_file="$(write_adapter_request import_tickets "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json")"
 
   run bash "$RUNNER" "$request_file"
   [ "$status" -eq 1 ]

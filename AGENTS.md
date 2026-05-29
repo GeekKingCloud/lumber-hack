@@ -6,11 +6,11 @@ This guide is for AI assistants using the shipped `lumberhack` CLI on the curren
 
 Installer behavior:
 
-- `install.sh` installs lumber-hack into `~/.lumberhack`.
-- Installed command names are `lumberhack`, `lumber`, and `lh`.
-- On Windows/Git Bash, the installer also writes `lumberhack.cmd`, `lumber.cmd`, and `lh.cmd`.
+- `install.sh` installs lumber-hack into `~/.lumber-hack`.
+- Installed command names are `lumberhack`, `lumber`, `lh`, and `lumber-hack`.
+- On Windows/Git Bash, the installer also writes `lumberhack.cmd`, `lumber.cmd`, `lh.cmd`, and `lumber-hack.cmd`.
 - Do not add repo-source overrides or project-local launcher paths.
-- Do not create coding-agent-owned scratch or capture folders inside `.lumberhack/`, generated runtime folders, or worker worktrees. Put disposable captures under `$env:TEMP\codex\...` and durable scratch under `C:\Users\thete\.codex\scratch\...`.
+- Do not create coding-agent-owned scratch or capture folders inside `.lumber-hack/`, generated runtime folders, or worker worktrees. Put disposable captures under `$env:TEMP\codex\...` and durable scratch under `C:\Users\thete\.codex\scratch\...`.
 
 Public command surface:
 
@@ -62,9 +62,9 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 - `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run when no selector is provided. Without `--fix`, it only writes a numbered coding-agent report under the selected run. With `--fix`, it may make changes while attempting the report's recommended repair.
 - Non-JSON lifecycle commands reject `--json`.
 - Hidden lumber-hack env knobs are not supported. Do not rely on `LH_*`, `LUMBERHACK_RUN_ID`, `LUMBERHACK_DEP_*`, or similar ambient env values to change behavior.
-- Configurable lumber-hack behavior belongs in `.lumberhack/config.env`.
-- Project-scoped workflow commands acquire `.lumberhack/.lock/command/owner` as runtime state. Do not make this a config option or add a bypass flag.
-- `cancel` is project-scoped and does not acquire the normal command lock. It stops live processes recorded under `.lumberhack/runtime/processes/`, the project command lock owner, and active run lock owners, then clears stale runtime records. It does not mutate ticket queues or archive runs.
+- Configurable lumber-hack behavior belongs in `.lumber-hack/config.env`.
+- Project-scoped workflow commands acquire `.lumber-hack/.lock/command/owner` as runtime state. Do not make this a config option or add a bypass flag.
+- `cancel` is project-scoped and does not acquire the normal command lock. It stops live processes recorded under `.lumber-hack/runtime/processes/`, the project command lock owner, and active run lock owners, then clears stale runtime records. It does not mutate ticket queues or archive runs.
 - lumber-hack-launched coding agents must read every applicable project-owned `AGENTS.md`, including nested files and pointer/shared instruction files, before doing task work.
 
 ## Recommended Flow
@@ -87,7 +87,7 @@ lumberhack apply --json
 
 `scan --from PATH` and `scan --form PATH` accept files or folders as explicit current-state source material. Repeat the flag for multiple sources; no variadic `--from A B C` form exists. Re-running `scan --from PATH` updates the latest run by default so new current-state material is merged into the existing project context rather than replacing unrelated useful context. Source references are copied under `project-context/references/` and summarized in `project-context/references.json`. Future-state concept, design targets, and product requirements still belong to `assess`.
 
-Without `--run`, `run` creates the next fresh run id after the highest active run or `.lumberhack/aborted-runs/<id>-.../` archive. `--run latest` selects only active runs under `.lumberhack/runs/`.
+Without `--run`, `run` creates the next fresh run id after the highest active run or `.lumber-hack/aborted-runs/<id>-.../` archive. `--run latest` selects only active runs under `.lumber-hack/runs/`.
 
 `assess` owns the future-state concept and writes `development_plan.md` plus a future-state support bundle under `spec/`. It asks all materially useful planning questions for the current iteration, includes a recommended default for each, records answers, and avoids questions that can be answered from the repo.
 
@@ -97,7 +97,7 @@ Without `--run`, `run` creates the next fresh run id after the highest active ru
 
 `realign` performs only minimal ticket repairs. Serious unresolved concerns are written to `realign-flags.json` and `realign-flags.md` and printed as warnings.
 
-`apply` uses only `ADAPTER` from `.lumberhack/config.env`.
+`apply` uses only `ADAPTER` from `.lumber-hack/config.env`.
 
 ## Full Pipeline
 
@@ -117,7 +117,7 @@ lumberhack cancel --json
 
 ```text
 project/
-└── .lumberhack/
+└── .lumber-hack/
     ├── config.env
     └── runs/
         └── 001/
@@ -155,7 +155,7 @@ project/
 
 ## Config
 
-`.lumberhack/config.env` contains lumber-hack-specific configuration:
+`.lumber-hack/config.env` contains lumber-hack-specific configuration:
 
 ```bash
 ADAPTER=

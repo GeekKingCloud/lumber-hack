@@ -12,26 +12,26 @@ setup() {
 }
 
 seed_assessment_inputs() {
-  printf '# Project Context\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/project_context.md"
-  printf '# Development Plan\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/development_plan.md"
+  printf '# Project Context\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/project_context.md"
+  printf '# Development Plan\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md"
 }
 
 seed_slice_inputs() {
   seed_assessment_inputs
-  printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/disciplines.json"
+  printf '[]\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/disciplines.json"
 }
 
 seed_ticket_inputs() {
   seed_slice_inputs
-  printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/slices.json"
-  printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/slice-flags.json"
+  printf '[]\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/slices.json"
+  printf '[]\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/slice-flags.json"
 }
 
 seed_realign_inputs() {
   seed_ticket_inputs
-  printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/unapproved_tickets.json"
-  printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticket-flags.json"
-  printf '# Ticket Flags\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticket-flags.md"
+  printf '[]\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/unapproved_tickets.json"
+  printf '[]\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/ticket-flags.json"
+  printf '# Ticket Flags\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/ticket-flags.md"
 }
 
 teardown() {
@@ -84,8 +84,8 @@ EOF
 
   run _pipeline_stage_cmd "pipeline_stage_test_ok"
   [ "$status" -eq 0 ]
-  [[ -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/logs/pipeline_stage_test_ok.log" ]]
-  run cat "$TEST_PROJECT_DIR/.lumberhack/runs/001/logs/pipeline_stage_test_ok.log"
+  [[ -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/logs/pipeline_stage_test_ok.log" ]]
+  run cat "$TEST_PROJECT_DIR/.lumber-hack/runs/001/logs/pipeline_stage_test_ok.log"
   [[ "$output" == *"[stage=pipeline_stage_test_ok]"* ]]
   [[ "$output" == *"pipeline_stage_test_ok.sh"* ]]
 }
@@ -100,8 +100,8 @@ EOF
 
   run _pipeline_stage_cmd "pipeline_stage_test_fail"
   [ "$status" -eq 4 ]
-  [[ -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/logs/pipeline_stage_test_fail.log" ]]
-  run cat "$TEST_PROJECT_DIR/.lumberhack/runs/001/logs/pipeline_stage_test_fail.log"
+  [[ -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/logs/pipeline_stage_test_fail.log" ]]
+  run cat "$TEST_PROJECT_DIR/.lumber-hack/runs/001/logs/pipeline_stage_test_fail.log"
   [[ "$output" == *"finished with status 4"* ]]
 }
 
@@ -121,7 +121,7 @@ EOF
     _pipeline_stage_cmd "pipeline_stage_test_timeout" > /dev/null 2>&1
   ' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
   [[ "$status" -eq 124 ]]
-  run cat "$TEST_PROJECT_DIR/.lumberhack/runs/001/logs/pipeline_stage_test_timeout.log"
+  run cat "$TEST_PROJECT_DIR/.lumber-hack/runs/001/logs/pipeline_stage_test_timeout.log"
   [[ "$output" == *"[watchdog-timeout=1s]"* ]]
 }
 
@@ -152,7 +152,7 @@ EOF
 
 @test "_pipeline_require_slice_inputs rejects malformed disciplines.json" {
   seed_slice_inputs
-  printf '{}\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/disciplines.json"
+  printf '{}\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/disciplines.json"
 
   run _pipeline_require_slice_inputs
   [ "$status" -eq 1 ]
@@ -163,7 +163,7 @@ EOF
 
 @test "_pipeline_require_ticket_inputs rejects malformed slices.json" {
   seed_ticket_inputs
-  printf '{}\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/slices.json"
+  printf '{}\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/slices.json"
 
   run _pipeline_require_ticket_inputs
   [ "$status" -eq 1 ]
@@ -173,7 +173,7 @@ EOF
 
 @test "_pipeline_require_ticket_inputs rejects malformed slice-flags.json" {
   seed_ticket_inputs
-  printf '{}\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/slice-flags.json"
+  printf '{}\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/slice-flags.json"
 
   run _pipeline_require_ticket_inputs
   [ "$status" -eq 1 ]
@@ -183,7 +183,7 @@ EOF
 
 @test "_pipeline_require_realign_inputs rejects malformed draft queues" {
   seed_realign_inputs
-  printf '{}\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/unapproved_tickets.json"
+  printf '{}\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/unapproved_tickets.json"
 
   run _pipeline_require_realign_inputs
   [ "$status" -eq 1 ]
@@ -193,8 +193,8 @@ EOF
 
 @test "_pipeline_require_realign_inputs rejects final tickets without draft queue" {
   seed_realign_inputs
-  rm -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/unapproved_tickets.json"
-  printf '[]\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/tickets.json"
+  rm -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/unapproved_tickets.json"
+  printf '[]\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json"
 
   run _pipeline_require_realign_inputs
   [ "$status" -eq 1 ]
@@ -204,8 +204,8 @@ EOF
 
 @test "_pipeline_require_realign_inputs fails when ticket flags companion artifacts are missing" {
   seed_realign_inputs
-  rm -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticket-flags.json"
-  rm -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/ticket-flags.md"
+  rm -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/ticket-flags.json"
+  rm -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/ticket-flags.md"
 
   run _pipeline_require_realign_inputs
   [ "$status" -eq 1 ]
@@ -214,7 +214,7 @@ EOF
 }
 
 @test "_pipeline_require_apply_inputs rejects malformed tickets.json" {
-  printf '{}\n' > "$TEST_PROJECT_DIR/.lumberhack/runs/001/tickets.json"
+  printf '{}\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json"
 
   run _pipeline_require_apply_inputs
   [ "$status" -eq 1 ]

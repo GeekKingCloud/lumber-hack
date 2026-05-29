@@ -4,7 +4,7 @@ This guide is for contributors working on lumber-hack itself. `README.md` is the
 
 ## Architecture
 
-- `lumberhack.sh` is the top-level dispatcher and interactive menu.
+- `lumber-hack.sh` is the top-level dispatcher and interactive menu.
 - Each user-facing command lives in its own `*.sh` script.
 - Shared bootstrap and project resolution helpers live in `funcs/helpers.sh`.
 - Output mode and rendering live in `funcs/output.sh` and `funcs/prints.sh`.
@@ -17,9 +17,13 @@ This guide is for contributors working on lumber-hack itself. `README.md` is the
 
 ## Source of Truth
 
-- The shipped CLI in `lumberhack.sh` is the public contract.
+- The shipped CLI in `lumber-hack.sh` is the public contract.
 - Keep command names, options, and examples in sync across:
-  - `lumberhack.sh`
+  - `lumber-hack.sh`
+  - `bin/lumberhack`
+  - `bin/lumber`
+  - `bin/lh`
+  - `bin/lumber-hack`
   - each command file header comment
   - `README.md`
   - `AGENTS.md`
@@ -62,7 +66,7 @@ Standalone scripts such as `install.sh` and `uninstall.sh` may stay self-contain
 Example — simple two-column list:
 
 ```text
-printf '  0) init       — Initialise .lumberhack/ in current directory\n'
+printf '  0) init       — Initialise .lumber-hack/ in current directory\n'
 printf '  1) scan       — Step 0: scan codebase and gather requirements\n'
 printf '  2) slice      — Step 3: create dependency-ordered ticket slices\n'
 ```
@@ -116,7 +120,7 @@ done
 - Quote variable expansions.
 - Use `name=value`, never `name = value`.
 - Keep conditional spacing consistent: `[[ "$value" == "x" ]]`
-- Keep file operations scoped to `.lumberhack/` unless a script is explicitly a machine-level installer/updater.
+- Keep file operations scoped to `.lumber-hack/` unless a script is explicitly a machine-level installer/updater.
 - When `jq -r` output flows back into shell variables, loops, prompts, or comparisons, use shared normalization helpers instead of assuming LF-only text.
 
 ### Output and JSON
@@ -124,11 +128,11 @@ done
 - Prefer `_outf` for non-error human output so quiet mode works everywhere.
 - Keep machine-readable output behind `--json`.
 - When a command supports `--json`, keep the human output path and JSON output path both tested.
-- Do not read hidden lumber-hack behavior from ambient env. CLI behavior comes from explicit args, `.lumberhack/config.env`, or standard OS runtime environment.
+- Do not read hidden lumber-hack behavior from ambient env. CLI behavior comes from explicit args, `.lumber-hack/config.env`, or standard OS runtime environment.
 
 ## Isolation Rules
 
-- Core lumber-hack code must not reference Reef, Octopush, or Goldfish.
+- Core lumber-hack code must not hardcode sibling tool runtime files or product-specific state directories.
 - Ticket-manager integrations live under `adapters/ticket_managers/<adapter>/adapter.sh` plus `AGENTS.md` and optional adapter config.
 - Coding-agent integrations live under `adapters/coding_agents/<adapter>/adapter.sh`; core must treat `CODING_AGENT` as an opaque adapter selector.
 - lumber-hack emits the canonical ticket schema, but core must not hardcode ticket-manager adapter behavior.
@@ -162,7 +166,7 @@ done
 - `ticket` writes the provisional queue to `unapproved_tickets.json`.
 - `realign` is the single semantic approval gate before apply and writes the final `tickets.json`.
 - `apply` imports tickets through the selected adapter and records structured history in `meta.json`.
-- Core lumber-hack must not know about Reef, Octopush, or Goldfish.
+- Core lumber-hack must not know about sibling tool internals.
 - `validated` and `max_iteration_reached` are both acceptable delegation states.
 
 ## Testing

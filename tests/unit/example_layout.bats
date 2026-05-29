@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
-# tests/unit/example_layout.bats — checks for the shipped .lumberhack.example run
+# tests/unit/example_layout.bats — checks for the shipped .lumber-hack.example run
 
-@test ".lumberhack.example mirrors the generated planning fixture artifacts" {
+@test ".lumber-hack.example mirrors the generated planning fixture artifacts" {
   root_dir="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   fixtures_dir="$root_dir/tests/fixtures/ai_responses"
-  example_dir="$root_dir/.lumberhack.example/runs/001"
+  example_dir="$root_dir/.lumber-hack.example/runs/001"
 
   files=(
     project_context.md

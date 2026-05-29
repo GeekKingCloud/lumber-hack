@@ -378,43 +378,43 @@ EOF
   chmod +x "$adapter_dir/adapter.sh"
 }
 
-setup_test_lumberhack_install() {
-  TEST_LUMBERHACK_DIR="$TEST_PROJECT_DIR/lumber-hack-test-install"
-  mkdir -p "$TEST_LUMBERHACK_DIR"
+setup_test_lh_install() {
+  TEST_LH_INSTALL_DIR="$TEST_PROJECT_DIR/lumber-hack-test-install"
+  mkdir -p "$TEST_LH_INSTALL_DIR"
 
-  find "$LUMBERHACK_REPO_DIR" -maxdepth 1 -type f \( -name '*.sh' -o -name 'VERSION' \) -exec cp {} "$TEST_LUMBERHACK_DIR/" \;
-  cp -R "$LUMBERHACK_REPO_DIR/funcs" "$TEST_LUMBERHACK_DIR/"
-  cp -R "$LUMBERHACK_REPO_DIR/prompts" "$TEST_LUMBERHACK_DIR/"
-  mkdir -p "$TEST_LUMBERHACK_DIR/tests"
-  cp -R "$LUMBERHACK_REPO_DIR/tests/fixtures" "$TEST_LUMBERHACK_DIR/tests/"
+  find "$LUMBERHACK_REPO_DIR" -maxdepth 1 -type f \( -name '*.sh' -o -name 'VERSION' \) -exec cp {} "$TEST_LH_INSTALL_DIR/" \;
+  cp -R "$LUMBERHACK_REPO_DIR/funcs" "$TEST_LH_INSTALL_DIR/"
+  cp -R "$LUMBERHACK_REPO_DIR/prompts" "$TEST_LH_INSTALL_DIR/"
+  mkdir -p "$TEST_LH_INSTALL_DIR/tests"
+  cp -R "$LUMBERHACK_REPO_DIR/tests/fixtures" "$TEST_LH_INSTALL_DIR/tests/"
 
-  copy_adapter_tree_without_test_only_entries "$LUMBERHACK_REPO_DIR/adapters/coding_agents" "$TEST_LUMBERHACK_DIR/adapters/coding_agents"
-  copy_adapter_tree_without_test_only_entries "$LUMBERHACK_REPO_DIR/adapters/ticket_managers" "$TEST_LUMBERHACK_DIR/adapters/ticket_managers"
-  write_test_coding_agent_adapter "$TEST_LUMBERHACK_DIR"
-  write_test_ticket_manager_adapter "$TEST_LUMBERHACK_DIR"
+  copy_adapter_tree_without_test_only_entries "$LUMBERHACK_REPO_DIR/adapters/coding_agents" "$TEST_LH_INSTALL_DIR/adapters/coding_agents"
+  copy_adapter_tree_without_test_only_entries "$LUMBERHACK_REPO_DIR/adapters/ticket_managers" "$TEST_LH_INSTALL_DIR/adapters/ticket_managers"
+  write_test_coding_agent_adapter "$TEST_LH_INSTALL_DIR"
+  write_test_ticket_manager_adapter "$TEST_LH_INSTALL_DIR"
 
-  export TEST_LUMBERHACK_DIR
-  export LUMBERHACK_DIR="$TEST_LUMBERHACK_DIR"
+  export TEST_LH_INSTALL_DIR
+  export LUMBERHACK_DIR="$TEST_LH_INSTALL_DIR"
 }
 
-# Create a temp project dir with a minimal .lumberhack/ for each test
+# Create a temp project dir with a minimal .lumber-hack/ for each test
 setup_project() {
   TEST_PROJECT_DIR="$(mktemp -d)"
-  setup_test_lumberhack_install
-  mkdir -p "$TEST_PROJECT_DIR/.lumberhack/runs"
+  setup_test_lh_install
+  mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runs"
   cp "$LUMBERHACK_DIR/tests/fixtures/config.env" \
-     "$TEST_PROJECT_DIR/.lumberhack/config.env"
+     "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 
   # Initialize test project paths for helper-level tests.
-  mkdir -p "$TEST_PROJECT_DIR/.lumberhack/runtime/processes"
-  export LH_DIR="$TEST_PROJECT_DIR/.lumberhack"
+  mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runtime/processes"
+  export LH_DIR="$TEST_PROJECT_DIR/.lumber-hack"
   export RUNS_DIR="$LH_DIR/runs"
   export CONFIG_FILE="$LH_DIR/config.env"
   export LH_TEST_MODE=1
 }
 
 teardown_project() {
-  unset LH_DIR RUNS_DIR CONFIG_FILE TEST_LUMBERHACK_DIR
+  unset LH_DIR RUNS_DIR CONFIG_FILE TEST_LH_INSTALL_DIR
   export LUMBERHACK_DIR="$LUMBERHACK_REPO_DIR"
   [[ -n "${TEST_PROJECT_DIR:-}" ]] && rm -rf "$TEST_PROJECT_DIR"
 }
@@ -428,8 +428,8 @@ create_mock_coding_agent() {
 
 create_run_fixture() {
   local run_id="$1"
-  mkdir -p "$TEST_PROJECT_DIR/.lumberhack/runs/${run_id}"
-  cat > "$TEST_PROJECT_DIR/.lumberhack/runs/${run_id}/meta.json" <<EOF
+  mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}"
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/meta.json" <<EOF
 {"run_id": "${run_id}", "timestamp": "2024-01-01T00:00:00Z", "llm_model": "test", "token_usage": {"prompt": 0, "completion": 0}}
 EOF
 }
@@ -442,7 +442,7 @@ create_dispatch_wrapper() {
   mkdir -p "$wrapper_dir"
   cat > "$wrapper_path" <<EOF
 #!/usr/bin/env bash
-exec "$LUMBERHACK_DIR/lumberhack.sh" "\$@"
+exec "$LUMBERHACK_DIR/lumber-hack.sh" "\$@"
 EOF
   chmod +x "$wrapper_path"
   printf '%s' "$wrapper_path"

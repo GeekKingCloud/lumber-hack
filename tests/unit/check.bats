@@ -16,9 +16,9 @@ teardown() {
 write_checked_run() {
   create_run_fixture 001
   create_run_fixture 002
-  mkdir -p .lumberhack/runs/002/logs
+  mkdir -p .lumber-hack/runs/002/logs
 
-  cat > .lumberhack/runs/002/meta.json <<'JSON'
+  cat > .lumber-hack/runs/002/meta.json <<'JSON'
 {
   "run_id": "002",
   "timestamp": "2024-01-01T00:00:00Z",
@@ -36,23 +36,23 @@ write_checked_run() {
 }
 JSON
 
-  cat > .lumberhack/runs/002/project_context.md <<'EOF'
+  cat > .lumber-hack/runs/002/project_context.md <<'EOF'
 # Project Context
 EOF
-  cat > .lumberhack/runs/002/development_plan.md <<'EOF'
+  cat > .lumber-hack/runs/002/development_plan.md <<'EOF'
 # Development Plan
 EOF
-  cat > .lumberhack/runs/002/disciplines.json <<'JSON'
+  cat > .lumber-hack/runs/002/disciplines.json <<'JSON'
 [
   {"discipline": "Architecture", "context": "Bootstrap the project."}
 ]
 JSON
-  cat > .lumberhack/runs/002/slices.json <<'JSON'
+  cat > .lumber-hack/runs/002/slices.json <<'JSON'
 [
   {"discipline": "Architecture", "slice": "Bootstrap App", "context": "Create the app shell."}
 ]
 JSON
-  cat > .lumberhack/runs/002/unapproved_tickets.json <<'JSON'
+  cat > .lumber-hack/runs/002/unapproved_tickets.json <<'JSON'
 [
   {
     "id": 1,
@@ -66,7 +66,7 @@ JSON
   }
 ]
 JSON
-  cat > .lumberhack/runs/002/tickets.json <<'JSON'
+  cat > .lumber-hack/runs/002/tickets.json <<'JSON'
 [
   {
     "id": 1,
@@ -90,7 +90,7 @@ JSON
   }
 ]
 JSON
-  cat > .lumberhack/runs/002/realign-flags.json <<'JSON'
+  cat > .lumber-hack/runs/002/realign-flags.json <<'JSON'
 [
   {
     "kind": "ticket_warning",
@@ -105,7 +105,7 @@ JSON
 @test "check reports latest run issues and recommended steps" {
   write_checked_run
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" check
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"lumber-hack check"* ]]
@@ -122,7 +122,7 @@ JSON
 @test "check json reports issues and next steps" {
   write_checked_run
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" check --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check --json
 
   [ "$status" -eq 0 ]
   [ "$(jq -r '.ok' <<< "$output")" = "true" ]
@@ -137,9 +137,9 @@ JSON
 
 @test "check reports missing final tickets instead of inspecting draft queue" {
   write_checked_run
-  rm -f .lumberhack/runs/002/tickets.json
+  rm -f .lumber-hack/runs/002/tickets.json
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" check 2 --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 2 --json
 
   [ "$status" -eq 0 ]
   [ "$(jq -r 'any(.issues[]; .reason == "missing_artifact" and (.summary | contains("Missing tickets.json")))' <<< "$output")" = "true" ]
@@ -150,11 +150,11 @@ JSON
 @test "check fix reuses existing report and writes fix report" {
   write_checked_run
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" check 2 --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 2 --json
   [ "$status" -eq 0 ]
   first_report="$(jq -r '.check_report.report_file' <<< "$output")"
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" check 2 --fix --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 2 --fix --json
 
   [ "$status" -eq 0 ]
   [ "$(jq -r '.check_report.reused' <<< "$output")" = "true" ]
@@ -166,7 +166,7 @@ JSON
 @test "check accepts explicit unpadded run id" {
   write_checked_run
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" check 2 --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 2 --json
 
   [ "$status" -eq 0 ]
   [ "$(jq -r '.run_id' <<< "$output")" = "002" ]
@@ -175,16 +175,16 @@ JSON
 @test "check rejects multiple run selectors" {
   write_checked_run
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" check latest 2
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check latest 2
 
   [ "$status" -eq 1 ]
   [[ "$output" == *"Only one run id may be provided"* ]]
 }
 
 @test "check fails clearly when there are no runs" {
-  rm -rf .lumberhack/runs
+  rm -rf .lumber-hack/runs
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" check
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check
 
   [ "$status" -eq 1 ]
   [[ "$output" == *"No runs found"* ]]

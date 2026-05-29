@@ -8,8 +8,8 @@ setup() {
   cd "$TEST_PROJECT_DIR"
   source "$LUMBERHACK_DIR/funcs/helpers.sh"
   create_run_fixture 001
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/001/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumberhack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
 }
 
 teardown() {
@@ -17,7 +17,7 @@ teardown() {
 }
 
 @test "_build_delegate_user_prompt includes project context and development plan" {
-  run _build_delegate_user_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001"
+  run _build_delegate_user_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001"
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Project Context"* ]]
   [[ "$output" == *"# Development Plan"* ]]
@@ -27,7 +27,7 @@ teardown() {
 }
 
 @test "_build_assess_generation_prompt includes downstream planning guidance" {
-  run _build_assess_generation_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "$TEST_PROJECT_DIR/.lumberhack/runs/001/development_plan.md" "1"
+  run _build_assess_generation_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md" "1"
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Downstream Planning Goal"* ]]
   [[ "$output" == *"discipline delegation, slicing, and ticket writing"* ]]
@@ -35,34 +35,34 @@ teardown() {
 }
 
 @test "_build_assess_generation_prompt includes future-state source context when present" {
-  mkdir -p .lumberhack/runs/001/spec
-  cat > .lumberhack/runs/001/spec/source_context.md <<'EOF'
+  mkdir -p .lumber-hack/runs/001/spec
+  cat > .lumber-hack/runs/001/spec/source_context.md <<'EOF'
 # Future-State Source Material
 
 - Figma mockup requires a two-pane review workflow.
 EOF
 
-  run _build_assess_generation_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "$TEST_PROJECT_DIR/.lumberhack/runs/001/development_plan.md" "1"
+  run _build_assess_generation_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md" "1"
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Future-State Source Context"* ]]
   [[ "$output" == *"two-pane review workflow"* ]]
 }
 
 @test "_build_assess_source_context_prompt requests agent-owned source interpretation" {
-  run _build_assess_source_context_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001/spec/source_context_request.json"
+  run _build_assess_source_context_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001/spec/source_context_request.json"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Task kind: assess_source_context"* ]]
   [[ "$output" == *"Inspect every explicit source path"* ]]
   [[ "$output" == *"Do not inline raw binary/image content"* ]]
-  [[ "$output" == *"$TEST_PROJECT_DIR/.lumberhack/runs/001/spec/source_context_request.json"* ]]
+  [[ "$output" == *"$TEST_PROJECT_DIR/.lumber-hack/runs/001/spec/source_context_request.json"* ]]
 }
 
 @test "_build_assess_validation_prompt de-prioritizes generic planning follow-ups" {
-  cat > .lumberhack/runs/001/answers.json <<'EOF'
+  cat > .lumber-hack/runs/001/answers.json <<'EOF'
 {"answers":{"1":"Use FFmpeg."}}
 EOF
 
-  run _build_assess_validation_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "$TEST_PROJECT_DIR/.lumberhack/runs/001/development_plan.md" "$TEST_PROJECT_DIR/.lumberhack/runs/001/answers.json" "2" "3"
+  run _build_assess_validation_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/answers.json" "2" "3"
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Downstream Planning Goal"* ]]
   [[ "$output" == *"materially change discipline selection, slice ordering, dependencies, implementation boundaries, or the first runnable user path"* ]]
@@ -70,7 +70,7 @@ EOF
 }
 
 @test "_build_assess_assume_prompt requests JSON answers for unanswered questions only" {
-  cat > .lumberhack/runs/001/development_plan.md <<'EOF'
+  cat > .lumber-hack/runs/001/development_plan.md <<'EOF'
 # Development Plan
 
 ## Metadata
@@ -95,7 +95,7 @@ EOF
 **Status**: unanswered
 EOF
 
-  run _build_assess_assume_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "$TEST_PROJECT_DIR/.lumberhack/runs/001/development_plan.md"
+  run _build_assess_assume_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md"
   [ "$status" -eq 0 ]
   unanswered_section="${output#*## Unanswered Questions}"
   [[ "$output" == *"Task kind: assess_assume"* ]]
@@ -116,10 +116,10 @@ EOF
 }
 
 @test "_build_scan_agent_prompt includes request JSON path for scan task" {
-  run _build_scan_agent_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001/scan_reports/001/request.json"
+  run _build_scan_agent_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001/scan_reports/001/request.json"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Task Files"* ]]
-  [[ "$output" == *"$TEST_PROJECT_DIR/.lumberhack/runs/001/scan_reports/001/request.json"* ]]
+  [[ "$output" == *"$TEST_PROJECT_DIR/.lumber-hack/runs/001/scan_reports/001/request.json"* ]]
   [[ "$output" == *"Return exactly one JSON object"* ]]
 }
 
@@ -132,7 +132,7 @@ EOF
 }
 
 @test "_build_slice_user_prompt includes one discipline brief and existing slices" {
-  run _build_slice_user_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "Architecture" "Architecture brief" '[{"discipline":"Core","slice":"Import media","context":"Earlier slice"}]'
+  run _build_slice_user_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "Architecture" "Architecture brief" '[{"discipline":"Core","slice":"Import media","context":"Earlier slice"}]'
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Project Context"* ]]
   [[ "$output" == *"# Development Plan"* ]]
@@ -145,7 +145,7 @@ EOF
 }
 
 @test "_build_ticket_user_prompt includes slice context and existing tickets" {
-  run _build_ticket_user_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" "Frontend brief goes here" '{"discipline":"Frontend","slice":"Build Video Open Workflow","context":"Create the open-file flow."}' '{"discipline":"Frontend","slice":"Build Video Open Workflow","flags":[]}' "7" '[{"id":1,"title":"Bootstrap Windows Desktop Shell"}]'
+  run _build_ticket_user_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "Frontend brief goes here" '{"discipline":"Frontend","slice":"Build Video Open Workflow","context":"Create the open-file flow."}' '{"discipline":"Frontend","slice":"Build Video Open Workflow","flags":[]}' "7" '[{"id":1,"title":"Bootstrap Windows Desktop Shell"}]'
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Execution Memory"* ]]
   [[ "$output" == *"# Discipline Brief"* ]]
@@ -162,12 +162,12 @@ EOF
 }
 
 @test "_build_realign_prompt includes draft queue and deterministic findings context" {
-  cat > .lumberhack/runs/001/ticket-flags.json <<'EOF'
+  cat > .lumber-hack/runs/001/ticket-flags.json <<'EOF'
 [{"discipline":"Architecture","slice":"Bootstrap Windows Desktop Shell","flags":[{"kind":"weak_ticket","summary":"Example concern","details":"Keep it executable."}]}]
 EOF
-  printf '[{"id":1,"title":"Stub"}]\n' > .lumberhack/runs/001/unapproved_tickets.json
+  printf '[{"id":1,"title":"Stub"}]\n' > .lumber-hack/runs/001/unapproved_tickets.json
 
-  run _build_realign_prompt "$TEST_PROJECT_DIR/.lumberhack/runs/001" $'Queue findings:\nMissing tickets to add: none'
+  run _build_realign_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" $'Queue findings:\nMissing tickets to add: none'
   [ "$status" -eq 0 ]
   [[ "$output" == *"Task kind: realign"* ]]
   [[ "$output" == *"## Execution Memory"* ]]
@@ -182,7 +182,7 @@ EOF
 }
 
 @test "_write_execution_memory records proof obligations for platform-sensitive asks" {
-  cat > "$TEST_PROJECT_DIR/.lumberhack/runs/001/project_context.md" <<'EOF'
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/project_context.md" <<'EOF'
 # Project Context
 
 ## Original Ask
@@ -195,7 +195,7 @@ Build LockingGlass so a locked monitor stays pinned during Windows virtual deskt
 - Use COM-backed virtual desktop integration.
 EOF
 
-  cat > "$TEST_PROJECT_DIR/.lumberhack/runs/001/development_plan.md" <<'EOF'
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md" <<'EOF'
 # Development Plan
 
 ## Technical Requirements
@@ -203,9 +203,9 @@ EOF
 - Implement the monitor-lock behavior through Windows desktop switching.
 EOF
 
-  run _write_execution_memory "$TEST_PROJECT_DIR/.lumberhack/runs/001" "$TEST_PROJECT_DIR/.lumberhack/runs/001/execution_memory.md"
+  run _write_execution_memory "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/execution_memory.md"
   [ "$status" -eq 0 ]
 
-  grep -q '^## Proof Obligations$' "$TEST_PROJECT_DIR/.lumberhack/runs/001/execution_memory.md"
-  grep -q 'locked monitor remains visually pinned during real Windows virtual desktop switches' "$TEST_PROJECT_DIR/.lumberhack/runs/001/execution_memory.md"
+  grep -q '^## Proof Obligations$' "$TEST_PROJECT_DIR/.lumber-hack/runs/001/execution_memory.md"
+  grep -q 'locked monitor remains visually pinned during real Windows virtual desktop switches' "$TEST_PROJECT_DIR/.lumber-hack/runs/001/execution_memory.md"
 }

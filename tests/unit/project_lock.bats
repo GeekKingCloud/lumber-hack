@@ -17,7 +17,7 @@ teardown() {
 @test "_acquire_project_command_lock writes owner metadata" {
   _acquire_project_command_lock "scan"
 
-  owner_file="$TEST_PROJECT_DIR/.lumberhack/.lock/command/owner"
+  owner_file="$TEST_PROJECT_DIR/.lumber-hack/.lock/command/owner"
   [[ -f "$owner_file" ]]
   grep -q 'pid=' "$owner_file"
   grep -q 'command=scan' "$owner_file"
@@ -39,10 +39,10 @@ teardown() {
 }
 
 @test "_acquire_project_command_lock clears stale lock directories before reacquiring" {
-  mkdir -p "$TEST_PROJECT_DIR/.lumberhack/.lock/command"
-  printf 'pid=999999 command=scan started=2026-04-20T00:00:00Z cwd=%s\n' "$TEST_PROJECT_DIR" > "$TEST_PROJECT_DIR/.lumberhack/.lock/command/owner"
+  mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/.lock/command"
+  printf 'pid=999999 command=scan started=2026-04-20T00:00:00Z cwd=%s\n' "$TEST_PROJECT_DIR" > "$TEST_PROJECT_DIR/.lumber-hack/.lock/command/owner"
 
-  run bash -lc 'source "$1/funcs/helpers.sh"; cd "$2"; _setup; _acquire_project_command_lock run; cat "$2/.lumberhack/.lock/command/owner"' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
+  run bash -lc 'source "$1/funcs/helpers.sh"; cd "$2"; _setup; _acquire_project_command_lock run; cat "$2/.lumber-hack/.lock/command/owner"' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
   [ "$status" -eq 0 ]
   [[ "$output" == *"command=run"* ]]
 }

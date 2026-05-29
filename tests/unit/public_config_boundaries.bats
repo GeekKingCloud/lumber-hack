@@ -14,14 +14,14 @@ teardown() {
 }
 
 @test "ambient LH_QUIET does not make scan quiet" {
-  run env LH_QUIET=1 PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumberhack.sh" scan
+  run env LH_QUIET=1 PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" scan
   [ "$status" -eq 0 ]
   [[ "$output" == *"Scanning codebase"* ]]
   [[ "$output" == *"Scan complete"* ]]
 }
 
 @test "ambient LH_JSON does not enable JSON output" {
-  run env LH_JSON=1 PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumberhack.sh" scan
+  run env LH_JSON=1 PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" scan
   [ "$status" -eq 0 ]
   [[ "$output" == *"Scan complete"* ]]
   [[ "$output" != "{"* ]]
@@ -30,11 +30,11 @@ teardown() {
 @test "ambient LUMBERHACK_RUN_ID does not select a run" {
   create_run_fixture "001"
   create_run_fixture "002"
-  cp "$LUMBERHACK_DIR/tests/fixtures/ai_responses/project_context.md" "$TEST_PROJECT_DIR/.lumberhack/runs/001/"
-  cp "$LUMBERHACK_DIR/tests/fixtures/ai_responses/development_plan.md" "$TEST_PROJECT_DIR/.lumberhack/runs/001/"
-  cp "$LUMBERHACK_DIR/tests/fixtures/ai_responses/project_context.md" "$TEST_PROJECT_DIR/.lumberhack/runs/002/"
+  cp "$LUMBERHACK_DIR/tests/fixtures/ai_responses/project_context.md" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/"
+  cp "$LUMBERHACK_DIR/tests/fixtures/ai_responses/development_plan.md" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/"
+  cp "$LUMBERHACK_DIR/tests/fixtures/ai_responses/project_context.md" "$TEST_PROJECT_DIR/.lumber-hack/runs/002/"
 
-  run env LUMBERHACK_RUN_ID=001 bash "$LUMBERHACK_DIR/lumberhack.sh" delegate --json
+  run env LUMBERHACK_RUN_ID=001 bash "$LUMBERHACK_DIR/lumber-hack.sh" delegate --json
   [ "$status" -ne 0 ]
   [[ "$output" == *"Missing development_plan.md in run 002"* ]]
 }

@@ -11,7 +11,7 @@ setup() {
   
   # Set up project configuration for tests
   cd "$TEST_PROJECT_DIR"
-  LH_DIR="$TEST_PROJECT_DIR/.lumberhack"
+  LH_DIR="$TEST_PROJECT_DIR/.lumber-hack"
 }
 
 teardown() {
@@ -149,13 +149,13 @@ teardown() {
 
 @test "_use_run clears stale lock directories before reacquiring a run" {
   create_run_fixture 001
-  mkdir -p "$TEST_PROJECT_DIR/.lumberhack/runs/001/.lock"
-  printf 'pid=999999 started=2026-04-20T00:00:00Z cwd=%s\n' "$TEST_PROJECT_DIR" > "$TEST_PROJECT_DIR/.lumberhack/runs/001/.lock/owner"
+  mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock"
+  printf 'pid=999999 started=2026-04-20T00:00:00Z cwd=%s\n' "$TEST_PROJECT_DIR" > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock/owner"
 
   run bash -lc 'source "$1/funcs/helpers.sh"; cd "$2"; _load_config "$2"; _use_run 001; printf "%s\n" "$RUN_ID"' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
   [ "$status" -eq 0 ]
   [[ "$output" == "001" ]]
-  [[ -f "$TEST_PROJECT_DIR/.lumberhack/runs/001/.lock/owner" ]]
+  [[ -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock/owner" ]]
 }
 
 @test "run artifact helpers canonicalize legacy Markdown names" {

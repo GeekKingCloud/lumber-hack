@@ -16,7 +16,7 @@ assert_rejects() {
   local expected="$1"
   shift
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" "$@"
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" "$@"
   [ "$status" -eq 1 ]
   [[ "$output" == *"$expected"* ]]
 }
@@ -43,7 +43,7 @@ assert_script_rejects() {
     assert_script_rejects "Error: unknown option for ${command_name}: -j" "$command_name" -j --help
   done
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" --quiet help
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet help
   [ "$status" -eq 0 ]
 
   for command_name in scan cancel; do
@@ -55,7 +55,7 @@ assert_script_rejects() {
   non_project_dir="$TEST_PROJECT_DIR/non-project"
   mkdir -p "$non_project_dir"
   for command_name in delegate run cancel; do
-    run bash -c 'cd "$1" && bash "$2/lumberhack.sh" "$3" --help' _ "$non_project_dir" "$LUMBERHACK_DIR" "$command_name"
+    run bash -c 'cd "$1" && bash "$2/lumber-hack.sh" "$3" --help' _ "$non_project_dir" "$LUMBERHACK_DIR" "$command_name"
     [ "$status" -eq 0 ]
     [[ "$output" == *"Usage:"* ]]
   done

@@ -17,7 +17,7 @@ setup() {
   
   # Setup test config
   cd "$TEST_PROJECT_DIR"
-  LH_DIR="$TEST_PROJECT_DIR/.lumberhack"
+  LH_DIR="$TEST_PROJECT_DIR/.lumber-hack"
   RUNS_DIR="$LH_DIR/runs"
   CONFIG_FILE="$LH_DIR/config.env"
   
@@ -349,7 +349,7 @@ Here is the actual corrected result:
 
 # -- Configuration Persistence -------------------------------------------------
 
-@test "Config: loads from .lumberhack/config.env" {
+@test "Config: loads from .lumber-hack/config.env" {
   # Config should be loaded from test project
   [[ -n "$LLM_URL" ]]
   [[ -n "$LLM_MODEL" ]]

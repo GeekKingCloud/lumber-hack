@@ -28,7 +28,7 @@ coding-agent and LLM run:
 - `assessment/assessment-initial.md`
 
 Read the top-level live-run files in that order to follow the representative
-pipeline from scan through realign. `.lumberhack.example/runs/001` mirrors the
+pipeline from scan through realign. `.lumber-hack.example/runs/001` mirrors the
 top-level generated run artifacts, plus `meta.json`, so the example folder
 stays representative of a complete run.
 
@@ -57,7 +57,7 @@ mind. Do not imply it came from the current live regenerated run.
 
 Use `tests/fixtures/regenerate_fixtures.sh --config <path>` to rebuild the
 live-run artifacts from a live coding-agent and LLM run, or create root
-`.lumberhack/config.env` and run the script without arguments.
+`.lumber-hack/config.env` and run the script without arguments.
 
 Tests consume checked-in fixtures directly; regeneration is maintainer refresh
 tooling, not part of the normal unit-test path.

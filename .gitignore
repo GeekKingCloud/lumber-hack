@@ -4,7 +4,7 @@ CLAUDE.md
 .claude/
 
 # Tools
-.lumberhack/
+.lumber-hack/
 .atoshell/
-.reef/
+.g8ldfish/
 tests/fixtures/.tmp/

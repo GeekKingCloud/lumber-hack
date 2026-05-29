@@ -7,7 +7,7 @@ RESPONSES_DIR="$FIXTURES_DIR/ai_responses"
 ASSESSMENT_DIR="$RESPONSES_DIR/assessment"
 ASSESSMENT_ITERATIONS_DIR="$FIXTURES_DIR/assessment_iterations/assessment"
 SAMPLE_PROJECT_DIR="$FIXTURES_DIR/sample_project"
-EXAMPLE_RUN_DIR="$ROOT_DIR/.lumberhack.example/runs/001"
+EXAMPLE_RUN_DIR="$ROOT_DIR/.lumber-hack.example/runs/001"
 TMP_PARENT="$FIXTURES_DIR/.tmp"
 mkdir -p "$TMP_PARENT"
 TMP_DIR="$(mktemp -d "$TMP_PARENT/lumber-hack-fixtures.XXXXXX")"
@@ -48,11 +48,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$config_source" ]]; then
-  config_source="$ROOT_DIR/.lumberhack/config.env"
+  config_source="$ROOT_DIR/.lumber-hack/config.env"
 fi
 
 if [[ ! -f "$config_source" ]]; then
-  printf 'Error: fixture regeneration requires config. Provide --config <path> or create %s/.lumberhack/config.env\n' "$ROOT_DIR" >&2
+  printf 'Error: fixture regeneration requires config. Provide --config <path> or create %s/.lumber-hack/config.env\n' "$ROOT_DIR" >&2
   exit 1
 fi
 
@@ -78,19 +78,19 @@ validate_regen_config "$config_source"
 concept="Build TrackShift, a Windows executable that lets a user open a video file, inspect its separate audio tracks, place control points on a timeline to adjust volume for selected portions of those tracks, preview the result, and export a corrected video."
 
 cp -R "$SAMPLE_PROJECT_DIR"/. "$TMP_DIR"
-mkdir -p "$TMP_DIR/.lumberhack"
-cp "$config_source" "$TMP_DIR/.lumberhack/config.env"
+mkdir -p "$TMP_DIR/.lumber-hack"
+cp "$config_source" "$TMP_DIR/.lumber-hack/config.env"
 
 source "$ROOT_DIR/funcs/config.sh"
 # Fixture regeneration is intentionally slower to avoid provider rate limits
 # during long end-to-end refreshes. Keep that control in config.env so the
 # script follows the same visible input contract as normal commands.
-_set_config_var "$TMP_DIR/.lumberhack/config.env" "LUMBERHACK_LLM_DELAY" "2"
+_set_config_var "$TMP_DIR/.lumber-hack/config.env" "LUMBERHACK_LLM_DELAY" "2"
 
 run_lumberhack() {
   (
     cd "$TMP_DIR"
-    bash "$ROOT_DIR/lumberhack.sh" "$@"
+    bash "$ROOT_DIR/lumber-hack.sh" "$@"
   )
 }
 
@@ -112,11 +112,11 @@ run_lumberhack --quiet scan
 capture_initial_assessment > "$ASSESSMENT_DIR/assessment-initial.md"
 run_lumberhack --quiet assess "$concept" || true
 
-assessment_status=$(jq -r '.status' "$TMP_DIR/.lumberhack/runs/001/meta.json")
+assessment_status=$(jq -r '.status' "$TMP_DIR/.lumber-hack/runs/001/meta.json")
 if [[ "$assessment_status" != "validated" ]]; then
-  cp "$ASSESSMENT_ITERATIONS_DIR/assessment-input-1.json" "$TMP_DIR/.lumberhack/runs/001/answers.json"
+  cp "$ASSESSMENT_ITERATIONS_DIR/assessment-input-1.json" "$TMP_DIR/.lumber-hack/runs/001/answers.json"
   run_lumberhack --quiet assess --answer || true
-  assessment_status=$(jq -r '.status' "$TMP_DIR/.lumberhack/runs/001/meta.json")
+  assessment_status=$(jq -r '.status' "$TMP_DIR/.lumber-hack/runs/001/meta.json")
 fi
 
 if [[ "$assessment_status" != "validated" ]]; then
@@ -132,21 +132,21 @@ run_lumberhack --quiet realign
 mkdir -p "$RESPONSES_DIR/tickets"
 mkdir -p "$EXAMPLE_RUN_DIR"
 
-cp "$TMP_DIR/.lumberhack/runs/001/project_context.md" "$RESPONSES_DIR/project_context.md"
-cp "$TMP_DIR/.lumberhack/runs/001/scan_metadata.json" "$RESPONSES_DIR/scan_metadata.json"
-cp "$TMP_DIR/.lumberhack/runs/001/development_plan.md" "$RESPONSES_DIR/development_plan.md"
-cp "$TMP_DIR/.lumberhack/runs/001/execution_memory.md" "$RESPONSES_DIR/execution_memory.md"
-cp "$TMP_DIR/.lumberhack/runs/001/disciplines.json" "$RESPONSES_DIR/disciplines.json"
-jq '.[0:1]' "$TMP_DIR/.lumberhack/runs/001/disciplines.json" > "$RESPONSES_DIR/disciplines-minimal.json"
-cp "$TMP_DIR/.lumberhack/runs/001/slices.json" "$RESPONSES_DIR/slices.json"
-cp "$TMP_DIR/.lumberhack/runs/001/slice-flags.json" "$RESPONSES_DIR/slice-flags.json"
-cp "$TMP_DIR/.lumberhack/runs/001/slice-flags.md" "$RESPONSES_DIR/slice-flags.md"
-cp "$TMP_DIR/.lumberhack/runs/001/unapproved_tickets.json" "$RESPONSES_DIR/unapproved_tickets.json"
-cp "$TMP_DIR/.lumberhack/runs/001/tickets.json" "$RESPONSES_DIR/tickets.json"
-cp "$TMP_DIR/.lumberhack/runs/001/ticket-flags.json" "$RESPONSES_DIR/ticket-flags.json"
-cp "$TMP_DIR/.lumberhack/runs/001/ticket-flags.md" "$RESPONSES_DIR/ticket-flags.md"
-if [[ -f "$TMP_DIR/.lumberhack/runs/001/ticket-contract-failures.json" ]]; then
-  cp "$TMP_DIR/.lumberhack/runs/001/ticket-contract-failures.json" "$RESPONSES_DIR/ticket-contract-failures.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/project_context.md" "$RESPONSES_DIR/project_context.md"
+cp "$TMP_DIR/.lumber-hack/runs/001/scan_metadata.json" "$RESPONSES_DIR/scan_metadata.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/development_plan.md" "$RESPONSES_DIR/development_plan.md"
+cp "$TMP_DIR/.lumber-hack/runs/001/execution_memory.md" "$RESPONSES_DIR/execution_memory.md"
+cp "$TMP_DIR/.lumber-hack/runs/001/disciplines.json" "$RESPONSES_DIR/disciplines.json"
+jq '.[0:1]' "$TMP_DIR/.lumber-hack/runs/001/disciplines.json" > "$RESPONSES_DIR/disciplines-minimal.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/slices.json" "$RESPONSES_DIR/slices.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/slice-flags.json" "$RESPONSES_DIR/slice-flags.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/slice-flags.md" "$RESPONSES_DIR/slice-flags.md"
+cp "$TMP_DIR/.lumber-hack/runs/001/unapproved_tickets.json" "$RESPONSES_DIR/unapproved_tickets.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/tickets.json" "$RESPONSES_DIR/tickets.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/ticket-flags.json" "$RESPONSES_DIR/ticket-flags.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/ticket-flags.md" "$RESPONSES_DIR/ticket-flags.md"
+if [[ -f "$TMP_DIR/.lumber-hack/runs/001/ticket-contract-failures.json" ]]; then
+  cp "$TMP_DIR/.lumber-hack/runs/001/ticket-contract-failures.json" "$RESPONSES_DIR/ticket-contract-failures.json"
 else
   printf '[]\n' > "$RESPONSES_DIR/ticket-contract-failures.json"
 fi
@@ -170,7 +170,7 @@ cat > "$EXAMPLE_RUN_DIR/project-context/references.json" <<'EOF'
     "kind": "document",
     "summary": "Example current-state notes supplied through scan --from so downstream agents can inspect original context.",
     "source_path": "docs/current-state-notes.md",
-    "copied_path": ".lumberhack/runs/001/project-context/references/current-state-notes.md"
+    "copied_path": ".lumber-hack/runs/001/project-context/references/current-state-notes.md"
   }
 ]
 EOF
@@ -200,7 +200,7 @@ cat > "$EXAMPLE_RUN_DIR/spec/references.json" <<'EOF'
     "kind": "document",
     "summary": "Example future-state workflow notes supplied through assess --from.",
     "source_path": "docs/target-workflow.md",
-    "copied_path": ".lumberhack/runs/001/spec/references/target-workflow.md"
+    "copied_path": ".lumber-hack/runs/001/spec/references/target-workflow.md"
   }
 ]
 EOF
@@ -234,6 +234,6 @@ cp "$RESPONSES_DIR/tickets.json" "$EXAMPLE_RUN_DIR/tickets.json"
 cp "$RESPONSES_DIR/ticket-flags.json" "$EXAMPLE_RUN_DIR/ticket-flags.json"
 cp "$RESPONSES_DIR/ticket-flags.md" "$EXAMPLE_RUN_DIR/ticket-flags.md"
 cp "$RESPONSES_DIR/ticket-contract-failures.json" "$EXAMPLE_RUN_DIR/ticket-contract-failures.json"
-cp "$TMP_DIR/.lumberhack/runs/001/meta.json" "$EXAMPLE_RUN_DIR/meta.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/meta.json" "$EXAMPLE_RUN_DIR/meta.json"
 
 printf 'Updated fixtures from live run in %s\n' "$TMP_DIR"

@@ -75,7 +75,7 @@ CI also runs platform smoke jobs for Linux, macOS, and Windows. Those jobs synta
 - `tests/fixtures/assessment_iterations/` contains small synthetic fixtures used to exercise iterative assessment paths in unit tests.
 - `tests/fixtures/ai_responses/README.md` documents fixture ownership and regeneration scope.
 - `tests/fixtures/assessment_iterations/README.md` documents the purpose of the assessment-loop helpers.
-- `tests/fixtures/regenerate_fixtures.sh` is maintainer refresh tooling. It rebuilds the checked-in fixtures from a live coding-agent + AI run using either root `.lumberhack/config.env` or `--config <path>`.
+- `tests/fixtures/regenerate_fixtures.sh` is maintainer refresh tooling. It rebuilds the checked-in fixtures from a live coding-agent + AI run using either root `.lumber-hack/config.env` or `--config <path>`.
 
 ## Adding Tests
 

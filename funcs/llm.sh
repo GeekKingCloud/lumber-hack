@@ -9,7 +9,7 @@ if [[ -n "${_LLM_SH_LOADED:-}" ]]; then
   return 0
 fi
 _LLM_SH_LOADED=1
-# Required config vars (set in .lumberhack/config.env):
+# Required config vars (set in .lumber-hack/config.env):
 #   LLM_URL       — OpenAI-compatible API base URL (e.g. https://api.openai.com/v1)
 #   LLM_MODEL     — Model identifier supported by the configured endpoint
 #   LLM_API_KEY   — Bearer token
@@ -56,7 +56,7 @@ _validate_llm_config() {
 
   if [[ "${#missing[@]}" -gt 0 ]]; then
     printf 'Error: missing LLM config: %s\n' "${missing[*]}" >&2
-    printf 'Run "lumberhack init" or edit .lumberhack/config.env\n' >&2
+    printf 'Run "lumberhack init" or edit .lumber-hack/config.env\n' >&2
     exit 1
   fi
 
@@ -118,7 +118,7 @@ _llm_call_network() {
 
         printf 'Error: LLM request failed (curl error).\n' >&2
         printf '  Timeout may have occurred after %s seconds.\n' "$LUMBERHACK_LLM_TIMEOUT" >&2
-        printf '  Edit LUMBERHACK_LLM_TIMEOUT in .lumberhack/config.env to increase.\n' >&2
+        printf '  Edit LUMBERHACK_LLM_TIMEOUT in .lumber-hack/config.env to increase.\n' >&2
         exit 1
       }
 

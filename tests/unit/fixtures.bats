@@ -72,7 +72,7 @@ readme_section_items() {
       continue
     fi
 
-    source_pattern="\$TMP_DIR/.lumberhack/runs/001/$fixture"
+    source_pattern="\$TMP_DIR/.lumber-hack/runs/001/$fixture"
     destination_pattern="\$RESPONSES_DIR/$fixture"
     grep -Fq "$source_pattern" "$script"
     grep -Fq "$destination_pattern" "$script"
@@ -85,5 +85,5 @@ readme_section_items() {
     ! grep -Fq "\$RESPONSES_DIR/$fixture" "$script"
   done
 
-  ! grep -Eq 'RESPONSES_DIR/.*TMP_DIR/.lumberhack/runs/001' "$script"
+  ! grep -Eq 'RESPONSES_DIR/.*TMP_DIR/.lumber-hack/runs/001' "$script"
 }

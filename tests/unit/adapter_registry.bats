@@ -51,7 +51,7 @@ EOF
 }
 
 @test "ticket-manager adapter path helpers resolve inside nested adapter root" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_adapter_root "$fake_root"
   LUMBERHACK_DIR="$fake_root"
 
@@ -64,7 +64,7 @@ EOF
 }
 
 @test "coding-agent adapter path helpers resolve inside nested adapter root" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_adapter_root "$fake_root"
   LUMBERHACK_DIR="$fake_root"
 
@@ -74,7 +74,7 @@ EOF
 }
 
 @test "_adapter_list_local returns stable sorted ticket-manager adapter names" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_adapter_root "$fake_root"
   LUMBERHACK_DIR="$fake_root"
 
@@ -84,7 +84,7 @@ EOF
 }
 
 @test "_coding_agent_adapter_list_local returns stable sorted coding-agent adapter names" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_adapter_root "$fake_root"
   LUMBERHACK_DIR="$fake_root"
 
@@ -94,13 +94,13 @@ EOF
 }
 
 @test "adapter require helpers return clear failure messages" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_adapter_root "$fake_root"
   LUMBERHACK_DIR="$fake_root"
 
   run _adapter_require_local ""
   [ "$status" -eq 1 ]
-  [[ "$output" == *"No adapter configured. Set ADAPTER in .lumberhack/config.env."* ]]
+  [[ "$output" == *"No adapter configured. Set ADAPTER in .lumber-hack/config.env."* ]]
 
   run _adapter_require_local "missing"
   [ "$status" -eq 1 ]
@@ -109,7 +109,7 @@ EOF
 
   run _coding_agent_adapter_require_local ""
   [ "$status" -eq 1 ]
-  [[ "$output" == *"No coding agent adapter configured. Set CODING_AGENT in .lumberhack/config.env."* ]]
+  [[ "$output" == *"No coding agent adapter configured. Set CODING_AGENT in .lumber-hack/config.env."* ]]
 
   run _coding_agent_adapter_require_local "missing"
   [ "$status" -eq 1 ]
@@ -118,7 +118,7 @@ EOF
 }
 
 @test "adapter capabilities helpers reject scaffold adapters before apply" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_adapter_root "$fake_root"
   LUMBERHACK_DIR="$fake_root"
 

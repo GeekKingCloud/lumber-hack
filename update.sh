@@ -16,8 +16,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 quiet=0
 walk=false
 
-INSTALL_DIR="$HOME/.lumberhack"
-INSTALLER_URL="https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh"
+INSTALL_DIR="$HOME/.lumber-hack"
+INSTALLER_URL="https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh"
 
 # -- Parse flags ---------------------------------------------------------------
 while [[ $# -gt 0 ]]; do
@@ -75,7 +75,7 @@ _outf '  Phase 2: Project sync\n\n'
 project_root=$(_resolve_project "$walk" 2>/dev/null) || true
 
 if [[ -z "$project_root" ]]; then
-  _outf '  [SKIP] Not inside a lumber-hack project (no .lumberhack/ found).\n'
+  _outf '  [SKIP] Not inside a lumber-hack project (no .lumber-hack/ found).\n'
   _outf '         Run "lumberhack init" in a project directory to set one up.\n\n'
   exit 0
 fi
@@ -87,10 +87,10 @@ _load_config "$project_root"
 # Ensure all data folders exist (creates any missing ones)
 _ensure_dirs
 _migrate_all_run_artifacts
-_outf '  [OK]  .lumberhack/\n'
+_outf '  [OK]  .lumber-hack/\n'
 
 # Ensure config file exists (creates from template if missing)
 _ensure_config "$CONFIG_FILE"
-_outf '  [OK]  .lumberhack/config.env\n'
+_outf '  [OK]  .lumber-hack/config.env\n'
 
 _outf '\n  Done.\n\n'

@@ -8,9 +8,9 @@ setup() {
   DISPATCHER_DIR="$TEST_ROOT/dispatcher"
   mkdir -p "$DISPATCHER_DIR"
 
-  cp "$LUMBERHACK_DIR/lumberhack.sh" "$DISPATCHER_DIR/lumberhack.sh"
+  cp "$LUMBERHACK_DIR/lumber-hack.sh" "$DISPATCHER_DIR/lumber-hack.sh"
   cp "$LUMBERHACK_DIR/VERSION" "$DISPATCHER_DIR/VERSION"
-  chmod +x "$DISPATCHER_DIR/lumberhack.sh"
+  chmod +x "$DISPATCHER_DIR/lumber-hack.sh"
 
   for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
     cat > "$DISPATCHER_DIR/${command_name}.sh" <<EOF
@@ -30,31 +30,31 @@ teardown() {
 }
 
 @test "help flag prints usage" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" help
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" help
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage:"* ]]
 }
 
 @test "--help flag prints usage" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" --help
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage:"* ]]
 }
 
 @test "version command prints repo version" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" version
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" version
   [ "$status" -eq 0 ]
   [ "$output" = "lumber-hack 1.0.0" ]
 }
 
 @test "--version flag prints repo version" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" --version
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" --version
   [ "$status" -eq 0 ]
   [ "$output" = "lumber-hack 1.0.0" ]
 }
 
 @test "-v flag prints repo version" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" -v
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" -v
   [ "$status" -eq 0 ]
   [ "$output" = "lumber-hack 1.0.0" ]
 }
@@ -77,6 +77,12 @@ teardown() {
   [[ "$output" == *"Usage:"* ]]
 }
 
+@test "repo bin/lumber-hack wrapper routes to dispatcher" {
+  run bash "$LUMBERHACK_DIR/bin/lumber-hack" help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage:"* ]]
+}
+
 @test "repo ticket script exposes canonical help" {
   run bash "$LUMBERHACK_DIR/ticket.sh" --help
   [ "$status" -eq 0 ]
@@ -84,19 +90,19 @@ teardown() {
 }
 
 @test "unknown command exits 1" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" notacommand
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" notacommand
   [ "$status" -eq 1 ]
   [[ "$output" == *"unknown command"* ]]
 }
 
 @test "removed ticket-generation names are not accepted" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" ticketer
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" ticketer
   [ "$status" -eq 1 ]
   [[ "$output" == *"unknown command"* ]]
 }
 
 @test "help command advertises thematic and cyberpunk aliases" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" help
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" help
   [ "$status" -eq 0 ]
   [[ "$output" == *"init       | plant    | boot"* ]]
   [[ "$output" == *"ticket     | tag      | map"* ]]
@@ -105,7 +111,7 @@ teardown() {
 
 @test "dispatcher routes every public command to its matching script" {
   for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
-    run bash "$DISPATCHER_DIR/lumberhack.sh" "$command_name" alpha beta
+    run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
     [[ "$output" == *"arg=alpha"* ]]
@@ -115,7 +121,7 @@ teardown() {
 
 @test "dispatcher normalizes thematic and cyberpunk aliases" {
   while IFS=: read -r alias_name canonical_name; do
-    run bash "$DISPATCHER_DIR/lumberhack.sh" "$alias_name" alpha
+    run bash "$DISPATCHER_DIR/lumber-hack.sh" "$alias_name" alpha
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$canonical_name"* ]]
     [[ "$output" == *"arg=alpha"* ]]
@@ -151,7 +157,7 @@ CASES
 
 @test "dispatcher forwards --quiet explicitly for every public command" {
   for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
-    run bash "$DISPATCHER_DIR/lumberhack.sh" --quiet "$command_name" alpha -q beta
+    run bash "$DISPATCHER_DIR/lumber-hack.sh" --quiet "$command_name" alpha -q beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
     [[ "$output" == *"arg=--quiet"* ]]
@@ -163,7 +169,7 @@ CASES
 
 @test "dispatcher leaves json as a command-local argument" {
   for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
-    run bash "$DISPATCHER_DIR/lumberhack.sh" "$command_name" alpha --json beta
+    run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha --json beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
     [[ "$output" == *"arg=alpha"* ]]
@@ -174,7 +180,7 @@ CASES
 
 @test "dispatcher leaves -j as a command-local argument" {
   for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
-    run bash "$DISPATCHER_DIR/lumberhack.sh" "$command_name" alpha -j beta
+    run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha -j beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
     [[ "$output" == *"arg=alpha"* ]]
@@ -184,14 +190,14 @@ CASES
 }
 
 @test "dispatcher rejects leading json as an unknown command" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" --json scan
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" --json scan
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown command: --json"* ]]
   [[ "$output" == *"Run \"lumberhack help\" for available commands."* ]]
 }
 
 @test "dispatcher rejects leading -j as an unknown command" {
-  run bash "$DISPATCHER_DIR/lumberhack.sh" -j scan
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" -j scan
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown command: -j"* ]]
   [[ "$output" == *"Run \"lumberhack help\" for available commands."* ]]

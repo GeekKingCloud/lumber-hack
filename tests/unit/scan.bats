@@ -88,15 +88,15 @@ teardown() {
   run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh"
   [ "$status" -eq 0 ]
 
-  [[ -d ".lumberhack/runs/001" ]]
+  [[ -d ".lumber-hack/runs/001" ]]
 }
 
 @test "scan generates meta.json" {
   run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh"
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/001/meta.json" ]]
-  run jq '.run_id' .lumberhack/runs/001/meta.json
+  [[ -f ".lumber-hack/runs/001/meta.json" ]]
+  run jq '.run_id' .lumber-hack/runs/001/meta.json
   [ "$output" == '"001"' ]
 }
 
@@ -104,17 +104,17 @@ teardown() {
   run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh"
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/001/project_context.md" ]]
-  [[ -f ".lumberhack/runs/001/execution_memory.md" ]]
-  [[ -f ".lumberhack/runs/001/scan_metadata.json" ]]
-  [[ -f ".lumberhack/runs/001/project-context/analysis.md" ]]
-  [[ -f ".lumberhack/runs/001/project-context/metadata.json" ]]
-  [[ -s ".lumberhack/runs/001/project_context.md" ]]
-  grep -q "^# Project Context" .lumberhack/runs/001/project_context.md
-  grep -q "^# Execution Memory" .lumberhack/runs/001/execution_memory.md
-  grep -q "^## Original Ask" .lumberhack/runs/001/project_context.md
-  grep -q "^## Scan Findings" .lumberhack/runs/001/project_context.md
-  grep -q "Future-state concept is captured in development_plan.md by assess." .lumberhack/runs/001/project_context.md
+  [[ -f ".lumber-hack/runs/001/project_context.md" ]]
+  [[ -f ".lumber-hack/runs/001/execution_memory.md" ]]
+  [[ -f ".lumber-hack/runs/001/scan_metadata.json" ]]
+  [[ -f ".lumber-hack/runs/001/project-context/analysis.md" ]]
+  [[ -f ".lumber-hack/runs/001/project-context/metadata.json" ]]
+  [[ -s ".lumber-hack/runs/001/project_context.md" ]]
+  grep -q "^# Project Context" .lumber-hack/runs/001/project_context.md
+  grep -q "^# Execution Memory" .lumber-hack/runs/001/execution_memory.md
+  grep -q "^## Original Ask" .lumber-hack/runs/001/project_context.md
+  grep -q "^## Scan Findings" .lumber-hack/runs/001/project_context.md
+  grep -q "Future-state concept is captured in development_plan.md by assess." .lumber-hack/runs/001/project_context.md
 }
 
 @test "scan passes PIPELINE_TIMEOUT_SCAN to the coding agent" {
@@ -133,10 +133,10 @@ teardown() {
   run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh"
   [ "$status" -eq 0 ]
 
-  [[ ! -f ".lumberhack/runs/001/scan.md" ]]
-  grep -q "Test coding-agent scan" .lumberhack/runs/001/project_context.md
-  jq -e '.classification == "existing prototype"' .lumberhack/runs/001/scan_metadata.json > /dev/null
-  jq -e '.evidence | length > 0' .lumberhack/runs/001/scan_metadata.json > /dev/null
+  [[ ! -f ".lumber-hack/runs/001/scan.md" ]]
+  grep -q "Test coding-agent scan" .lumber-hack/runs/001/project_context.md
+  jq -e '.classification == "existing prototype"' .lumber-hack/runs/001/scan_metadata.json > /dev/null
+  jq -e '.evidence | length > 0' .lumber-hack/runs/001/scan_metadata.json > /dev/null
 }
 
 @test "scan rejects --deep flag" {
@@ -149,12 +149,12 @@ teardown() {
   run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh"
   [ "$status" -eq 0 ]
 
-  grep -q "Planning Implication" "$TEST_PROJECT_DIR/.lumberhack/runs/001/project_context.md"
-  grep -q "Treat existing implementation" "$TEST_PROJECT_DIR/.lumberhack/runs/001/project_context.md"
+  grep -q "Planning Implication" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/project_context.md"
+  grep -q "Treat existing implementation" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/project_context.md"
 }
 
 @test "scan JSON output includes correct fields" {
-  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumberhack.sh" scan --json
+  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" scan --json
   [ "$status" -eq 0 ]
 
   json_output="$(printf '%s\n' "$output" | awk 'found || /^\{/ { found=1; print }')"
@@ -175,16 +175,16 @@ teardown() {
   [ "$status" -eq 0 ]
 
   grep -q "Request JSON" "$prompt_log"
-  jq -e '.source_paths | length == 2' ".lumberhack/runs/001/scan_reports/001/request.json" > /dev/null
-  [[ -f ".lumberhack/runs/001/project-context/references.json" ]]
-  [[ -d ".lumberhack/runs/001/project-context/references" ]]
-  jq -e 'length == 2' ".lumberhack/runs/001/project-context/references.json" > /dev/null
-  jq -e 'map(.source_path | contains("notes")) | all' ".lumberhack/runs/001/project-context/references.json" > /dev/null
-  jq -e 'map(.copied_path | contains("/project-context/references/")) | all' ".lumberhack/runs/001/project-context/references.json" > /dev/null
+  jq -e '.source_paths | length == 2' ".lumber-hack/runs/001/scan_reports/001/request.json" > /dev/null
+  [[ -f ".lumber-hack/runs/001/project-context/references.json" ]]
+  [[ -d ".lumber-hack/runs/001/project-context/references" ]]
+  jq -e 'length == 2' ".lumber-hack/runs/001/project-context/references.json" > /dev/null
+  jq -e 'map(.source_path | contains("notes")) | all' ".lumber-hack/runs/001/project-context/references.json" > /dev/null
+  jq -e 'map(.copied_path | contains("/project-context/references/")) | all' ".lumber-hack/runs/001/project-context/references.json" > /dev/null
   while IFS= read -r copied_path; do
     [[ -e "$copied_path" ]]
-    [[ "$copied_path" == "$TEST_PROJECT_DIR/.lumberhack/runs/001/project-context/references/"* ]]
-  done < <(jq -r '.[].copied_path' ".lumberhack/runs/001/project-context/references.json")
+    [[ "$copied_path" == "$TEST_PROJECT_DIR/.lumber-hack/runs/001/project-context/references/"* ]]
+  done < <(jq -r '.[].copied_path' ".lumber-hack/runs/001/project-context/references.json")
 }
 
 @test "scan --from reruns merge into latest run by default" {
@@ -197,10 +197,10 @@ teardown() {
   run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh" --from docs/second.md
   [ "$status" -eq 0 ]
 
-  [[ -d ".lumberhack/runs/001" ]]
-  [[ ! -d ".lumberhack/runs/002" ]]
-  jq -e 'map(.source_path | endswith("/docs/first.md")) | any' ".lumberhack/runs/001/project-context/references.json" > /dev/null
-  jq -e 'map(.source_path | endswith("/docs/second.md")) | any' ".lumberhack/runs/001/project-context/references.json" > /dev/null
+  [[ -d ".lumber-hack/runs/001" ]]
+  [[ ! -d ".lumber-hack/runs/002" ]]
+  jq -e 'map(.source_path | endswith("/docs/first.md")) | any' ".lumber-hack/runs/001/project-context/references.json" > /dev/null
+  jq -e 'map(.source_path | endswith("/docs/second.md")) | any' ".lumber-hack/runs/001/project-context/references.json" > /dev/null
 }
 
 @test "scan --from rejects missing source paths clearly" {

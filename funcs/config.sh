@@ -15,7 +15,7 @@ source "$(_config_vars_file)"
 
 _load_config() {
   local project_root="$1"
-  LH_DIR="$project_root/.lumberhack"
+  LH_DIR="$project_root/.lumber-hack"
   CONFIG_FILE="$LH_DIR/config.env"
   RUNS_DIR="$LH_DIR/runs"
 
@@ -162,11 +162,11 @@ _config_template() {
   coding_agent_adapters="$(_config_adapter_names "$LUMBERHACK_DIR/adapters/coding_agents")"
 
   cat <<EOF
-# .lumberhack/config.env - lumber-hack project configuration
+# .lumber-hack/config.env - lumber-hack project configuration
 #
 # This file is local project config. Keep it out of git when it contains API keys
 # or machine-specific adapter selections. Shared run artifacts live under
-# .lumberhack/runs/ and can be reviewed separately.
+# .lumber-hack/runs/ and can be reviewed separately.
 
 # -- Adapters -----------------------------------------------------------------
 # Ticket-manager adapter used by \`lumberhack apply\`.
@@ -221,7 +221,7 @@ _ensure_config() {
   local file="$1"
 
   if [[ ! -s "$file" ]]; then
-    local tmpl="$LUMBERHACK_DIR/.lumberhack.example/config.env"
+    local tmpl="$LUMBERHACK_DIR/.lumber-hack.example/config.env"
     local used_template=false
 
     if [[ -f "$tmpl" ]]; then

@@ -13,22 +13,22 @@ Pipeline:
 7. `apply` imports tickets through the configured adapter.
 8. `check` reports run status, issues, and recommended next steps.
 
-lumber-hack stores artifacts under `.lumberhack/runs/<id>/`. Fresh run IDs are monotonic across active runs and `.lumberhack/aborted-runs/<id>-.../` archives, so archived logs keep their original number and are not overwritten by later runs.
+lumber-hack stores artifacts under `.lumber-hack/runs/<id>/`. Fresh run IDs are monotonic across active runs and `.lumber-hack/aborted-runs/<id>-.../` archives, so archived logs keep their original number and are not overwritten by later runs.
 
-Project-scoped workflow commands are exclusive per project. If another `lumberhack` command is already active for the same `.lumberhack/`, a new workflow command fails fast instead of racing runtime files.
+Project-scoped workflow commands are exclusive per project. If another `lumberhack` command is already active for the same `.lumber-hack/`, a new workflow command fails fast instead of racing runtime files.
 
 ## Quick Start
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
 cd my-project
 lumberhack init
 lumberhack run "Build a mobile appointment booking app"
 ```
 
-The shell baseline is `bash`, `git`, and `jq`. Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumberhack/config.env`.
+The shell baseline is `bash`, `git`, and `jq`. Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumber-hack/config.env`.
 Interactive `lumberhack init` can configure the LLM endpoint, ticket-manager adapter, and coding-agent adapter.
-The installed launcher names are `lumberhack`, `lumber`, and `lh`; on Windows, the installer also writes matching `.cmd` wrappers.
+The installed launcher names are `lumberhack`, `lumber`, `lh`, and `lumber-hack`; on Windows, the installer also writes matching `.cmd` wrappers.
 
 On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do not use WSL for this repo.
 
@@ -36,7 +36,7 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 
 | Command | Purpose |
 |---|---|
-| `init` | Initialize `.lumberhack/` in the current project |
+| `init` | Initialize `.lumber-hack/` in the current project |
 | `scan` | Create a run and inspect current repo state with the coding agent |
 | `assess` | Build the future-state plan through a moderated planning interview |
 | `delegate` | Produce discipline briefs from the validated plan |
@@ -81,9 +81,9 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 - `-j` is not supported anywhere.
 - `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run when no selector is provided. Without `--fix`, it only writes a numbered coding-agent report under the selected run. With `--fix`, it may make changes while attempting the report's recommended repair.
 - Non-JSON lifecycle commands reject `--json`.
-- Hidden lumber-hack env knobs are not supported. Behavior comes from CLI args, `.lumberhack/config.env`, or standard OS/runtime environment such as `HOME`, `PATH`, and temp directories.
-- Config values are loaded from `.lumberhack/config.env`; ambient `LUMBERHACK_*` or `LH_*` variables do not override production behavior.
-- The project command lock at `.lumberhack/.lock/command/owner` is diagnostic runtime state, not user configuration.
+- Hidden lumber-hack env knobs are not supported. Behavior comes from CLI args, `.lumber-hack/config.env`, or standard OS/runtime environment such as `HOME`, `PATH`, and temp directories.
+- Config values are loaded from `.lumber-hack/config.env`; ambient `LUMBERHACK_*` or `LH_*` variables do not override production behavior.
+- The project command lock at `.lumber-hack/.lock/command/owner` is diagnostic runtime state, not user configuration.
 - `cancel` is project-scoped. It stops only registered lumber-hack process trees and lock owners for the current project, removes stale records, and does not scan arbitrary OS processes by name.
 
 ## Common Usage
@@ -155,7 +155,7 @@ lumberhack realign --json
 lumberhack apply --json
 ```
 
-`apply` uses only `ADAPTER` from `.lumberhack/config.env`; there is no adapter override flag.
+`apply` uses only `ADAPTER` from `.lumber-hack/config.env`; there is no adapter override flag.
 
 ## Run
 
@@ -167,7 +167,7 @@ lumberhack run --skip scan,assess delegate --run latest --json
 
 `run --skip` accepts comma-separated and space-separated stage names after a single `--skip`. Repeated `--skip` is not supported.
 
-Without `--run`, `run` creates the next fresh run id after the highest active run or aborted-run archive. `--run latest` selects only active runs under `.lumberhack/runs/`.
+Without `--run`, `run` creates the next fresh run id after the highest active run or aborted-run archive. `--run latest` selects only active runs under `.lumber-hack/runs/`.
 
 ### `lumberhack check`
 
@@ -181,7 +181,7 @@ lumberhack check 12 --fix
 lumberhack check --json
 ```
 
-The command asks the selected coding agent to turn the run artifacts into a human-readable report under `.lumberhack/runs/<id>/check_reports/<report-number>/report.md`. It also includes run status, completed pipeline steps, artifact errors, ticket-level contract issues, planning warnings from slice/ticket/realign flag files, and recommended next commands.
+The command asks the selected coding agent to turn the run artifacts into a human-readable report under `.lumber-hack/runs/<id>/check_reports/<report-number>/report.md`. It also includes run status, completed pipeline steps, artifact errors, ticket-level contract issues, planning warnings from slice/ticket/realign flag files, and recommended next commands.
 
 `--fix` reuses the latest existing check report for that run when one exists, then asks the coding agent to attempt the safest concrete repair and write its fix summary to the same report folder as `fix.md`.
 
@@ -212,7 +212,7 @@ Skipped stages must already have valid artifacts:
 
 ```text
 project/
-└── .lumberhack/
+└── .lumber-hack/
     ├── config.env
     ├── runtime/
     │   └── processes/
@@ -252,7 +252,7 @@ project/
 
 ## Config
 
-`.lumberhack/config.env` is the only lumber-hack-specific configuration source:
+`.lumber-hack/config.env` is the only lumber-hack-specific configuration source:
 
 ```bash
 ADAPTER=

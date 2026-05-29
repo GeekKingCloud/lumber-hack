@@ -2,7 +2,7 @@
 # project_lock.sh — project-scoped command lock helpers for lumber-hack
 #
 # Project workflow commands share one foreground lock so two stage-changing
-# commands cannot mutate the same .lumberhack state at the same time. `cancel`
+# commands cannot mutate the same .lumber-hack state at the same time. `cancel`
 # intentionally bypasses this lock so it can stop the current owner.
 
 if [[ -n "${_PROJECT_LOCK_SH_LOADED:-}" ]]; then
@@ -147,7 +147,7 @@ _acquire_project_command_lock() {
   local lock_file=""
   local acquired_lock=0
 
-  [[ -n "${LH_DIR:-}" ]] || _error "Cannot lock project command: missing .lumberhack directory"
+  [[ -n "${LH_DIR:-}" ]] || _error "Cannot lock project command: missing .lumber-hack directory"
 
   lock_dir="$(_project_lock_dir)"
   lock_file="$(_project_lock_file)"

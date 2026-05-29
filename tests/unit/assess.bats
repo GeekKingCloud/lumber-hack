@@ -9,7 +9,7 @@ setup() {
 
   # Create required input files from fixtures
   create_run_fixture 001
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
 
   # Source llm.sh to get all function definitions
   source "$LUMBERHACK_DIR/funcs/llm.sh"
@@ -113,32 +113,32 @@ teardown() {
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build test app"
   [ "$status" -eq 1 ]
 
-  [[ -f ".lumberhack/runs/001/development_plan.md" ]]
-  [[ -s ".lumberhack/runs/001/development_plan.md" ]]
-  [[ ! -f ".lumberhack/runs/001/assessment-questions.md" ]]
-  [[ ! -f ".lumberhack/runs/001/assessment-answers.json" ]]
+  [[ -f ".lumber-hack/runs/001/development_plan.md" ]]
+  [[ -s ".lumber-hack/runs/001/development_plan.md" ]]
+  [[ ! -f ".lumber-hack/runs/001/assessment-questions.md" ]]
+  [[ ! -f ".lumber-hack/runs/001/assessment-answers.json" ]]
 }
 
 @test "assess includes questions in output" {
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build test app"
   [ "$status" -eq 1 ]
 
-  grep -q "^### Q1" .lumberhack/runs/001/development_plan.md
-  grep -q "desktop runtime path" .lumberhack/runs/001/development_plan.md
-  grep -q "Requested Outcome.*Build test app" .lumberhack/runs/001/development_plan.md
+  grep -q "^### Q1" .lumber-hack/runs/001/development_plan.md
+  grep -q "desktop runtime path" .lumber-hack/runs/001/development_plan.md
+  grep -q "Requested Outcome.*Build test app" .lumber-hack/runs/001/development_plan.md
 }
 
 @test "assess updates meta.json" {
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build test app"
   [ "$status" -eq 1 ]
 
-  [[ -f ".lumberhack/runs/001/meta.json" ]]
-  jq -e '.status' .lumberhack/runs/001/meta.json > /dev/null
-  jq -e '.concept == "Build test app"' .lumberhack/runs/001/meta.json > /dev/null
+  [[ -f ".lumber-hack/runs/001/meta.json" ]]
+  jq -e '.status' .lumber-hack/runs/001/meta.json > /dev/null
+  jq -e '.concept == "Build test app"' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "assess works with --json flag" {
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" --quiet assess --json "Build test app"
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet assess --json "Build test app"
   [ "$status" -eq 1 ]
 
   echo "$output" | jq -e '.run_id' > /dev/null
@@ -150,33 +150,33 @@ teardown() {
   [ "$status" -eq 1 ]
 
   cp "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-input-1.json" \
-     .lumberhack/runs/001/answers.json
+     .lumber-hack/runs/001/answers.json
 
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet --answer
   [ "$status" -eq 1 ]
 
-  [[ ! -f ".lumberhack/runs/001/assessment-answers.json" ]]
-  [[ ! -f ".lumberhack/runs/001/assessment-update-1.md" ]]
-  grep -q "^\*\*Answer\*\*:" .lumberhack/runs/001/development_plan.md
-  grep -q "## Open Questions (Iteration 2)" .lumberhack/runs/001/development_plan.md
-  grep -q '^### Outcome$' .lumberhack/runs/001/development_plan.md
-  run grep -q '## Clarifying Questions1\.' .lumberhack/runs/001/development_plan.md
+  [[ ! -f ".lumber-hack/runs/001/assessment-answers.json" ]]
+  [[ ! -f ".lumber-hack/runs/001/assessment-update-1.md" ]]
+  grep -q "^\*\*Answer\*\*:" .lumber-hack/runs/001/development_plan.md
+  grep -q "## Open Questions (Iteration 2)" .lumber-hack/runs/001/development_plan.md
+  grep -q '^### Outcome$' .lumber-hack/runs/001/development_plan.md
+  run grep -q '## Clarifying Questions1\.' .lumber-hack/runs/001/development_plan.md
   [ "$status" -eq 1 ]
-  jq -e '.iteration == 2' .lumberhack/runs/001/meta.json > /dev/null
+  jq -e '.iteration == 2' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "assess --assume auto-answers follow-up questions until the plan validates" {
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet --assume
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/001/development_plan.md" ]]
-  grep -q '^\*\*Answer\*\*: Assumed answer for question 1$' .lumberhack/runs/001/development_plan.md
-  grep -q '^\*\*Answer\*\*: Assumed answer for question 2$' .lumberhack/runs/001/development_plan.md
-  grep -q '^\*\*Answer\*\*: Assumed answer for question 3$' .lumberhack/runs/001/development_plan.md
-  grep -q '^## Iteration Review (1/3)$' .lumberhack/runs/001/development_plan.md
-  grep -q '^## Iteration Review (2/3)$' .lumberhack/runs/001/development_plan.md
-  jq -e '.iteration == 2' .lumberhack/runs/001/meta.json > /dev/null
-  jq -e '.status == "validated"' .lumberhack/runs/001/meta.json > /dev/null
+  [[ -f ".lumber-hack/runs/001/development_plan.md" ]]
+  grep -q '^\*\*Answer\*\*: Assumed answer for question 1$' .lumber-hack/runs/001/development_plan.md
+  grep -q '^\*\*Answer\*\*: Assumed answer for question 2$' .lumber-hack/runs/001/development_plan.md
+  grep -q '^\*\*Answer\*\*: Assumed answer for question 3$' .lumber-hack/runs/001/development_plan.md
+  grep -q '^## Iteration Review (1/3)$' .lumber-hack/runs/001/development_plan.md
+  grep -q '^## Iteration Review (2/3)$' .lumber-hack/runs/001/development_plan.md
+  jq -e '.iteration == 2' .lumber-hack/runs/001/meta.json > /dev/null
+  jq -e '.status == "validated"' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "assess --assume passes the assess stage timeout to the coding agent" {
@@ -196,24 +196,24 @@ teardown() {
 
 @test "assess supports --run latest" {
   create_run_fixture 002
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/002/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/002/
 
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet --run latest "Build latest app"
   [ "$status" -eq 1 ]
 
-  [[ -f ".lumberhack/runs/002/development_plan.md" ]]
-  [[ ! -f ".lumberhack/runs/001/development_plan.md" ]]
+  [[ -f ".lumber-hack/runs/002/development_plan.md" ]]
+  [[ ! -f ".lumber-hack/runs/001/development_plan.md" ]]
 }
 
 @test "assess supports --run 001" {
   create_run_fixture 002
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/002/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/002/
 
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet --run 001 "Build selected app"
   [ "$status" -eq 1 ]
 
-  [[ -f ".lumberhack/runs/001/development_plan.md" ]]
-  [[ ! -f ".lumberhack/runs/002/development_plan.md" ]]
+  [[ -f ".lumber-hack/runs/001/development_plan.md" ]]
+  [[ ! -f ".lumber-hack/runs/002/development_plan.md" ]]
 }
 
 @test "assess --from accepts repeated files and folders and writes spec bundle" {
@@ -224,15 +224,15 @@ teardown() {
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet --from design/ux.md --from design "Build test app"
   [ "$status" -eq 1 ]
 
-  [[ -f ".lumberhack/runs/001/spec/spec.md" ]]
-  [[ -f ".lumberhack/runs/001/spec/development_plan.md" ]]
-  [[ -f ".lumberhack/runs/001/spec/questions.json" ]]
-  [[ -f ".lumberhack/runs/001/spec/source_context.md" ]]
-  [[ -f ".lumberhack/runs/001/spec/references.json" ]]
-  [[ -d ".lumberhack/runs/001/spec/references" ]]
-  jq -e 'length == 2' ".lumberhack/runs/001/spec/references.json" > /dev/null
-  jq -e 'length > 0' ".lumberhack/runs/001/spec/questions.json" > /dev/null
-  grep -q "Future-State Source Material" ".lumberhack/runs/001/spec/source_context.md"
+  [[ -f ".lumber-hack/runs/001/spec/spec.md" ]]
+  [[ -f ".lumber-hack/runs/001/spec/development_plan.md" ]]
+  [[ -f ".lumber-hack/runs/001/spec/questions.json" ]]
+  [[ -f ".lumber-hack/runs/001/spec/source_context.md" ]]
+  [[ -f ".lumber-hack/runs/001/spec/references.json" ]]
+  [[ -d ".lumber-hack/runs/001/spec/references" ]]
+  jq -e 'length == 2' ".lumber-hack/runs/001/spec/references.json" > /dev/null
+  jq -e 'length > 0' ".lumber-hack/runs/001/spec/questions.json" > /dev/null
+  grep -q "Future-State Source Material" ".lumber-hack/runs/001/spec/source_context.md"
 }
 
 @test "assess --from rejects missing source paths clearly" {

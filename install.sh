@@ -2,7 +2,7 @@
 # install.sh — lumber-hack system installer
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
 #
 # Or run directly after cloning:
 #   bash install.sh
@@ -10,8 +10,8 @@
 # -- Setup ---------------------------------------------------------------------
 set -euo pipefail
 
-REPO="https://github.com/GeekKingCloud/lumberhack.git"
-INSTALL_DIR="$HOME/.lumberhack"
+REPO="https://github.com/GeekKingCloud/lumber-hack.git"
+INSTALL_DIR="$HOME/.lumber-hack"
 BIN_DIR="$HOME/.local/bin"
 quiet=0
 
@@ -99,15 +99,15 @@ fi
 
 # -- Create bin wrappers -------------------------------------------------------
 mkdir -p "$BIN_DIR"
-chmod +x "$INSTALL_DIR/lumberhack.sh"
-for _cmd in lumberhack lumber lh; do
-  printf '#!/usr/bin/env bash\nexec "%s/lumberhack.sh" "$@"\n' "$INSTALL_DIR" > "$BIN_DIR/$_cmd"
+chmod +x "$INSTALL_DIR/lumber-hack.sh"
+for _cmd in lumberhack lumber lh lumber-hack; do
+  printf '#!/usr/bin/env bash\nexec "%s/lumber-hack.sh" "$@"\n' "$INSTALL_DIR" > "$BIN_DIR/$_cmd"
   chmod +x "$BIN_DIR/$_cmd"
-  write_windows_cmd_wrapper "$_cmd" "$INSTALL_DIR/lumberhack.sh"
+  write_windows_cmd_wrapper "$_cmd" "$INSTALL_DIR/lumber-hack.sh"
 done
-_outf '  [OK] Installed: %s/{lumberhack,lumber,lh}\n' "$BIN_DIR"
-if [[ -f "$BIN_DIR/lumberhack.cmd" || -f "$BIN_DIR/lumber.cmd" || -f "$BIN_DIR/lh.cmd" ]]; then
-  _outf '  [OK] Installed: %s/{lumberhack.cmd,lumber.cmd,lh.cmd}\n' "$BIN_DIR"
+_outf '  [OK] Installed: %s/{lumberhack,lumber,lh,lumber-hack}\n' "$BIN_DIR"
+if [[ -f "$BIN_DIR/lumberhack.cmd" || -f "$BIN_DIR/lumber.cmd" || -f "$BIN_DIR/lh.cmd" || -f "$BIN_DIR/lumber-hack.cmd" ]]; then
+  _outf '  [OK] Installed: %s/{lumberhack.cmd,lumber.cmd,lh.cmd,lumber-hack.cmd}\n' "$BIN_DIR"
 fi
 
 # -- PATH test -----------------------------------------------------------------

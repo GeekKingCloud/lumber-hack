@@ -8,11 +8,11 @@ setup() {
   cd "$TEST_PROJECT_DIR"
 
   create_run_fixture 001
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/001/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumberhack/runs/001/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumberhack/runs/001/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumberhack/runs/001/
-  cat > .lumberhack/runs/001/slice-flags.json <<'EOF'
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumber-hack/runs/001/
+  cat > .lumber-hack/runs/001/slice-flags.json <<'EOF'
 [
   {"discipline":"Architecture","slice":"Bootstrap Windows Desktop Shell","flags":[]},
   {"discipline":"Architecture","slice":"Create Edit Session Model","flags":[]},
@@ -62,13 +62,13 @@ teardown() {
   run bash "$LUMBERHACK_DIR/ticket.sh" --run 001
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/001/unapproved_tickets.json" ]]
-  [[ -f ".lumberhack/runs/001/ticket-flags.json" ]]
-  [[ -f ".lumberhack/runs/001/ticket-flags.md" ]]
+  [[ -f ".lumber-hack/runs/001/unapproved_tickets.json" ]]
+  [[ -f ".lumber-hack/runs/001/ticket-flags.json" ]]
+  [[ -f ".lumber-hack/runs/001/ticket-flags.md" ]]
 }
 
 @test "ticket supports command-local json output" {
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" ticket --run 001 --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" ticket --run 001 --json
   [ "$status" -eq 0 ]
   json_output=$(printf '%s\n' "$output" | sed -n '/^{/,$p')
   [ "$(printf '%s\n' "$json_output" | jq -r '.run_id')" = "001" ]
@@ -79,28 +79,28 @@ teardown() {
   run bash "$LUMBERHACK_DIR/ticket.sh" --run 001
   [ "$status" -eq 0 ]
 
-  jq -e '. | length == 10' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
-  jq -e '.[0].id == 1 and .[0].title == "Bootstrap Windows Desktop Shell"' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
-  jq -e '.[9].id == 10 and .[9].title == "Wire Preview and Export Controls"' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
-  jq -e '[.[].id] | . == [1,2,3,4,5,6,7,8,9,10]' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '. | length == 10' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '.[0].id == 1 and .[0].title == "Bootstrap Windows Desktop Shell"' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '.[9].id == 10 and .[9].title == "Wire Preview and Export Controls"' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '[.[].id] | . == [1,2,3,4,5,6,7,8,9,10]' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
 }
 
 @test "ticket preserves structured descriptions and discipline ownership" {
   run bash "$LUMBERHACK_DIR/ticket.sh" --run 001
   [ "$status" -eq 0 ]
 
-  jq -e 'all(.[]; (.description | contains("## Project Context")) and (.description | contains("## Ticket Context")) and (.description | contains("## Acceptance Criteria")))' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
-  jq -e '.[0].disciplines == ["Architecture"]' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
-  jq -e '.[6].disciplines == ["Frontend"]' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e 'all(.[]; (.description | contains("## Project Context")) and (.description | contains("## Ticket Context")) and (.description | contains("## Acceptance Criteria")))' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '.[0].disciplines == ["Architecture"]' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '.[6].disciplines == ["Frontend"]' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
 }
 
 @test "ticket writes no concerns when slices do not flag any" {
   run bash "$LUMBERHACK_DIR/ticket.sh" --run 001
   [ "$status" -eq 0 ]
 
-  jq -e 'length == 10' .lumberhack/runs/001/ticket-flags.json > /dev/null
-  grep -q '^# Ticket Flags' .lumberhack/runs/001/ticket-flags.md
-  grep -q 'No missing counterparts flagged.' .lumberhack/runs/001/ticket-flags.md
+  jq -e 'length == 10' .lumber-hack/runs/001/ticket-flags.json > /dev/null
+  grep -q '^# Ticket Flags' .lumber-hack/runs/001/ticket-flags.md
+  grep -q 'No missing counterparts flagged.' .lumber-hack/runs/001/ticket-flags.md
 }
 
 @test "ticket adds deterministic timing-risk flags for runtime-heavy UI tickets" {
@@ -114,8 +114,8 @@ teardown() {
       and .slice == "Wire Preview and Export Controls"
       and any(.flags[]?; .kind == "timing_risk")
     )
-  ' .lumberhack/runs/001/ticket-flags.json > /dev/null
-  grep -q '## Timing Risks' .lumberhack/runs/001/ticket-flags.md
+  ' .lumber-hack/runs/001/ticket-flags.json > /dev/null
+  grep -q '## Timing Risks' .lumber-hack/runs/001/ticket-flags.md
 }
 
 @test "ticket does not flag import workflow UI tickets as timing risk without heavy runtime wiring" {
@@ -131,7 +131,7 @@ teardown() {
         true
       end
     )
-  ' .lumberhack/runs/001/ticket-flags.json > /dev/null
+  ' .lumber-hack/runs/001/ticket-flags.json > /dev/null
 }
 
 @test "ticket prompt receives the parent discipline brief and only the matching slice flags" {
@@ -175,8 +175,8 @@ teardown() {
   run bash "$LUMBERHACK_DIR/ticket.sh" --run 001
   [ "$status" -eq 0 ]
 
-  jq -e '.status == "ticket_complete"' .lumberhack/runs/001/meta.json > /dev/null
-  jq -e '.unapproved_ticket_count == 10' .lumberhack/runs/001/meta.json > /dev/null
+  jq -e '.status == "ticket_complete"' .lumber-hack/runs/001/meta.json > /dev/null
+  jq -e '.unapproved_ticket_count == 10' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "ticket preserves parseable contract-violating tickets for realign" {
@@ -217,12 +217,12 @@ teardown() {
   run bash "$LUMBERHACK_DIR/ticket.sh" --run 001
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/001/ticket-contract-failures.json" ]]
-  jq -e 'length == 1' .lumberhack/runs/001/ticket-contract-failures.json > /dev/null
-  jq -e '.[0].slice == "Bootstrap Windows Desktop Shell" and .[0].salvaged_to_draft == true' .lumberhack/runs/001/ticket-contract-failures.json > /dev/null
-  jq -e '.[0].disciplines == ["Platform"]' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
-  jq -e 'any(.[]; (.discipline == "Architecture" and .slice == "Bootstrap Windows Desktop Shell" and any(.flags[]?; .summary == "Ticket description quality repair needed")))' .lumberhack/runs/001/ticket-flags.json > /dev/null
-  jq -e '.ticket_contract_failure_count == 1' .lumberhack/runs/001/meta.json > /dev/null
+  [[ -f ".lumber-hack/runs/001/ticket-contract-failures.json" ]]
+  jq -e 'length == 1' .lumber-hack/runs/001/ticket-contract-failures.json > /dev/null
+  jq -e '.[0].slice == "Bootstrap Windows Desktop Shell" and .[0].salvaged_to_draft == true' .lumber-hack/runs/001/ticket-contract-failures.json > /dev/null
+  jq -e '.[0].disciplines == ["Platform"]' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e 'any(.[]; (.discipline == "Architecture" and .slice == "Bootstrap Windows Desktop Shell" and any(.flags[]?; .summary == "Ticket description quality repair needed")))' .lumber-hack/runs/001/ticket-flags.json > /dev/null
+  jq -e '.ticket_contract_failure_count == 1' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "ticket preserves parseable weak descriptions as quality repair-needed drafts" {
@@ -264,11 +264,11 @@ teardown() {
   run bash "$LUMBERHACK_DIR/ticket.sh" --run 001
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/001/ticket-contract-failures.json" ]]
-  jq -e 'length == 1' .lumberhack/runs/001/ticket-contract-failures.json > /dev/null
-  jq -e '.[0].slice == "Bootstrap Windows Desktop Shell"' .lumberhack/runs/001/ticket-contract-failures.json > /dev/null
-  jq -e 'any(.[]; any(.flags[]?; .summary == "Ticket description quality repair needed"))' .lumberhack/runs/001/ticket-flags.json > /dev/null
-  jq -e '.[0].description | contains("TBD")' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
+  [[ -f ".lumber-hack/runs/001/ticket-contract-failures.json" ]]
+  jq -e 'length == 1' .lumber-hack/runs/001/ticket-contract-failures.json > /dev/null
+  jq -e '.[0].slice == "Bootstrap Windows Desktop Shell"' .lumber-hack/runs/001/ticket-contract-failures.json > /dev/null
+  jq -e 'any(.[]; any(.flags[]?; .summary == "Ticket description quality repair needed"))' .lumber-hack/runs/001/ticket-flags.json > /dev/null
+  jq -e '.[0].description | contains("TBD")' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
 }
 
 @test "ticket allows a uniform size and priority queue when the model returns one intentionally" {
@@ -303,15 +303,15 @@ teardown() {
   run bash "$LUMBERHACK_DIR/ticket.sh" --run 001
   [ "$status" -eq 0 ]
 
-  jq -e 'length == 10' .lumberhack/runs/001/ticket-contract-failures.json > /dev/null
-  jq -e 'all(.[]; .salvaged_to_draft == true)' .lumberhack/runs/001/ticket-contract-failures.json > /dev/null
-  jq -e '.ticket_contract_failure_count == 10' .lumberhack/runs/001/meta.json > /dev/null
-  jq -e 'all(.[]; .size == "M" and .priority == "P1")' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e 'length == 10' .lumber-hack/runs/001/ticket-contract-failures.json > /dev/null
+  jq -e 'all(.[]; .salvaged_to_draft == true)' .lumber-hack/runs/001/ticket-contract-failures.json > /dev/null
+  jq -e '.ticket_contract_failure_count == 10' .lumber-hack/runs/001/meta.json > /dev/null
+  jq -e 'all(.[]; .size == "M" and .priority == "P1")' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
 }
 
 @test "ticket --discipline --slice appends to existing queue and preserves prior flags" {
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" .lumberhack/runs/001/unapproved_tickets.json
-  cat > .lumberhack/runs/001/ticket-flags.json <<'EOF'
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" .lumber-hack/runs/001/unapproved_tickets.json
+  cat > .lumber-hack/runs/001/ticket-flags.json <<'EOF'
 [
   {
     "discipline": "Architecture",
@@ -330,7 +330,7 @@ EOF
   run bash "$LUMBERHACK_DIR/ticket.sh" --quiet --run 001 --discipline Architecture --slice "Bootstrap Windows Desktop Shell"
   [ "$status" -eq 0 ]
 
-  jq -e '. | length == 11' .lumberhack/runs/001/unapproved_tickets.json > /dev/null
-  jq -e '.[] | select(.discipline == "Architecture" and .slice == "Bootstrap Windows Desktop Shell" and any(.flags[]; .summary == "Existing checkpoint"))' .lumberhack/runs/001/ticket-flags.json > /dev/null
-  jq -e '.[] | select(.discipline == "Architecture" and .slice == "Bootstrap Windows Desktop Shell" and (.flags | any(.summary == "Existing checkpoint")))' .lumberhack/runs/001/ticket-flags.json > /dev/null
+  jq -e '. | length == 11' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '.[] | select(.discipline == "Architecture" and .slice == "Bootstrap Windows Desktop Shell" and any(.flags[]; .summary == "Existing checkpoint"))' .lumber-hack/runs/001/ticket-flags.json > /dev/null
+  jq -e '.[] | select(.discipline == "Architecture" and .slice == "Bootstrap Windows Desktop Shell" and (.flags | any(.summary == "Existing checkpoint")))' .lumber-hack/runs/001/ticket-flags.json > /dev/null
 }

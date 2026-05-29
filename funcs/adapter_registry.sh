@@ -128,7 +128,7 @@ _adapter_require_local() {
   local adapter="$1"
   local guide_file=""
 
-  [[ -n "$adapter" ]] || _error "No adapter configured. Set ADAPTER in .lumberhack/config.env."
+  [[ -n "$adapter" ]] || _error "No adapter configured. Set ADAPTER in .lumber-hack/config.env."
   guide_file="$(_adapter_discover_local "$adapter" || true)"
   [[ -n "$guide_file" ]] || _error "Adapter '$adapter' is not available. Expected $(_ticket_manager_adapter_runner_path "$adapter") and $(_ticket_manager_adapter_guide_path "$adapter")"
   printf '%s\n' "$guide_file"
@@ -138,7 +138,7 @@ _coding_agent_adapter_require_local() {
   local adapter="$1"
   local runner_file=""
 
-  [[ -n "$adapter" ]] || _error "No coding agent adapter configured. Set CODING_AGENT in .lumberhack/config.env."
+  [[ -n "$adapter" ]] || _error "No coding agent adapter configured. Set CODING_AGENT in .lumber-hack/config.env."
   runner_file="$(_coding_agent_adapter_runner_path "$adapter")"
   [[ -f "$runner_file" ]] || _error "Coding agent adapter '$adapter' is not available. Expected ${runner_file}"
   printf '%s\n' "$runner_file"

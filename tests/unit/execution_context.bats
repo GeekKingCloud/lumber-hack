@@ -9,7 +9,7 @@ setup() {
   source "$LUMBERHACK_DIR/funcs/helpers.sh"
   create_run_fixture 001
   export RUN_ID=001
-  export RUN_DIR="$TEST_PROJECT_DIR/.lumberhack/runs/001"
+  export RUN_DIR="$TEST_PROJECT_DIR/.lumber-hack/runs/001"
 }
 
 teardown() {

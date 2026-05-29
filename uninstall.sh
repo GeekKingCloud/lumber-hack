@@ -7,7 +7,7 @@
 # -- Setup ---------------------------------------------------------------------
 set -euo pipefail
 
-INSTALL_DIR="$HOME/.lumberhack"
+INSTALL_DIR="$HOME/.lumber-hack"
 BIN_DIR="$HOME/.local/bin"
 quiet=0
 
@@ -43,7 +43,7 @@ _outf '+--------------------------------------------------+\n'
 _outf '\n'
 
 # -- Remove bin entries --------------------------------------------------------
-for _cmd in lumberhack lumber lh lumberhack.cmd lumber.cmd lh.cmd; do
+for _cmd in lumberhack lumber lh lumber-hack lumberhack.cmd lumber.cmd lh.cmd lumber-hack.cmd; do
   if [[ -e "$BIN_DIR/$_cmd" ]]; then
     rm "$BIN_DIR/$_cmd"
     _outf '  [REMOVED]  %s/%s\n' "$BIN_DIR" "$_cmd"
@@ -71,4 +71,4 @@ if [[ -d "$INSTALL_DIR" ]]; then
 fi
 
 _outf '\n  lumber-hack uninstalled.\n'
-_outf '  Your project .lumberhack/ folders are untouched.\n\n'
+_outf '  Your project .lumber-hack/ folders are untouched.\n\n'

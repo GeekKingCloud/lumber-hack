@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# init.sh — Initialise .lumberhack/ in the current project
+# init.sh — Initialise .lumber-hack/ in the current project
 #
 # Usage:
 #   lumberhack init
@@ -34,7 +34,7 @@ _configure_output_mode "$quiet" 0
 project_root="$(pwd)"
 
 # -- Already initialised -------------------------------------------------------
-if [[ -d "$project_root/.lumberhack" ]]; then
+if [[ -d "$project_root/.lumber-hack" ]]; then
   if [[ "$quiet" == "1" ]]; then
     exec bash "$LUMBERHACK_DIR/update.sh" --quiet
   fi
@@ -50,11 +50,11 @@ _load_config "$project_root"
 [[ -d "$LH_DIR" ]]      && _lh=OK || _lh=CREATED
 _ensure_dirs
 _acquire_project_command_lock "init"
-_outf '  [%s]  .lumberhack/\n' "$_lh"
+_outf '  [%s]  .lumber-hack/\n' "$_lh"
 
 [[ -f "$CONFIG_FILE" ]] && _cfg=OK || _cfg=CREATED
 _ensure_config "$CONFIG_FILE"
-_outf '  [%s]  .lumberhack/config.env\n' "$_cfg"
+_outf '  [%s]  .lumber-hack/config.env\n' "$_cfg"
 
 # -- Interactive configuration -------------------------------------------------
 if [[ -t 0 ]]; then
@@ -79,7 +79,7 @@ fi
 # -- .gitignore ----------------------------------------------------------------
 GITIGNORE="$project_root/.gitignore"
 [[ -f "$GITIGNORE" ]] || touch "$GITIGNORE"
-grep -qF '.lumberhack/config.env'      "$GITIGNORE" || printf '.lumberhack/config.env\n'      >> "$GITIGNORE"
+grep -qF '.lumber-hack/config.env'      "$GITIGNORE" || printf '.lumber-hack/config.env\n'      >> "$GITIGNORE"
 _outf '  [OK]  .gitignore\n'
 
 _outf '\n  Ready. Run "lumberhack scan" to start.\n\n'
