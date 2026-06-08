@@ -4,7 +4,7 @@
 setup() {
   TEST_ROOT="$(mktemp -d)"
   HOME_DIR="$TEST_ROOT/home"
-  mkdir -p "$HOME_DIR/.local/bin" "$HOME_DIR/.lumber-hack"
+  mkdir -p "$HOME_DIR/.local/bin" "$HOME_DIR/lumber-hack"
   touch "$HOME_DIR/.local/bin/lumberhack" "$HOME_DIR/.local/bin/lumber" "$HOME_DIR/.local/bin/lh" "$HOME_DIR/.local/bin/lumber-hack"
   touch "$HOME_DIR/.local/bin/lumberhack.cmd" "$HOME_DIR/.local/bin/lumber.cmd" "$HOME_DIR/.local/bin/lh.cmd" "$HOME_DIR/.local/bin/lumber-hack.cmd"
 }
@@ -28,7 +28,7 @@ teardown() {
   [[ ! -e "$HOME_DIR/.local/bin/lumber.cmd" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lh.cmd" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lumber-hack.cmd" ]]
-  [[ -d "$HOME_DIR/.lumber-hack" ]]
+  [[ -d "$HOME_DIR/lumber-hack" ]]
 }
 
 @test "uninstall succeeds when the launcher is already absent" {
@@ -49,11 +49,11 @@ teardown() {
   [[ ! -e "$HOME_DIR/.local/bin/lumber.cmd" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lh.cmd" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lumber-hack.cmd" ]]
-  [[ -d "$HOME_DIR/.lumber-hack" ]]
+  [[ -d "$HOME_DIR/lumber-hack" ]]
 }
 
 @test "uninstall succeeds when the install directory is already absent" {
-  rm -rf "$HOME_DIR/.lumber-hack"
+  rm -rf "$HOME_DIR/lumber-hack"
 
   run env \
     HOME="$HOME_DIR" \
@@ -69,7 +69,7 @@ teardown() {
   [[ ! -e "$HOME_DIR/.local/bin/lumber.cmd" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lh.cmd" ]]
   [[ ! -e "$HOME_DIR/.local/bin/lumber-hack.cmd" ]]
-  [[ ! -d "$HOME_DIR/.lumber-hack" ]]
+  [[ ! -d "$HOME_DIR/lumber-hack" ]]
 }
 
 @test "uninstall --help is rejected" {

@@ -6,7 +6,7 @@ This guide is for AI assistants using the shipped `lumberhack` CLI on the curren
 
 Installer behavior:
 
-- `install.sh` installs lumber-hack into `~/.lumber-hack`.
+- `install.sh` installs lumber-hack into `~/lumber-hack`.
 - Installed command names are `lumberhack`, `lumber`, `lh`, and `lumber-hack`.
 - On Windows/Git Bash, the installer also writes `lumberhack.cmd`, `lumber.cmd`, `lh.cmd`, and `lumber-hack.cmd`.
 - Do not add repo-source overrides or project-local launcher paths.
@@ -53,6 +53,30 @@ Command aliases:
 
 There is no separate agent-only command set such as `feasibility`, `disciplines`, `tickets`, `status`, or `config`.
 
+## Intended User Path
+
+`run` is the intended happy path. Coding agents should default to `lumberhack run` when the user wants the full workflow, then use `check` to inspect or repair run state and `cancel` to stop mistaken or stuck live work. The stage commands are advanced entrypoints for recovery, debugging, reruns, or deliberate manual control; they expect their upstream artifacts to already exist and should fail clearly when prerequisites are missing.
+
+### Main Commands
+
+| Command | When to use it | Requires | Result |
+|---|---|---|---|
+| `run` | Start or resume the guided workflow | Current project folder and a concept, or interactive answers | Scans, assesses, plans, generates, reviews, and applies tickets |
+| `check` | Inspect latest/current run state or ask for repair guidance | Existing run artifacts | Numbered report and optional `--fix` attempt |
+| `cancel` | Stop an active or mistaken run | Active process or lock records | Stops registered work and clears stale runtime records |
+
+### Advanced Stage Commands
+
+| Command | When to use it | Requires | Result |
+|---|---|---|---|
+| `scan` | Refresh or inspect current-state context directly | Local project and optional local `--from` sources | `project_context.md`, `scan_metadata.json`, `project-context/` |
+| `assess` | Re-run or continue the future-state interview directly | `project_context.md`, concept/answers/sources | `development_plan.md`, `spec/` |
+| `delegate` | Regenerate discipline briefs from settled context | Scan output and validated assessment | `disciplines.json` |
+| `slice` | Break discipline briefs into ordered slices | `disciplines.json` | `slices.json`, slice flags |
+| `ticket` | Convert slices into provisional tickets | `slices.json` | `unapproved_tickets.json`, ticket flags |
+| `realign` | Review and approve the queue before import | Provisional tickets | `tickets.json`, realign flags |
+| `apply` | Import approved tickets through the configured adapter | `tickets.json`, adapter config | Adapter-side tickets and apply history |
+
 ## CLI Contract
 
 - `--quiet|-q` is the only global dispatcher flag.
@@ -60,6 +84,10 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 - Leading `lumberhack --json scan` is not supported.
 - `-j` is not supported anywhere.
 - `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run when no selector is provided. Without `--fix`, it only writes a numbered coding-agent report under the selected run. With `--fix`, it may make changes while attempting the report's recommended repair.
+- `lumberhack run` is the primary guided command. In an interactive terminal, running it without a concept asks for the future-state idea, confirms the project root to scan, and offers optional local source paths for scan and assess before the pipeline starts.
+- `lumberhack run --scan-from PATH` passes local current-state source material to `scan --from`; repeat for multiple paths.
+- `lumberhack run --assess-from PATH` passes local future-state source material to `assess --from`; repeat for multiple paths.
+- `--scan-from` is invalid when `run` skips or resumes past scan. `--assess-from` is invalid when `run` skips assess.
 - Non-JSON lifecycle commands reject `--json`.
 - Hidden lumber-hack env knobs are not supported. Do not rely on `LH_*`, `LUMBERHACK_RUN_ID`, `LUMBERHACK_DEP_*`, or similar ambient env values to change behavior.
 - Configurable lumber-hack behavior belongs in `.lumber-hack/config.env`.
@@ -71,16 +99,9 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 
 ```bash
 lumberhack init
-lumberhack scan
-lumberhack scan --from docs/current-architecture.md --from schemas
-lumberhack assess "Build a SaaS CRM for small dental clinics"
-lumberhack assess --from figma-notes.md --from target-architecture "Build a SaaS CRM for small dental clinics"
-lumberhack assess --answer
-lumberhack delegate --json
-lumberhack slice --json
-lumberhack ticket --json
-lumberhack realign --json
-lumberhack apply --json
+lumberhack run
+lumberhack check
+lumberhack cancel --json
 ```
 
 `scan` inspects current-state context only and writes `project_context.md`, `scan_metadata.json`, and the `project-context/` bundle. It requires the configured coding agent; if the coding agent is unavailable or fails, `scan` fails.
@@ -89,7 +110,7 @@ lumberhack apply --json
 
 Without `--run`, `run` creates the next fresh run id after the highest active run or `.lumber-hack/aborted-runs/<id>-.../` archive. `--run latest` selects only active runs under `.lumber-hack/runs/`.
 
-`assess` owns the future-state concept and writes `development_plan.md` plus a future-state support bundle under `spec/`. It asks all materially useful planning questions for the current iteration, includes a recommended default for each, records answers, and avoids questions that can be answered from the repo.
+`assess` owns the future-state concept and writes `development_plan.md` plus a future-state support bundle under `spec/`. It asks high-leverage planning questions until the assessment validates or reaches the configured `LUMBERHACK_ASSESS_MAX_ROUNDS` interview budget. Every question includes a recommended default, and budget-reached assessments are not ready for downstream delegation.
 
 `assess --from PATH` and `assess --form PATH` accept files or folders as explicit future-state source material. Repeat the flag for multiple sources; no variadic `--from A B C` form exists. Source material is summarized by the configured coding agent into `spec/source_context.md` before the assessment LLM runs. Inspectable references are copied under `spec/references/` and summarized in `spec/references.json`. Current-state repository context still belongs to `scan`.
 
@@ -165,6 +186,7 @@ LLM_MODEL="moonshot-v1-32k"
 LLM_API_KEY=""
 LUMBERHACK_LLM_TIMEOUT=180
 LUMBERHACK_LLM_DELAY=0
+LUMBERHACK_ASSESS_MAX_ROUNDS=8
 TIMEOUT_XS=300
 TIMEOUT_S=600
 TIMEOUT_M=1200

@@ -16,7 +16,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 quiet=0
 walk=false
 
-INSTALL_DIR="$HOME/.lumber-hack"
+INSTALL_DIR="$HOME/lumber-hack"
 INSTALLER_URL="https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh"
 
 # -- Parse flags ---------------------------------------------------------------

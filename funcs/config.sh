@@ -193,6 +193,10 @@ LLM_API_KEY="${LLM_API_KEY}"
 LUMBERHACK_LLM_TIMEOUT=${LUMBERHACK_LLM_TIMEOUT}
 LUMBERHACK_LLM_DELAY=${LUMBERHACK_LLM_DELAY}
 
+# Maximum assessment interview rounds before lumber-hack stops for a human
+# decision instead of continuing automatically.
+LUMBERHACK_ASSESS_MAX_ROUNDS=${LUMBERHACK_ASSESS_MAX_ROUNDS}
+
 # -- Ticket size guidance -----------------------------------------------------
 # These are execution-time budgets used when lumber-hack asks agents to size work.
 TIMEOUT_XS=${TIMEOUT_XS}

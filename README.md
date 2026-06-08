@@ -2,16 +2,7 @@
 
 lumber-hack turns a repository and a product concept into a durable plan and an adapter-ready ticket queue.
 
-Pipeline:
-
-1. `scan` inspects the current repository and writes `project_context.md`.
-2. `assess [concept]` interviews the user and writes `development_plan.md` plus the `spec/` support bundle.
-3. `delegate` creates discipline briefs.
-4. `slice` breaks discipline briefs into ticket-sized slices.
-5. `ticket` writes draft tickets plus review flags.
-6. `realign` minimally repairs the draft queue into `tickets.json`.
-7. `apply` imports tickets through the configured adapter.
-8. `check` reports run status, issues, and recommended next steps.
+`run` is the intended path. It guides the project through scan, assessment, planning, ticket generation, review, and adapter import. `check` and `cancel` are the normal support commands. The stage commands are advanced entrypoints for debugging, recovery, reruns, or deliberate manual control. They assume earlier artifacts already exist; if those prerequisites are missing, they fail clearly rather than recreating the whole pipeline implicitly.
 
 lumber-hack stores artifacts under `.lumber-hack/runs/<id>/`. Fresh run IDs are monotonic across active runs and `.lumber-hack/aborted-runs/<id>-.../` archives, so archived logs keep their original number and are not overwritten by later runs.
 
@@ -34,19 +25,31 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 
 ## Commands
 
+### Main Commands
+
+| Command | When to use it | Requires | Result |
+|---|---|---|---|
+| `run` | Start or resume the normal guided workflow | Current project folder and a concept, or interactive answers | Scans, assesses, plans, generates, reviews, and applies tickets |
+| `check` | Inspect the latest/current run or ask for repair guidance | Existing run artifacts | Writes a numbered report and can attempt fixes with `--fix` |
+| `cancel` | Stop an active or mistaken run | Active project/run process records | Stops recorded processes and clears stale runtime lock state |
+
+### Advanced Stage Commands
+
+| Command | When to use it | Requires | Result |
+|---|---|---|---|
+| `scan` | Refresh or inspect current-state context directly | Local project and optional local `--from` sources | `project_context.md`, `scan_metadata.json`, `project-context/` |
+| `assess` | Re-run or continue the future-state interview directly | `project_context.md`, concept/answers/sources | `development_plan.md`, `spec/` |
+| `delegate` | Regenerate discipline briefs from settled context | Scan output and validated assessment | `disciplines.json` |
+| `slice` | Break discipline briefs into ordered slices | `disciplines.json` | `slices.json`, slice flags |
+| `ticket` | Convert slices into provisional tickets | `slices.json` | `unapproved_tickets.json`, ticket flags |
+| `realign` | Review and approve the queue before import | Provisional tickets | `tickets.json`, realign flags |
+| `apply` | Import approved tickets into the configured adapter | `tickets.json`, adapter config | Adapter-side tickets and apply history |
+
+### Lifecycle Commands
+
 | Command | Purpose |
 |---|---|
 | `init` | Initialize `.lumber-hack/` in the current project |
-| `scan` | Create a run and inspect current repo state with the coding agent |
-| `assess` | Build the future-state plan through a moderated planning interview |
-| `delegate` | Produce discipline briefs from the validated plan |
-| `slice` | Create dependency-ordered implementation slices |
-| `ticket` | Generate draft tickets and ticket flags |
-| `realign` | Minimally repair and approve the draft queue |
-| `apply` | Import approved tickets through configured adapter |
-| `run` | Orchestrate `scan -> assess -> delegate -> slice -> ticket -> realign -> apply` |
-| `check` | Report run status, artifact issues, ticket issues, and next steps |
-| `cancel` | Stop live lumber-hack work recorded for the current project |
 | `install` | Install the CLI locally |
 | `update` | Update the CLI and sync project files |
 | `uninstall` | Remove local CLI launchers |
@@ -86,7 +89,22 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 - The project command lock at `.lumber-hack/.lock/command/owner` is diagnostic runtime state, not user configuration.
 - `cancel` is project-scoped. It stops only registered lumber-hack process trees and lock owners for the current project, removes stale records, and does not scan arbitrary OS processes by name.
 
-## Common Usage
+## Run
+
+```bash
+lumberhack run "Build a Node.js API with a React frontend"
+lumberhack run --scan-from docs/current-architecture.md --assess-from designs "Build a Node.js API with a React frontend"
+lumberhack run --run latest --json
+lumberhack run --skip scan,assess delegate --run latest --json
+```
+
+Interactive `lumberhack run` without a concept asks for the future-state idea, confirms the project root that will be scanned, and offers optional local current-state and future-state source paths before the pipeline starts.
+
+`run --skip` accepts comma-separated and space-separated stage names after a single `--skip`. Repeated `--skip` is not supported.
+
+Without `--run`, `run` creates the next fresh run id after the highest active run or aborted-run archive. `--run latest` selects only active runs under `.lumber-hack/runs/`.
+
+## Advanced Stage Usage
 
 ### Scan
 
@@ -156,18 +174,6 @@ lumberhack apply --json
 ```
 
 `apply` uses only `ADAPTER` from `.lumber-hack/config.env`; there is no adapter override flag.
-
-## Run
-
-```bash
-lumberhack run "Build a Node.js API with a React frontend"
-lumberhack run --run latest --json
-lumberhack run --skip scan,assess delegate --run latest --json
-```
-
-`run --skip` accepts comma-separated and space-separated stage names after a single `--skip`. Repeated `--skip` is not supported.
-
-Without `--run`, `run` creates the next fresh run id after the highest active run or aborted-run archive. `--run latest` selects only active runs under `.lumber-hack/runs/`.
 
 ### `lumberhack check`
 
@@ -262,6 +268,7 @@ LLM_MODEL="moonshot-v1-32k"
 LLM_API_KEY=""
 LUMBERHACK_LLM_TIMEOUT=180
 LUMBERHACK_LLM_DELAY=0
+LUMBERHACK_ASSESS_MAX_ROUNDS=8
 TIMEOUT_XS=300
 TIMEOUT_S=600
 TIMEOUT_M=1200
@@ -278,4 +285,4 @@ PIPELINE_TIMEOUT_GENERAL=900
 PIPELINE_WRAPUP_TIMEOUT_SECONDS=120
 ```
 
-`TIMEOUT_*` is ticket-sizing guidance. `PIPELINE_TIMEOUT_*` and `PIPELINE_WRAPUP_TIMEOUT_SECONDS` control lumber-hack command runtimes.
+`LUMBERHACK_ASSESS_MAX_ROUNDS` is the assessment interview budget. If that budget is reached before validation, the run stops before delegation so the user can answer the saved questions or raise the budget. `TIMEOUT_*` is ticket-sizing guidance. `PIPELINE_TIMEOUT_*` and `PIPELINE_WRAPUP_TIMEOUT_SECONDS` control lumber-hack command runtimes.

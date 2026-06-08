@@ -61,6 +61,7 @@ teardown() {
   [[ -f ".lumber-hack/config.env" ]]
   grep -q '^LUMBERHACK_LLM_TIMEOUT=' .lumber-hack/config.env
   grep -q '^LUMBERHACK_LLM_DELAY=' .lumber-hack/config.env
+  grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=' .lumber-hack/config.env
   grep -q '^PIPELINE_TIMEOUT_SCAN=' .lumber-hack/config.env
   grep -q '^PIPELINE_TIMEOUT_GENERAL=' .lumber-hack/config.env
   grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' .lumber-hack/config.env
@@ -98,7 +99,7 @@ teardown() {
   git_log="$TEST_ROOT/git.log"
   git_rev_parse_count="$TEST_ROOT/git-rev-parse-count"
 
-  mkdir -p .lumber-hack/runs/007 "$TEST_ROOT/home/.lumber-hack/.git"
+  mkdir -p .lumber-hack/runs/007 "$TEST_ROOT/home/lumber-hack/.git"
   cat > .lumber-hack/config.env <<'EOF'
 LLM_URL="https://example.com/custom"
 LLM_MODEL="custom-model"

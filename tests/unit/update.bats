@@ -87,7 +87,7 @@ teardown() {
 @test "update pulls from an installed git checkout and preserves the current config" {
   git_log="$TEST_PROJECT_DIR/git.log"
   git_rev_parse_count="$TEST_PROJECT_DIR/git-rev-parse-count"
-  mkdir -p "$UPDATE_HOME/.lumber-hack/.git"
+  mkdir -p "$UPDATE_HOME/lumber-hack/.git"
 
   run env \
     HOME="$UPDATE_HOME" \
@@ -106,7 +106,7 @@ teardown() {
 @test "update records CLI changes when git pull advances HEAD" {
   git_log="$TEST_PROJECT_DIR/git.log"
   git_rev_parse_count="$TEST_PROJECT_DIR/git-rev-parse-count"
-  mkdir -p "$UPDATE_HOME/.lumber-hack/.git"
+  mkdir -p "$UPDATE_HOME/lumber-hack/.git"
 
   run env \
     HOME="$UPDATE_HOME" \
@@ -135,7 +135,7 @@ teardown() {
 
   [ "$status" -eq 0 ]
   [[ ! -f "$curl_log" ]]
-  [[ "$output" == *"No git repo at $UPDATE_HOME/.lumber-hack."* ]]
+  [[ "$output" == *"No git repo at $UPDATE_HOME/lumber-hack."* ]]
   [[ "$output" == *'Automatic update is available only for git checkout installs.'* ]]
   [[ "$output" == *'Re-run manually: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash'* ]]
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
@@ -158,7 +158,7 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"No git repo at $UPDATE_HOME/.lumber-hack."* ]]
+  [[ "$output" == *"No git repo at $UPDATE_HOME/lumber-hack."* ]]
   [[ "$output" == *'Automatic update is available only for git checkout installs.'* ]]
   [[ "$output" == *'Re-run manually: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash'* ]]
 }
@@ -178,6 +178,7 @@ EOF
   [ "$status" -eq 0 ]
   grep -q '^LUMBERHACK_LLM_TIMEOUT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^LUMBERHACK_LLM_DELAY=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^PIPELINE_TIMEOUT_GENERAL=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"

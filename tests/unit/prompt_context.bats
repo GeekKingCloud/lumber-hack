@@ -65,8 +65,10 @@ EOF
   run _build_assess_validation_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/answers.json" "2" "3"
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Downstream Planning Goal"* ]]
-  [[ "$output" == *"materially change discipline selection, slice ordering, dependencies, implementation boundaries, or the first runnable user path"* ]]
+  [[ "$output" == *"materially change discipline selection, slice ordering, dependencies, implementation boundaries, the first runnable user path, output behavior, or explicit non-goals"* ]]
   [[ "$output" == *"Do not ask generic timeline, staffing, scalability, CI/CD, or process questions unless they are explicitly in scope."* ]]
+  [[ "$output" == *"configured readiness budget"* ]]
+  [[ "$output" != *"FINAL iteration"* ]]
 }
 
 @test "_build_assess_assume_prompt requests JSON answers for unanswered questions only" {

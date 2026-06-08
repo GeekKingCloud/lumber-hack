@@ -167,7 +167,7 @@ done
 - `realign` is the single semantic approval gate before apply and writes the final `tickets.json`.
 - `apply` imports tickets through the selected adapter and records structured history in `meta.json`.
 - Core lumber-hack must not know about sibling tool internals.
-- `validated` and `max_iteration_reached` are both acceptable delegation states.
+- Only `validated` is an acceptable delegation state. Budget-reached or undecided assessments must stop before downstream planning.
 
 ## Testing
 

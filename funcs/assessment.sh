@@ -186,16 +186,18 @@ _assessment_unanswered_count() {
 
 _assessment_is_delegatable() {
   local file="$1"
-  local status unanswered
+  local status
 
   [[ -f "$file" ]] || return 1
   status=$(_assessment_status "$file")
-  if [[ "$status" == "validated" || "$status" == "max_iteration_reached" ]]; then
+  if [[ "$status" == "validated" ]]; then
     return 0
   fi
+  return 1
+}
 
-  unanswered=$(_assessment_unanswered_count "$file")
-  [[ "$unanswered" -eq 0 ]]
+_assessment_response_is_validated() {
+  grep -Eq '^[[:space:]]*VALIDATED[[:space:]]*$' <<< "${1:-}"
 }
 
 _assessment_spec_dir() {
@@ -356,7 +358,7 @@ _write_assessment_spec_bundle() {
 _sync_assessment_metadata() {
   local file="$1"
   local iteration="$2"
-  local max_iterations="$3"
+  local round_budget="$3"
   local status="$4"
   local total_questions="$5"
   local answered_questions="$6"
@@ -367,7 +369,7 @@ _sync_assessment_metadata() {
 
   tmp=$(mktemp)
   awk \
-    -v iter="${iteration}/${max_iterations}" \
+    -v iter="${iteration}/${round_budget}" \
     -v status="$status" \
     -v total="$total_questions" \
     -v answered="$answered_questions" \
@@ -548,6 +550,7 @@ _append_followup_questions() {
   local response="$3"
   local existing_total="$4"
   local project_context_file="${5:-}"
+  local heading="${6:-Open Questions (Iteration ${iteration})}"
   local blocks
   local question_blocks_tsv
 
@@ -556,7 +559,7 @@ _append_followup_questions() {
   [[ -z "$blocks" ]] && return 1
 
   {
-    printf '\n## Open Questions (Iteration %s)\n\n' "$iteration"
+    printf '\n## %s\n\n' "$heading"
     printf '%s' "$blocks"
   } >> "$file"
 }
@@ -586,7 +589,7 @@ _write_initial_assessment() {
   local file="$1"
   local run_id="$2"
   local iteration="$3"
-  local max_iterations="$4"
+  local round_budget="$4"
   local response="$5"
   local project_context_file="${6:-}"
   local concept="${7:-}"
@@ -600,7 +603,11 @@ _write_initial_assessment() {
   question_blocks=$(_render_question_blocks_from_tsv "$question_blocks_tsv")
   new_questions=$(printf '%s\n' "$question_blocks_tsv" | grep -c . || true)
   determined_status="questions_generated"
-  [[ "$new_questions" -eq 0 ]] && determined_status="validated"
+  if _assessment_response_is_validated "$response"; then
+    determined_status="validated"
+  elif [[ "$new_questions" -eq 0 ]]; then
+    determined_status="assessment_needs_decision"
+  fi
   analysis_sections=$(_strip_clarifying_questions_section "$response")
 
   {
@@ -610,7 +617,7 @@ _write_initial_assessment() {
     if [[ -n "${concept//[[:space:]]/}" ]]; then
       printf -- '- **Requested Outcome**: %s\n' "$concept"
     fi
-    printf -- '- **Iteration**: %s/%s\n' "$iteration" "$max_iterations"
+    printf -- '- **Iteration**: %s/%s\n' "$iteration" "$round_budget"
     printf -- '- **Status**: %s\n' "$determined_status"
     printf -- '- **Questions**: %s total, 0 answered\n' "$new_questions"
     if [[ "$determined_status" == "validated" ]]; then
@@ -631,13 +638,13 @@ _write_initial_assessment() {
 _append_iteration_review() {
   local file="$1"
   local iteration="$2"
-  local max_iterations="$3"
+  local round_budget="$3"
   local status="$4"
   local new_answers_count="$5"
   local followup_questions="${6:-0}"
 
   {
-    printf '\n## Iteration Review (%s/%s)\n\n' "$iteration" "$max_iterations"
+    printf '\n## Iteration Review (%s/%s)\n\n' "$iteration" "$round_budget"
     printf '### Outcome\n'
     case "$status" in
       validated)
@@ -649,11 +656,14 @@ _append_iteration_review() {
           printf -- '- Added %s follow-up question(s) for the next iteration.\n' "$followup_questions"
         fi
         ;;
-      max_iteration_reached)
-        printf -- '- Maximum assessment iterations were reached. Use the current saved plan as the final downstream planning context.\n'
+      assessment_budget_reached)
+        printf -- '- Assessment reached the configured interview budget before validation. Do not continue to downstream planning until the saved questions are answered or the budget is raised.\n'
         if [[ "$followup_questions" -gt 0 ]]; then
-          printf -- '- No further follow-up questions were appended because the iteration limit was reached.\n'
+          printf -- '- Added the final material follow-up question(s) under the budget-reached section.\n'
         fi
+        ;;
+      assessment_needs_decision)
+        printf -- '- Assessment did not validate and did not return parseable follow-up questions. Treat this as a planning decision point, not a ready queue input.\n'
         ;;
       *)
         printf -- '- Assessment review completed.\n'

@@ -13,7 +13,16 @@ setup() {
 
 seed_assessment_inputs() {
   printf '# Project Context\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/project_context.md"
-  printf '# Development Plan\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md"
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md" <<'EOF'
+# Development Plan
+
+## Metadata
+- **Run ID**: 001
+- **Iteration**: 1/8
+- **Status**: validated
+- **Questions**: 0 total, 0 answered
+- **Validated**: true
+EOF
 }
 
 seed_slice_inputs() {
@@ -59,6 +68,48 @@ teardown() {
 
   run _pipeline_require_slice_inputs
   [ "$status" -eq 0 ]
+}
+
+@test "downstream stage prerequisites reject budget-reached assessments" {
+  seed_realign_inputs
+  printf '[]\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json"
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md" <<'EOF'
+# Development Plan
+
+## Metadata
+- **Run ID**: 001
+- **Iteration**: 8/8
+- **Status**: assessment_budget_reached
+- **Questions**: 1 total, 1 answered
+- **Validated**: false
+
+## Open Questions (Assessment Budget Reached)
+
+### Q1
+**Question**: Which path matters?
+**Status**: answered
+**Answer**: The local path.
+EOF
+
+  run _pipeline_require_delegate_inputs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Assessment is not ready"* ]]
+
+  run _pipeline_require_slice_inputs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Assessment is not ready"* ]]
+
+  run _pipeline_require_ticket_inputs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Assessment is not ready"* ]]
+
+  run _pipeline_require_realign_inputs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Assessment is not ready"* ]]
+
+  run _pipeline_require_apply_inputs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Assessment is not ready"* ]]
 }
 
 @test "_pipeline_require_ticket_inputs succeeds when slices.json exists" {
@@ -214,6 +265,7 @@ EOF
 }
 
 @test "_pipeline_require_apply_inputs rejects malformed tickets.json" {
+  seed_assessment_inputs
   printf '{}\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json"
 
   run _pipeline_require_apply_inputs

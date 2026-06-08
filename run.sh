@@ -4,11 +4,15 @@
 # Usage:
 #   lumberhack run [concept]
 #   lumberhack run --run latest
+#   lumberhack run --scan-from docs --assess-from designs [concept]
 #   lumberhack run --skip scan,assess delegate [concept]
 #
 # Options:
 #   --run <id|latest>  Resume an existing run instead of creating a new one
 #   --skip <stages>    Skip existing stages; accepts comma and space separated stage names
+#   --scan-from <path> Add local current-state source material for scan; repeat for multiple sources
+#   --assess-from <path>
+#                      Add local future-state source material for assess; repeat for multiple sources
 #   --assume           Let assess auto-answer its own questions with a coding agent
 #   --json             Output JSON with file paths and executed/skipped steps
 
@@ -108,6 +112,8 @@ assume_mode=0
 json=0
 quiet=0
 skip_seen=0
+scan_source_inputs=()
+assess_source_inputs=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -134,6 +140,14 @@ while [[ $# -gt 0 ]]; do
       done
       [[ "$consumed" -eq 0 ]] && _error "--skip requires at least one stage"
       ;;
+    --scan-from)
+      [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
+      scan_source_inputs+=("$2")
+      shift 2 ;;
+    --assess-from)
+      [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
+      assess_source_inputs+=("$2")
+      shift 2 ;;
     --assume)
       assume_mode=1
       shift ;;
@@ -157,14 +171,77 @@ done
 
 _setup
 _configure_output_mode "$quiet" "$json"
-_acquire_project_command_lock "run"
 
 concept="${concept_parts[*]:-}"
 executed_steps=()
 skipped_steps=()
 pipeline_status="pipeline_complete"
+assessment_artifact_exists=0
 
 print_banner "lumber-hack run — Full Pipeline"
+
+run_is_interactive=0
+if _stdin_is_tty && [[ "$json" != "1" ]]; then
+  run_is_interactive=1
+fi
+
+if [[ -n "$run_selector" && "$run_selector" == "latest" && -n "$(_latest_existing_run_id)" ]]; then
+  latest_id="$(_latest_existing_run_id)"
+  [[ -f "${LH_DIR}/runs/${latest_id}/development_plan.md" ]] && assessment_artifact_exists=1
+  [[ -z "${concept//[[:space:]]/}" ]] && \
+    concept=$(_jq_text '.concept // empty' "${LH_DIR}/runs/${latest_id}/meta.json" 2>/dev/null || true)
+elif [[ -n "$run_selector" ]]; then
+  [[ -f "${LH_DIR}/runs/${run_selector}/development_plan.md" ]] && assessment_artifact_exists=1
+  [[ -z "${concept//[[:space:]]/}" && -f "${LH_DIR}/runs/${run_selector}/meta.json" ]] && \
+    concept=$(_jq_text '.concept // empty' "${LH_DIR}/runs/${run_selector}/meta.json" 2>/dev/null || true)
+fi
+
+if [[ "${#scan_source_inputs[@]}" -gt 0 && ( -n "$run_selector" || "${SKIP_MAP[scan]:-0}" == "1" ) ]]; then
+  _error "--scan-from can only be used when run will execute scan"
+fi
+
+if [[ "${#assess_source_inputs[@]}" -gt 0 && "${SKIP_MAP[assess]:-0}" == "1" ]]; then
+  _error "--assess-from can only be used when run will execute assess"
+fi
+
+if [[ "$run_is_interactive" == "1" && -z "${concept//[[:space:]]/}" && "${SKIP_MAP[assess]:-0}" != "1" ]]; then
+  printf 'This guided run will scan the current project and ask for the future-state idea.\n' >&2
+  while [[ -z "${concept//[[:space:]]/}" ]]; do
+    concept="$(ask "What should lumber-hack build or plan?")"
+    if [[ -z "${concept//[[:space:]]/}" ]]; then
+      printf 'A future-state idea is required before assessment can run.\n' >&2
+    fi
+  done
+fi
+
+if [[ "$run_is_interactive" == "1" && -z "$run_selector" && "${SKIP_MAP[scan]:-0}" != "1" ]]; then
+  printf 'Project root to scan: %s\n' "$PROJECT_ROOT" >&2
+  if ! ask_yn "Scan this project root now?" "y"; then
+    _error "Run cancelled before scan"
+  fi
+  if [[ "${#scan_source_inputs[@]}" -eq 0 ]]; then
+    printf 'Add optional local current-state sources for scan. Leave blank to continue.\n' >&2
+    while true; do
+      source_path="$(ask "Scan source path")"
+      [[ -z "${source_path//[[:space:]]/}" ]] && break
+      scan_source_inputs+=("$source_path")
+    done
+  fi
+  if [[ "${#assess_source_inputs[@]}" -eq 0 && "${SKIP_MAP[assess]:-0}" != "1" ]]; then
+    printf 'Add optional local future-state sources for assess. Leave blank to continue.\n' >&2
+    while true; do
+      source_path="$(ask "Assess source path")"
+      [[ -z "${source_path//[[:space:]]/}" ]] && break
+      assess_source_inputs+=("$source_path")
+    done
+  fi
+fi
+
+if [[ -z "${concept//[[:space:]]/}" && "$run_is_interactive" != "1" && "${SKIP_MAP[assess]:-0}" != "1" && "$assessment_artifact_exists" != "1" ]]; then
+  _error "run needs a concept for assessment in non-interactive mode. Pass one as an argument or run interactively."
+fi
+
+_acquire_project_command_lock "run"
 
 if [[ -n "$run_selector" ]]; then
   _select_run "$run_selector"
@@ -172,8 +249,12 @@ else
   if _run_is_skipped scan; then
     _use_run latest
   else
+    scan_args=()
+    for source_path in "${scan_source_inputs[@]}"; do
+      scan_args+=(--from "$source_path")
+    done
     _outf '  START scan\n'
-    if ! _pipeline_stage_cmd "scan"; then
+    if ! _pipeline_stage_cmd "scan" "${scan_args[@]}"; then
       _error "Scan failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumber-hack/runs/latest/logs/scan.log}"
     fi
     _use_latest_run
@@ -194,12 +275,27 @@ if _run_is_skipped assess; then
 else
   assess_args=(--run "$RUN_ID")
   [[ "$assume_mode" -eq 1 ]] && assess_args+=(--assume)
+  for source_path in "${assess_source_inputs[@]}"; do
+    assess_args+=(--from "$source_path")
+  done
   [[ -n "$concept" ]] && assess_args+=("$concept")
   _outf '  START assess (run %s)\n' "$RUN_ID"
   if ! _pipeline_stage_cmd "assess" "${assess_args[@]}"; then
-    if [[ ! -f "${RUN_DIR}/development_plan.md" ]] || [[ "$(_assessment_unanswered_count "${RUN_DIR}/development_plan.md")" -eq 0 ]]; then
+    if [[ ! -f "${RUN_DIR}/development_plan.md" ]]; then
       _error "assess failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumber-hack/runs/${RUN_ID}/logs/assess.log}"
     fi
+    assess_stage_status=$(_assessment_status "${RUN_DIR}/development_plan.md")
+    assess_stage_unanswered=$(_assessment_unanswered_count "${RUN_DIR}/development_plan.md")
+    case "$assess_stage_status" in
+      questions_generated|assessment_budget_reached|assessment_needs_decision)
+        :
+        ;;
+      *)
+        if [[ "$assess_stage_unanswered" -eq 0 ]]; then
+          _error "assess failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumber-hack/runs/${RUN_ID}/logs/assess.log}"
+        fi
+        ;;
+    esac
   fi
   _outf '  FINISH assess (run %s)\n\n' "$RUN_ID"
   executed_steps+=("assess")
@@ -207,13 +303,23 @@ fi
 
 if ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
   unanswered=$(_assessment_unanswered_count "${RUN_DIR}/development_plan.md")
-  if [[ "$unanswered" -gt 0 ]]; then
+  assessment_status=$(_assessment_status "${RUN_DIR}/development_plan.md")
+  if [[ "$assessment_status" == "assessment_budget_reached" ]]; then
+    pipeline_status="assessment_budget_reached"
+    _outf '  Assessment reached its interview budget. Next: lumberhack assess --answer --run %s\n\n' "$RUN_ID"
+  elif [[ "$assessment_status" == "assessment_needs_decision" ]]; then
+    pipeline_status="assessment_needs_decision"
+    _outf '  Assessment needs review before downstream planning. Next: lumberhack assess --run %s\n\n' "$RUN_ID"
+  elif [[ "$unanswered" -gt 0 ]]; then
     pipeline_status="assessment_needs_answers"
     _outf '  Assessment needs %s answer(s). Next: lumberhack assess --answer --run %s\n\n' "$unanswered" "$RUN_ID"
+  else
+    pipeline_status="assessment_not_ready"
+    _outf '  Assessment is not validated yet. Next: lumberhack assess --run %s\n\n' "$RUN_ID"
   fi
 fi
 
-if [[ "$pipeline_status" == "assessment_needs_answers" ]]; then
+if [[ "$pipeline_status" == "assessment_needs_answers" || "$pipeline_status" == "assessment_budget_reached" || "$pipeline_status" == "assessment_not_ready" || "$pipeline_status" == "assessment_needs_decision" ]]; then
   skipped_steps+=("delegate" "slice" "ticket" "realign" "apply")
 else
   if _run_is_skipped delegate; then
@@ -298,33 +404,53 @@ skipped_steps_json=$(_json_array "${skipped_steps[@]+"${skipped_steps[@]}"}")
 next_steps=$(_pipeline_next_steps "$pipeline_status" "$RUN_DIR")
 
 if [[ "$json" == "1" ]]; then
-  cat <<EOF
-{
-  "run_id": "$RUN_ID",
-  "concept": "$concept",
-  "run_dir": "$RUN_DIR",
-  "status": "$pipeline_status",
-  "executed_steps": $executed_steps_json,
-  "skipped_steps": $skipped_steps_json,
-  "files": {
-    "project_context": "$(_get_run_file "project_context.md")",
-    "development_plan": ${development_plan_file},
-    "disciplines": ${disciplines_file},
-    "slices": ${slices_file},
-    "slice_flags_json": ${slice_flags_json_file},
-    "slice_flags": ${slice_flags_file},
-    "unapproved_tickets": ${draft_tickets_file},
-    "tickets": ${tickets_file},
-    "ticket_flags_json": ${ticket_flags_json_file},
-    "ticket_flags": ${ticket_flags_file},
-    "realign_flags_json": ${realign_flags_json_file},
-    "realign_flags": ${realign_flags_file},
-    "execution_memory": ${execution_memory_file},
-    "meta": "$(_get_run_file "meta.json")"
-  },
-  "next_steps": "$next_steps"
-}
-EOF
+  jq -n \
+    --arg run_id "$RUN_ID" \
+    --arg concept "$concept" \
+    --arg run_dir "$RUN_DIR" \
+    --arg status "$pipeline_status" \
+    --arg project_context "$(_get_run_file "project_context.md")" \
+    --arg meta "$(_get_run_file "meta.json")" \
+    --arg next_steps "$next_steps" \
+    --argjson executed_steps "$executed_steps_json" \
+    --argjson skipped_steps "$skipped_steps_json" \
+    --argjson development_plan "$development_plan_file" \
+    --argjson disciplines "$disciplines_file" \
+    --argjson slices "$slices_file" \
+    --argjson slice_flags_json "$slice_flags_json_file" \
+    --argjson slice_flags "$slice_flags_file" \
+    --argjson unapproved_tickets "$draft_tickets_file" \
+    --argjson tickets "$tickets_file" \
+    --argjson ticket_flags_json "$ticket_flags_json_file" \
+    --argjson ticket_flags "$ticket_flags_file" \
+    --argjson realign_flags_json "$realign_flags_json_file" \
+    --argjson realign_flags "$realign_flags_file" \
+    --argjson execution_memory "$execution_memory_file" \
+    '{
+      run_id: $run_id,
+      concept: $concept,
+      run_dir: $run_dir,
+      status: $status,
+      executed_steps: $executed_steps,
+      skipped_steps: $skipped_steps,
+      files: {
+        project_context: $project_context,
+        development_plan: $development_plan,
+        disciplines: $disciplines,
+        slices: $slices,
+        slice_flags_json: $slice_flags_json,
+        slice_flags: $slice_flags,
+        unapproved_tickets: $unapproved_tickets,
+        tickets: $tickets,
+        ticket_flags_json: $ticket_flags_json,
+        ticket_flags: $ticket_flags,
+        realign_flags_json: $realign_flags_json,
+        realign_flags: $realign_flags,
+        execution_memory: $execution_memory,
+        meta: $meta
+      },
+      next_steps: $next_steps
+    }'
 else
   print_section "Pipeline complete"
   _outf '  Run ID: %s\n' "$RUN_ID"

@@ -8,6 +8,7 @@ setup() {
   cd "$TEST_PROJECT_DIR"
 
   create_run_fixture 001
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" .lumber-hack/runs/001/tickets.json
   _set_config_var "$CONFIG_FILE" "ADAPTER" "test_ticket_manager"
 }

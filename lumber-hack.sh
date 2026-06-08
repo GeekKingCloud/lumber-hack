@@ -10,6 +10,9 @@
 #   uninstall  | leave    | purge                  — Remove lumber-hack
 #   init       | plant    | boot                   — Initialise .lumber-hack/ in current directory
 #   update     | whet     | patch                  — Update lumber-hack to the latest version
+#   run        | hew      | execute                — Guided full pipeline through apply
+#   check      | inspect  | ping                   — Report run status, issues, and next steps
+#   cancel     | stump    | terminate              — Stop live lumber-hack work recorded for this project
 #   scan       | survey   | probe                  — Step 0: scan codebase and gather requirements
 #   assess     | size     | eval                   — Step 1: analyze scope, questions, and requirements
 #   delegate   | man      | bounce                 — Step 2: break project into disciplines
@@ -17,9 +20,6 @@
 #   ticket     | tag      | map                    — Step 4: generate a draft queue from slices
 #   realign    | stack    | sync                   — Step 5: approve or minimally repair the draft queue
 #   apply      | haul     | load                   — Step 6: import tickets through the selected adapter
-#   run        | hew      | execute                — Full pipeline: steps 0 -> 1 -> 2 -> 3 -> 4 -> 5, then apply
-#   check      | inspect  | ping                   — Report run status, issues, and next steps
-#   cancel     | stump    | terminate              — Stop live lumber-hack work recorded for this project
 #   help       | --help   | -h                     — Print the command menu
 #   version    | --version | -v                    — Print the lumber-hack version
 #
@@ -71,16 +71,16 @@ _show_menu() {
   printf '+--------------------------------------------------+\n'
   printf '\n'
   printf '  0) init       | plant    | boot       — Initialise .lumber-hack/ in current directory\n'
-  printf '  1) scan       | survey   | probe      — Step 0: scan codebase and gather requirements\n'
-  printf '  2) assess     | size     | eval       — Step 1: analyze scope, questions, and requirements\n'
-  printf '  3) delegate   | man      | bounce     — Step 2: break project into disciplines\n'
-  printf '  4) slice      | chop     | seg        — Step 3: create dependency-ordered ticket slices\n'
-  printf '  5) ticket     | tag      | map        — Step 4: generate a draft queue from slices\n'
-  printf '  6) realign    | stack    | sync       — Step 5: approve or minimally repair the draft queue\n'
-  printf '  7) apply      | haul     | load       — Step 6: import tickets through the selected adapter\n'
-  printf '  8) run        | hew      | execute    — Full pipeline (through apply)\n'
-  printf '  9) check      | inspect  | ping       — Report run status, issues, and next steps\n'
-  printf ' 10) cancel     | stump    | terminate  — Stop live lumber-hack work for this project\n'
+  printf '  1) run        | hew      | execute    — Guided full pipeline (through apply)\n'
+  printf '  2) check      | inspect  | ping       — Report run status, issues, and next steps\n'
+  printf '  3) cancel     | stump    | terminate  — Stop live lumber-hack work for this project\n'
+  printf '  4) scan       | survey   | probe      — Step 0: scan codebase and gather requirements\n'
+  printf '  5) assess     | size     | eval       — Step 1: analyze scope, questions, and requirements\n'
+  printf '  6) delegate   | man      | bounce     — Step 2: break project into disciplines\n'
+  printf '  7) slice      | chop     | seg        — Step 3: create dependency-ordered ticket slices\n'
+  printf '  8) ticket     | tag      | map        — Step 4: generate a draft queue from slices\n'
+  printf '  9) realign    | stack    | sync       — Step 5: approve or minimally repair the draft queue\n'
+  printf ' 10) apply      | haul     | load       — Step 6: import tickets through the selected adapter\n'
   printf ' 11) update     | whet     | patch      — Update lumber-hack to the latest version\n'
   printf ' 12) install    |          |            — Install lumber-hack on this machine\n'
   printf ' 13) uninstall  | leave    | purge      — Remove lumber-hack\n'
@@ -91,16 +91,16 @@ _show_menu() {
   printf '\n'
   case "$choice" in
     0|init|plant|boot)             CMD="init"       ;;
-    1|scan|survey|probe)           CMD="scan"       ;;
-    2|assess|size|eval)            CMD="assess"     ;;
-    3|delegate|man|bounce)         CMD="delegate"   ;;
-    4|slice|chop|seg)              CMD="slice"      ;;
-    5|ticket|tag|map)              CMD="ticket"     ;;
-    6|realign|stack|sync)          CMD="realign"    ;;
-    7|apply|haul|load)             CMD="apply"      ;;
-    8|run|hew|execute)             CMD="run"        ;;
-    9|check|inspect|ping)          CMD="check"      ;;
-    10|cancel|stump|terminate)     CMD="cancel"     ;;
+    1|run|hew|execute)             CMD="run"        ;;
+    2|check|inspect|ping)          CMD="check"      ;;
+    3|cancel|stump|terminate)      CMD="cancel"     ;;
+    4|scan|survey|probe)           CMD="scan"       ;;
+    5|assess|size|eval)            CMD="assess"     ;;
+    6|delegate|man|bounce)         CMD="delegate"   ;;
+    7|slice|chop|seg)              CMD="slice"      ;;
+    8|ticket|tag|map)              CMD="ticket"     ;;
+    9|realign|stack|sync)          CMD="realign"    ;;
+    10|apply|haul|load)            CMD="apply"      ;;
     11|update|whet|patch)          CMD="update"     ;;
     12|install)                    CMD="install"    ;;
     13|uninstall|leave|purge)      CMD="uninstall"  ;;

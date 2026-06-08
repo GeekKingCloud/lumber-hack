@@ -163,6 +163,38 @@ EOF
   grep -q '^### Q1$' "$file"
 }
 
+@test "_write_initial_assessment requires explicit validation when no questions are parsed" {
+  response="$(cat <<'EOF'
+## Risks & Unknowns
+
+- The response did not provide parseable questions and did not explicitly validate.
+EOF
+)"
+  file="$TEST_PROJECT_DIR/development_plan.md"
+
+  run _write_initial_assessment "$file" "001" "1" "8" "$response"
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'assessment_needs_decision\t0' ]]
+  grep -q '^- \*\*Status\*\*: assessment_needs_decision$' "$file"
+  run _assessment_is_delegatable "$file"
+  [ "$status" -eq 1 ]
+}
+
+@test "_write_initial_assessment does not treat not validated prose as validated" {
+  response="$(cat <<'EOF'
+## Risks & Unknowns
+
+- This is not validated yet because the implementation boundary is unclear.
+EOF
+)"
+  file="$TEST_PROJECT_DIR/development_plan.md"
+
+  run _write_initial_assessment "$file" "001" "1" "8" "$response"
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'assessment_needs_decision\t0' ]]
+  grep -q '^- \*\*Status\*\*: assessment_needs_decision$' "$file"
+}
+
 @test "_write_initial_assessment stores why and recommended default when present" {
   response="$(cat <<'EOF'
 ## Clarifying Questions
@@ -201,6 +233,30 @@ EOF
 @test "_assessment_is_delegatable accepts the saved validated fixture" {
   run _assessment_is_delegatable "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" 0
   [ "$status" -eq 0 ]
+}
+
+@test "_assessment_is_delegatable rejects budget-reached plans even with no unanswered questions" {
+  file="$TEST_PROJECT_DIR/development_plan.md"
+  cat > "$file" <<'EOF'
+# Development Plan
+
+## Metadata
+- **Run ID**: 001
+- **Iteration**: 8/8
+- **Status**: assessment_budget_reached
+- **Questions**: 1 total, 1 answered
+- **Validated**: false
+
+## Open Questions (Iteration 1)
+
+### Q1
+**Question**: Which path matters?
+**Status**: answered
+**Answer**: The local path.
+EOF
+
+  run _assessment_is_delegatable "$file"
+  [ "$status" -eq 1 ]
 }
 
 @test "_lookup_answer_from_json accepts Q-prefixed keys" {

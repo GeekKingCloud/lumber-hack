@@ -109,7 +109,7 @@ _build_assess_validation_prompt() {
   local development_plan_file="$2"
   local answers_file="$3"
   local iteration="$4"
-  local max_iterations="$5"
+  local round_budget="$5"
 
   {
     [[ -f "${run_dir}/project_context.md" ]] && printf '# Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md")"
@@ -117,16 +117,13 @@ _build_assess_validation_prompt() {
     [[ -f "$development_plan_file" ]] && printf '# Current Development Plan\n\n%s\n\n' "$(_prompt_excerpt "$development_plan_file")"
     [[ -f "$answers_file" ]] && printf '# New Answers from Agent\n\n%s\n\n' "$(_prompt_excerpt "$answers_file")"
     printf '# Downstream Planning Goal\n\n'
-    printf 'Validate whether the remaining unknowns would still materially change discipline selection, slice ordering, dependencies, implementation boundaries, or the first runnable user path.\n'
+    printf 'Validate whether the remaining unknowns would still materially change discipline selection, slice ordering, dependencies, implementation boundaries, the first runnable user path, output behavior, or explicit non-goals.\n'
     printf 'If questions remain, ask all material ones in this iteration and include a recommended default for each.\n'
     printf 'Do not ask generic timeline, staffing, scalability, CI/CD, or process questions unless they are explicitly in scope.\n\n'
     printf '# Instructions\n'
-    printf 'You are on iteration %s/%s. ' "$iteration" "$max_iterations"
-    if [[ "$iteration" -eq "$max_iterations" ]]; then
-      printf 'This is the FINAL iteration. Ask only final critical questions that would still materially change the queue. If clear enough for task breakdown, respond with VALIDATED.\n'
-    else
-      printf 'Based on new answers, either: (1) respond VALIDATED if clear enough for breakdown, OR (2) ask only the remaining high-leverage follow-up questions.\n'
-    fi
+    printf 'You are on assessment round %s with a configured readiness budget of %s rounds. ' "$iteration" "$round_budget"
+    printf 'Based on new answers, either: (1) respond VALIDATED if clear enough for breakdown, OR (2) ask only the remaining high-leverage follow-up questions. '
+    printf 'Do not force validation because the budget is close; the shell will stop cleanly if the budget is reached.\n'
   }
 }
 

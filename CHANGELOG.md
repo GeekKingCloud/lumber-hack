@@ -4,6 +4,9 @@
 
 ### Changes
 
+- Made `run` the documented happy path, with interactive guidance for missing concepts, optional local scan/assess source prompts, and `--scan-from` / `--assess-from` pass-through flags.
+- Replaced the fixed three-round assessment cap with configurable `LUMBERHACK_ASSESS_MAX_ROUNDS` readiness budget. Budget-reached or unvalidated assessments now stop before delegation instead of being treated as ready.
+- Split command documentation into main commands (`run`, `check`, `cancel`) and advanced stage commands for recovery or deliberate manual control.
 - Added lumber-hack command aliases in simple/lumber/cyberpunk groups, including `ticket` as the canonical ticket-generation command with `tag` and `map` aliases.
 - Renamed ticket generation to the canonical `ticket` command, including `ticket-*` run artifacts and status fields.
 - Renamed generated run Markdown artifacts to underscore names (`project_context.md`, `development_plan.md`, and `execution_memory.md`) and added update-time migration for older run folders.
@@ -19,7 +22,7 @@
 - Aligned CLI flag handling with the shared dispatcher contract: `--quiet|-q` remains global, `--json` is command-local for structured-output workflow commands, and the old `-j` JSON alias is rejected.
 - Tightened command parsers so commands that do not intentionally accept concepts, selectors, or filters reject unexpected positional arguments before doing work.
 - Simplified lifecycle commands: `init`, `install`, and `uninstall` no longer expose command-local help or JSON modes, while `update --help` remains for `--walk`.
-- Fixed install/update/uninstall paths to `$HOME/.lumber-hack` and `$HOME/.local/bin`; tests isolate those paths by setting `HOME`.
+- Fixed install/update/uninstall paths to `$HOME/lumber-hack` and `$HOME/.local/bin`; tests isolate those paths by setting `HOME`.
 - Removed hidden lumber-hack ambient environment behavior knobs; runtime behavior now comes from visible CLI flags, `.lumber-hack/config.env`, and standard shell infrastructure.
 - Hardened `.lumber-hack/config.env` loading so project config is parsed as inert key/value data instead of executed as shell code.
 - Stopped `update` from executing a remote installer when the install directory is not a git checkout; it now prints manual reinstall instructions.

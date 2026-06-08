@@ -129,7 +129,7 @@ else
   print_section "Delegation complete"
   _outf '  Run ID: %s\n' "$RUN_ID"
   _outf '  Disciplines identified: %s\n' "$discipline_count"
-  _outf '\n  Assessment states "validated" and "max_iteration_reached" both allow delegation.\n\n'
+  _outf '\n  Assessment state "validated" is required before delegation.\n\n'
   _outf '  File: %s/disciplines.json\n\n' "$RUN_DIR"
   _outf '  Next step: lumberhack slice\n\n'
 fi

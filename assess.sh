@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# assess.sh — Step 1: Iterative assessment with validation (3 iterations max)
+# assess.sh — Step 1: Readiness-based assessment interview
 #
 # Usage:
 #   lumberhack assess [concept]
@@ -81,10 +81,14 @@ fi
 
 development_plan_file="${RUN_DIR}/development_plan.md"
 answers_file="${RUN_DIR}/answers.json"
-max_iterations=3
+assessment_round_budget="${LUMBERHACK_ASSESS_MAX_ROUNDS:-8}"
 future_source_abs=()
 future_sources_json="[]"
 future_sources_prepared=0
+
+if [[ ! "$assessment_round_budget" =~ ^[0-9]+$ || "$assessment_round_budget" -le 0 ]]; then
+  _error "LUMBERHACK_ASSESS_MAX_ROUNDS must be a positive integer"
+fi
 
 for source_path in "${future_source_inputs[@]}"; do
   _scan_require_readable_source "$source_path"
@@ -109,7 +113,7 @@ prepare_future_sources_once() {
 }
 
 run_assess_generation() {
-  print_section "Generating assessment (iteration $iteration/$max_iterations)"
+  print_section "Generating assessment (round $iteration/$assessment_round_budget)"
 
   prepare_future_sources_once
 
@@ -124,7 +128,7 @@ run_assess_generation() {
     llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
   fi
 
-  IFS=$'\t' read -r status new_questions <<< "$(_write_initial_assessment "$development_plan_file" "$RUN_ID" "$iteration" "$max_iterations" "$llm_response" "${RUN_DIR}/project_context.md" "$concept")"
+  IFS=$'\t' read -r status new_questions <<< "$(_write_initial_assessment "$development_plan_file" "$RUN_ID" "$iteration" "$assessment_round_budget" "$llm_response" "${RUN_DIR}/project_context.md" "$concept")"
 
   tmp=$(mktemp)
   jq --arg iteration "$iteration" --arg status "$status" \
@@ -144,7 +148,7 @@ run_assess_answer_cycle() {
   local current_iteration="$iteration"
 
   _require_run_file "development_plan.md" "lumberhack assess --run ${RUN_ID}" > /dev/null
-  print_section "Processing answers (iteration $iteration/$max_iterations)"
+  print_section "Processing answers (round $iteration/$assessment_round_budget)"
   prepare_future_sources_once
 
   if [[ "$answer_strategy" == "assume" ]]; then
@@ -181,11 +185,11 @@ run_assess_answer_cycle() {
 
   questions_total=$(_question_total "$development_plan_file")
   questions_answered=$(_answered_total "$development_plan_file")
-  _sync_assessment_metadata "$development_plan_file" "$iteration" "$max_iterations" "$status" "$questions_total" "$questions_answered"
+  _sync_assessment_metadata "$development_plan_file" "$iteration" "$assessment_round_budget" "$status" "$questions_total" "$questions_answered"
 
   next_iteration=$((iteration + 1))
   SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/ASSESS.md")
-  user_prompt=$(_build_assess_validation_prompt "$RUN_DIR" "$development_plan_file" "$answers_file" "$iteration" "$max_iterations")
+  user_prompt=$(_build_assess_validation_prompt "$RUN_DIR" "$development_plan_file" "$answers_file" "$iteration" "$assessment_round_budget")
 
   if [[ "$quiet" == "1" ]]; then
     _spinner_start "Validating understanding..."
@@ -200,22 +204,27 @@ run_assess_answer_cycle() {
   determined_status="validated"
   current_iteration="$iteration"
 
-  if [[ "$llm_response" != *"VALIDATED"* ]]; then
-    if [[ "$followup_questions" -gt 0 && "$next_iteration" -le "$max_iterations" ]]; then
-      _append_followup_questions "$development_plan_file" "$next_iteration" "$llm_response" "$questions_total" "${RUN_DIR}/project_context.md"
-      determined_status="questions_generated"
-      current_iteration="$next_iteration"
-    elif [[ "$next_iteration" -gt "$max_iterations" ]]; then
-      determined_status="max_iteration_reached"
-      current_iteration="$max_iterations"
+  if ! _assessment_response_is_validated "$llm_response"; then
+    if [[ "$followup_questions" -gt 0 ]]; then
+      if [[ "$next_iteration" -le "$assessment_round_budget" ]]; then
+        _append_followup_questions "$development_plan_file" "$next_iteration" "$llm_response" "$questions_total" "${RUN_DIR}/project_context.md"
+        determined_status="questions_generated"
+        current_iteration="$next_iteration"
+      else
+        _append_followup_questions "$development_plan_file" "$iteration" "$llm_response" "$questions_total" "${RUN_DIR}/project_context.md" "Open Questions (Assessment Budget Reached)"
+        determined_status="assessment_budget_reached"
+        current_iteration="$iteration"
+      fi
+    else
+      determined_status="assessment_needs_decision"
     fi
   fi
 
-  _append_iteration_review "$development_plan_file" "$iteration" "$max_iterations" "$determined_status" "$new_answers_count" "$followup_questions"
+  _append_iteration_review "$development_plan_file" "$iteration" "$assessment_round_budget" "$determined_status" "$new_answers_count" "$followup_questions"
 
   questions_total=$(_question_total "$development_plan_file")
   questions_answered=$(_answered_total "$development_plan_file")
-  _sync_assessment_metadata "$development_plan_file" "$current_iteration" "$max_iterations" "$determined_status" "$questions_total" "$questions_answered"
+  _sync_assessment_metadata "$development_plan_file" "$current_iteration" "$assessment_round_budget" "$determined_status" "$questions_total" "$questions_answered"
 
   tmp=$(mktemp)
   jq --arg iteration "$current_iteration" --arg status "$determined_status" \
@@ -252,7 +261,7 @@ if [[ -n "$assume_mode" ]]; then
       break
     fi
 
-    if [[ "$status" == "max_iteration_reached" ]]; then
+    if [[ "$status" == "assessment_budget_reached" ]]; then
       break
     fi
   done
@@ -269,16 +278,21 @@ if [[ -f "$development_plan_file" ]]; then
 fi
 
 if [[ "$json" == "1" ]]; then
-  next_action="provide answers"
   if _assessment_is_delegatable "$development_plan_file"; then
     next_action="proceed to delegate"
+  elif [[ "$status" == "assessment_budget_reached" ]]; then
+    next_action="answer saved questions or raise LUMBERHACK_ASSESS_MAX_ROUNDS"
+  elif [[ "$status" == "assessment_needs_decision" ]]; then
+    next_action="review development_plan.md and rerun assessment"
+  else
+    next_action="provide answers"
   fi
 
   cat <<EOF
 {
   "run_id": "$RUN_ID",
   "iteration": $iteration,
-  "max_iterations": $max_iterations,
+  "round_budget": $assessment_round_budget,
   "status": "$status",
   "questions_unanswered": $unanswered,
   "development_plan_file": "$development_plan_file",
@@ -291,12 +305,21 @@ EOF
 else
   print_section "Assessment: $status"
   _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Iteration: %s/%s\n' "$iteration" "$max_iterations"
+  _outf '  Round: %s/%s\n' "$iteration" "$assessment_round_budget"
   _outf '  Status: %s\n' "$status"
 
-  if [[ "$status" == "validated" || "$status" == "max_iteration_reached" ]]; then
+  if [[ "$status" == "validated" ]]; then
     _outf '\n  Assessment is ready for delegation.\n'
     _outf '  Next: lumberhack delegate --run %s\n\n' "$RUN_ID"
+  elif [[ "$status" == "assessment_budget_reached" ]]; then
+    _outf '\n  Assessment reached its interview budget before validation.\n'
+    _outf '  Questions remaining: %s\n' "$unanswered"
+    _outf '\n  Next steps:\n'
+    _outf '    lumberhack assess --answer --run %s    # Provide answers\n' "$RUN_ID"
+    _outf '    Increase LUMBERHACK_ASSESS_MAX_ROUNDS in .lumber-hack/config.env if more automatic interview rounds are needed.\n'
+  elif [[ "$status" == "assessment_needs_decision" ]]; then
+    _outf '\n  Assessment did not validate and did not return parseable follow-up questions.\n'
+    _outf '  Review %s and rerun assessment after correcting the context or answers.\n' "$development_plan_file"
   else
     _outf '\n  Questions remaining: %s\n' "$unanswered"
     _outf '\n  Next steps:\n'
@@ -312,8 +335,4 @@ if _assessment_is_delegatable "$development_plan_file"; then
   exit 0
 fi
 
-if [[ "$unanswered" -gt 0 ]]; then
-  exit 1
-fi
-
-exit 0
+exit 1

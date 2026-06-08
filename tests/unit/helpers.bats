@@ -163,12 +163,14 @@ LLM_MODEL="test-model"
 LLM_API_KEY="test-key"
 LUMBERHACK_LLM_TIMEOUT=77
 LUMBERHACK_LLM_DELAY=5
+LUMBERHACK_ASSESS_MAX_ROUNDS=4
 EOF
 
   _load_config "$TEST_PROJECT_DIR"
 
   [[ "$LUMBERHACK_LLM_TIMEOUT" == "77" ]]
   [[ "$LUMBERHACK_LLM_DELAY" == "5" ]]
+  [[ "$LUMBERHACK_ASSESS_MAX_ROUNDS" == "4" ]]
 }
 
 @test "_load_config: treats config.env as inert key-value data" {
@@ -212,6 +214,7 @@ EOF
   [[ "$PIPELINE_TIMEOUT_SCAN" == "1800" ]]
   [[ "$PIPELINE_TIMEOUT_GENERAL" == "900" ]]
   [[ "$PIPELINE_WRAPUP_TIMEOUT_SECONDS" == "120" ]]
+  [[ "$LUMBERHACK_ASSESS_MAX_ROUNDS" == "8" ]]
 }
 
 @test "_config_template: renders designed config from config vars" {
@@ -227,6 +230,7 @@ EOF
   [[ "$result" == *$'CODING_AGENT='* ]]
   [[ "$result" == *"# -- LLM settings"* ]]
   [[ "$result" == *'LLM_URL="https://api.moonshot.ai/v1"'* ]]
+  [[ "$result" == *'LUMBERHACK_ASSESS_MAX_ROUNDS=8'* ]]
   [[ "$result" == *'PIPELINE_WRAPUP_TIMEOUT_SECONDS=120'* ]]
   [[ "$adapter_line" -lt "$llm_line" ]]
 }

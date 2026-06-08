@@ -19,12 +19,21 @@ setup() {
     if [[ "$2" == *"# New Answers from Agent"* ]]; then
       local validation_count_file="${RUN_DIR}/.assessment-validation-count"
       local validation_count=0
+      local validation_followups="${ASSESS_VALIDATION_FOLLOWUPS_BEFORE_VALIDATED:-1}"
       if [[ -f "$validation_count_file" ]]; then
         validation_count=$(cat "$validation_count_file")
       fi
       validation_count=$((validation_count + 1))
       printf '%s' "$validation_count" > "$validation_count_file"
-      if [[ "$validation_count" -eq 1 ]]; then
+      if [[ "${ASSESS_VALIDATION_NOT_VALIDATED_PROSE:-0}" == "1" ]]; then
+        cat <<'EOF'
+## Risks & Unknowns
+
+- This is not validated yet because the first runnable workflow is unclear.
+EOF
+        return 0
+      fi
+      if [[ "$validation_count" -le "$validation_followups" ]]; then
         cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-update-1.md"
       else
         cat <<'EOF'
@@ -48,6 +57,14 @@ VALIDATED
 EOF
       fi
     else
+      if [[ "${ASSESS_INITIAL_NEEDS_DECISION:-0}" == "1" ]]; then
+        cat <<'EOF'
+## Risks & Unknowns
+
+- The model did not validate and did not return parseable questions.
+EOF
+        return 0
+      fi
       cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-initial.md"
     fi
   }
@@ -143,6 +160,15 @@ teardown() {
 
   echo "$output" | jq -e '.run_id' > /dev/null
   echo "$output" | jq -e '.questions_unanswered != null' > /dev/null
+  echo "$output" | jq -e '.round_budget == 8 and (has("max_iterations") | not)' > /dev/null
+}
+
+@test "assess exits nonzero when initial output needs a decision" {
+  run env ASSESS_INITIAL_NEEDS_DECISION=1 bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build unclear app"
+  [ "$status" -eq 1 ]
+
+  grep -q '^- \*\*Status\*\*: assessment_needs_decision$' .lumber-hack/runs/001/development_plan.md
+  jq -e '.status == "assessment_needs_decision"' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "assess --answer records answers and appends follow-up questions" {
@@ -173,10 +199,43 @@ teardown() {
   grep -q '^\*\*Answer\*\*: Assumed answer for question 1$' .lumber-hack/runs/001/development_plan.md
   grep -q '^\*\*Answer\*\*: Assumed answer for question 2$' .lumber-hack/runs/001/development_plan.md
   grep -q '^\*\*Answer\*\*: Assumed answer for question 3$' .lumber-hack/runs/001/development_plan.md
-  grep -q '^## Iteration Review (1/3)$' .lumber-hack/runs/001/development_plan.md
-  grep -q '^## Iteration Review (2/3)$' .lumber-hack/runs/001/development_plan.md
+  grep -q '^## Iteration Review (1/8)$' .lumber-hack/runs/001/development_plan.md
+  grep -q '^## Iteration Review (2/8)$' .lumber-hack/runs/001/development_plan.md
   jq -e '.iteration == 2' .lumber-hack/runs/001/meta.json > /dev/null
   jq -e '.status == "validated"' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
+@test "assess --assume can continue past three rounds until validation" {
+  _set_config_var "$CONFIG_FILE" "LUMBERHACK_ASSESS_MAX_ROUNDS" "5"
+
+  run env ASSESS_VALIDATION_FOLLOWUPS_BEFORE_VALIDATED=3 bash "$LUMBERHACK_DIR/assess.sh" --quiet --assume
+  [ "$status" -eq 0 ]
+
+  grep -q '^## Iteration Review (3/5)$' .lumber-hack/runs/001/development_plan.md
+  grep -q '^## Iteration Review (4/5)$' .lumber-hack/runs/001/development_plan.md
+  jq -e '.iteration == 4' .lumber-hack/runs/001/meta.json > /dev/null
+  jq -e '.status == "validated"' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
+@test "assess --assume stops at assessment budget without becoming delegatable" {
+  _set_config_var "$CONFIG_FILE" "LUMBERHACK_ASSESS_MAX_ROUNDS" "2"
+
+  run env ASSESS_VALIDATION_FOLLOWUPS_BEFORE_VALIDATED=99 bash "$LUMBERHACK_DIR/assess.sh" --quiet --assume
+  [ "$status" -eq 1 ]
+
+  grep -q '^- \*\*Status\*\*: assessment_budget_reached$' .lumber-hack/runs/001/development_plan.md
+  grep -q '^## Open Questions (Assessment Budget Reached)$' .lumber-hack/runs/001/development_plan.md
+  jq -e '.status == "assessment_budget_reached"' .lumber-hack/runs/001/meta.json > /dev/null
+  run bash -lc "source '$LUMBERHACK_DIR/funcs/helpers.sh'; _assessment_is_delegatable '$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md'"
+  [ "$status" -eq 1 ]
+}
+
+@test "assess --assume does not validate on not validated prose" {
+  run env ASSESS_VALIDATION_NOT_VALIDATED_PROSE=1 bash "$LUMBERHACK_DIR/assess.sh" --quiet --assume
+  [ "$status" -eq 1 ]
+
+  grep -q '^- \*\*Status\*\*: assessment_needs_decision$' .lumber-hack/runs/001/development_plan.md
+  jq -e '.status == "assessment_needs_decision"' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "assess --assume passes the assess stage timeout to the coding agent" {

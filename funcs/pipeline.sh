@@ -422,15 +422,24 @@ _pipeline_require_delegate_inputs() {
   fi
 }
 
+_pipeline_require_validated_assessment() {
+  local assessment_file
+
+  assessment_file=$(_require_run_artifact "development_plan.md" "lumberhack assess")
+  if ! _assessment_is_delegatable "$assessment_file"; then
+    _error "Assessment is not ready for downstream planning. Run: lumberhack assess --run ${RUN_ID}"
+  fi
+}
+
 _pipeline_require_slice_inputs() {
   _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
+  _pipeline_require_validated_assessment
   _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
 }
 
 _pipeline_require_ticket_inputs() {
   _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
+  _pipeline_require_validated_assessment
   _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
   _pipeline_require_json_artifact "slices.json" "lumberhack slice" "array" > /dev/null
   _pipeline_require_json_artifact "slice-flags.json" "lumberhack slice" "array" > /dev/null
@@ -440,7 +449,7 @@ _pipeline_require_realign_inputs() {
   local draft_queue_path=""
 
   _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
+  _pipeline_require_validated_assessment
   _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
   _pipeline_require_json_artifact "slices.json" "lumberhack slice" "array" > /dev/null
   draft_queue_path=$(_get_draft_tickets_file)
@@ -455,6 +464,7 @@ _pipeline_require_realign_inputs() {
 }
 
 _pipeline_require_apply_inputs() {
+  _pipeline_require_validated_assessment
   _pipeline_require_json_artifact "tickets.json" "lumberhack realign" "array" > /dev/null
 }
 
@@ -464,6 +474,12 @@ _pipeline_next_steps() {
 
   if [[ "$pipeline_status" == "assessment_needs_answers" ]]; then
     printf 'Answer questions with lumberhack assess --answer --run %s' "${RUN_ID}"
+  elif [[ "$pipeline_status" == "assessment_budget_reached" ]]; then
+    printf 'Answer saved questions with lumberhack assess --answer --run %s or raise LUMBERHACK_ASSESS_MAX_ROUNDS' "${RUN_ID}"
+  elif [[ "$pipeline_status" == "assessment_not_ready" ]]; then
+    printf 'Continue assessment with lumberhack assess --run %s' "${RUN_ID}"
+  elif [[ "$pipeline_status" == "assessment_needs_decision" ]]; then
+    printf 'Review development_plan.md and rerun lumberhack assess --run %s' "${RUN_ID}"
   elif [[ -f "${run_dir}/slices.json" && ! -f "$(_get_draft_tickets_file "$RUN_ID")" ]]; then
     printf 'Review slices in %s/slices.json or run lumberhack ticket --run %s' "$run_dir" "${RUN_ID}"
   elif [[ -f "${run_dir}/unapproved_tickets.json" && ! -f "${run_dir}/tickets.json" ]]; then

@@ -11,7 +11,7 @@
 set -euo pipefail
 
 REPO="https://github.com/GeekKingCloud/lumber-hack.git"
-INSTALL_DIR="$HOME/.lumber-hack"
+INSTALL_DIR="$HOME/lumber-hack"
 BIN_DIR="$HOME/.local/bin"
 quiet=0
 

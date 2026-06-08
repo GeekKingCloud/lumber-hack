@@ -9,6 +9,7 @@ setup() {
   MOCK_BIN_DIR=$(create_mock_coding_agent)
   _set_config_var "$CONFIG_FILE" "ADAPTER" "test_ticket_manager"
   _set_config_var "$CONFIG_FILE" "LUMBERHACK_LLM_TIMEOUT" "2"
+  _set_config_var "$CONFIG_FILE" "LUMBERHACK_ASSESS_MAX_ROUNDS" "8"
   _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_SCAN" "30"
   _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_ASSESS" "30"
   _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_DELEGATE" "30"
@@ -25,6 +26,10 @@ setup() {
     local user_prompt="$2"
 
     if [[ "$user_prompt" == *"# New Answers from Agent"* ]]; then
+      if [[ "${RUN_ASSESS_BUDGET_FOLLOWUP:-0}" == "1" ]]; then
+        cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-update-1.md"
+        return 0
+      fi
       cat <<'EOF'
 VALIDATED
 
@@ -93,6 +98,15 @@ EOF
       return 0
     fi
 
+    if [[ "${RUN_ASSESS_INITIAL_NEEDS_DECISION:-0}" == "1" ]]; then
+      cat <<'EOF'
+## Risks & Unknowns
+
+- The model did not validate and did not return parseable questions.
+EOF
+      return 0
+    fi
+
     cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-initial.md"
   }
   _llm_stream() {
@@ -148,6 +162,79 @@ seed_ready_run() {
   [[ $(echo "$output" | jq -r '.executed_steps | join(",")') == "scan,assess" ]]
   [[ $(echo "$output" | jq -r '.skipped_steps | join(",")') == "delegate,slice,ticket,realign,apply" ]]
   [[ -f ".lumber-hack/runs/001/development_plan.md" ]]
+  [[ ! -f ".lumber-hack/runs/001/disciplines.json" ]]
+}
+
+@test "run non-interactive without a concept errors before scan creates a run" {
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json
+  [ "$status" -eq 1 ]
+
+  [[ "$output" == *"run needs a concept for assessment in non-interactive mode"* ]]
+  [[ -z "$(find .lumber-hack/runs -mindepth 1 -maxdepth 1 -type d 2>/dev/null)" ]]
+}
+
+@test "run json output escapes free-form concepts" {
+  concept='Build "quoted" app \ path'
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json "$concept"
+  [ "$status" -eq 0 ]
+
+  printf '%s\n' "$output" | jq -e --arg concept "$concept" '.concept == $concept' > /dev/null
+}
+
+@test "run passes scan and assess source paths to the right stages" {
+  mkdir -p docs designs
+  printf '# Current Architecture\n\nUse local files.\n' > docs/current.md
+  printf '# Target UX\n\nUse a review queue.\n' > designs/target.md
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json --scan-from docs --assess-from designs "Build sourced app"
+  if [[ "$status" -ne 0 ]]; then
+    find .lumber-hack/runs/001/logs -maxdepth 1 -type f -print -exec tail -80 {} \; 2>/dev/null || true
+  fi
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.status') == "assessment_needs_answers" ]]
+  jq -e 'length == 1' .lumber-hack/runs/001/project-context/references.json > /dev/null
+  jq -e 'length == 1' .lumber-hack/runs/001/spec/references.json > /dev/null
+  grep -q "Future-State Source Material" .lumber-hack/runs/001/spec/source_context.md
+}
+
+@test "run rejects scan sources when scan will not execute" {
+  seed_ready_run
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run --run latest --scan-from docs "Build test app"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"--scan-from can only be used when run will execute scan"* ]]
+}
+
+@test "run rejects assess sources when assess is skipped" {
+  seed_ready_run
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run --run latest --skip scan,assess --assess-from designs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"--assess-from can only be used when run will execute assess"* ]]
+}
+
+@test "run stops after assess when the assessment budget is reached" {
+  _set_config_var "$CONFIG_FILE" "LUMBERHACK_ASSESS_MAX_ROUNDS" "1"
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" RUN_ASSESS_BUDGET_FOLLOWUP=1 bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json --assume "Build test app"
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.status') == "assessment_budget_reached" ]]
+  [[ $(echo "$output" | jq -r '.executed_steps | join(",")') == "scan,assess" ]]
+  [[ $(echo "$output" | jq -r '.skipped_steps | join(",")') == "delegate,slice,ticket,realign,apply" ]]
+  [[ ! -f ".lumber-hack/runs/001/disciplines.json" ]]
+  jq -e '.status == "assessment_budget_reached"' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
+@test "run stops cleanly when assessment needs a decision" {
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" RUN_ASSESS_INITIAL_NEEDS_DECISION=1 bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json "Build unclear app"
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.status') == "assessment_needs_decision" ]]
+  [[ $(echo "$output" | jq -r '.executed_steps | join(",")') == "scan,assess" ]]
+  [[ $(echo "$output" | jq -r '.skipped_steps | join(",")') == "delegate,slice,ticket,realign,apply" ]]
   [[ ! -f ".lumber-hack/runs/001/disciplines.json" ]]
 }
 
