@@ -383,6 +383,7 @@ setup_test_lh_install() {
   mkdir -p "$TEST_LH_INSTALL_DIR"
 
   find "$LUMBERHACK_REPO_DIR" -maxdepth 1 -type f \( -name '*.sh' -o -name 'VERSION' \) -exec cp {} "$TEST_LH_INSTALL_DIR/" \;
+  chmod +x "$TEST_LH_INSTALL_DIR"/*.sh
   cp -R "$LUMBERHACK_REPO_DIR/funcs" "$TEST_LH_INSTALL_DIR/"
   cp -R "$LUMBERHACK_REPO_DIR/prompts" "$TEST_LH_INSTALL_DIR/"
   mkdir -p "$TEST_LH_INSTALL_DIR/tests"
