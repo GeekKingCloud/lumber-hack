@@ -13,7 +13,7 @@ LH_RUN_LOCK_FILE=""
 LH_RUN_LOCK_OWNER_PID=""
 LH_RUN_LOCKED_RUN_ID=""
 
-# --- Run Artifact Migration --------------------------------------------------
+# ── Run Artifact Migration ────────────────────────────────────────────────────
 # V1 uses underscore names for generated Markdown artifacts. These helpers keep
 # existing pre-v1 run folders usable while ensuring new paths are canonical.
 _run_artifact_canonical_name() {
@@ -53,7 +53,7 @@ _migrate_all_run_artifacts() {
     _migrate_run_artifacts "$run_dir"
   done
 }
-# --- Run ID generation -------------------------------------------------------
+# ── Run ID generation ─────────────────────────────────────────────────────────
 # Existing and aborted run IDs both reserve their number so retries never reuse
 # a run ID that already appeared in user-visible history.
 _existing_run_ids() {
@@ -279,7 +279,7 @@ _acquire_run_lock() {
   LH_RUN_LOCKED_RUN_ID="$run_id"
 }
 
-# --- Run Setup --------------------------------------------------------------
+# ── Run Setup ─────────────────────────────────────────────────────────────────
 # Create run directory structure and metadata
 # Sets RUN_ID and RUN_DIR environment variables
 _setup_run() {
@@ -312,7 +312,7 @@ EOF
   
 }
 
-# --- Use Latest Run ----------------------------------------------------------
+# ── Use Latest Run ────────────────────────────────────────────────────────────
 # Find and use the latest run directory
 # Sets RUN_ID and RUN_DIR to the latest run
 _use_latest_run() {
@@ -358,7 +358,7 @@ _use_run() {
   _acquire_run_lock "$RUN_ID" "$RUN_DIR"
 }
 
-# --- Get Run Directory -------------------------------------------------------
+# ── Get Run Directory ─────────────────────────────────────────────────────────
 # Resolve path to a specific run
 # Usage: _get_run_dir <run_id>
 # Returns: absolute path to run directory

@@ -4,11 +4,16 @@
 # Usage:
 #   lumberhack check [latest|RUN_ID] [options]
 #
+# Aliases: inspect, ping
+#
 # Options:
+#   --fix              Reuse or create the check report, then ask the coding agent to attempt a fix
+#
+# Options (Output):
 #   --json             Emit machine-readable output
 #   --quiet|-q         Suppress human-readable output
-#   --fix              Reuse or create the check report, then ask the coding agent to attempt a fix
 
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 LUMBERHACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -67,6 +67,50 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - Command-local flag behavior belongs in `tests/unit/cli_flags.bats`: `--json` is only for structured-output workflow commands, and `-j` is rejected everywhere.
 - Public config boundary coverage belongs in `tests/unit/public_config_boundaries.bats`. Production behavior must not be controlled by ambient `LH_*`, `LUMBERHACK_RUN_ID`, or `LUMBERHACK_DEP_*` values.
 
+## Unit Test Ownership
+
+- `tests/unit/adapter_boundaries.bats` owns core/adapter separation and adapter fixture boundaries.
+- `tests/unit/adapter_registry.bats` owns adapter registry discovery and selection helpers.
+- `tests/unit/apply.bats` owns ticket import preflight, adapter invocation, and apply history behavior.
+- `tests/unit/assess.bats` owns assessment rounds, source ingestion, named-reference research, answers, and budget stopping.
+- `tests/unit/assessment_helpers.bats` owns development-plan parsing, metadata, answers, and assessment helper contracts.
+- `tests/unit/cancel.bats` owns live-process cancellation, lock cleanup, and cancel JSON/human output.
+- `tests/unit/check.bats` owns run status reporting, repair-report generation, and check fix routing.
+- `tests/unit/cli_flags.bats` owns public flag boundaries, JSON flag placement, and rejected shorthand.
+- `tests/unit/coding_agent.bats` owns coding-agent adapter loading, task invocation, timeout handling, and prompt handoff.
+- `tests/unit/delegate.bats` owns discipline generation and delegate output contracts.
+- `tests/unit/dependency_registry.bats` owns dependency lookup and missing-tool reporting.
+- `tests/unit/example_layout.bats` owns the shipped `.lumber-hack.example` run fixture layout.
+- `tests/unit/execution_context.bats` owns generated execution memory and downstream planning context.
+- `tests/unit/fixtures.bats` owns fixture shape, provenance markers, and fixture refresh assumptions.
+- `tests/unit/helpers.bats` owns bootstrap helpers, config loading, path resolution, and shared error handling.
+- `tests/unit/init.bats` owns project initialization, example config seeding, and `.gitignore` setup.
+- `tests/unit/install.bats` owns installer wrappers, command aliases, and install-path behavior.
+- `tests/unit/llm.bats` owns LLM config validation, request handling, JSON extraction, delay, and timeout config.
+- `tests/unit/lumber-hack.bats` owns dispatcher help, aliases, version output, menu dispatch, and command routing.
+- `tests/unit/package.bats` owns package metadata, bin entries, tarball contents, and npm/Bun launcher smoke.
+- `tests/unit/pipeline.bats` owns stage prerequisites, pipeline sequencing, and timeout budget lookup.
+- `tests/unit/prints.bats` owns human output helpers, quiet mode, and terminal formatting.
+- `tests/unit/process_registry.bats` owns process registry files, stale process detection, and cleanup records.
+- `tests/unit/project_lock.bats` owns command lock acquisition, contention reporting, and stale lock cleanup.
+- `tests/unit/prompt_context.bats` owns prompt assembly for scan, assess, delegate, slice, ticket, realign, and execution memory.
+- `tests/unit/prompts.bats` owns prompt asset presence and task prompt contract checks.
+- `tests/unit/public_config_boundaries.bats` owns public config names and rejection of hidden ambient env controls.
+- `tests/unit/realign_heuristics.bats` owns deterministic realign repair and flag heuristics.
+- `tests/unit/realign.bats` owns realign command behavior, review output, approval gates, and final queue writing.
+- `tests/unit/run.bats` owns guided pipeline control, skip/resume behavior, source routing, and run JSON summaries.
+- `tests/unit/runs.bats` owns run id allocation, latest-run resolution, artifact migration, and run directory helpers.
+- `tests/unit/scan_context.bats` owns scan source context preservation, reference indexing, and scan prompt inputs.
+- `tests/unit/scan.bats` owns scan command behavior, project context updates, metadata, and JSON output.
+- `tests/unit/slice.bats` owns slice generation, discipline filters, repair loops, and slice flags.
+- `tests/unit/ticket.bats` owns draft ticket generation, filters, repair loops, and ticket contract failures.
+- `tests/unit/tickets.bats` owns ticket schema validation, canonicalization, and merge helpers.
+- `tests/unit/uninstall.bats` owns uninstall cleanup and wrapper removal.
+- `tests/unit/update.bats` owns self-update guidance, project sync, config key migration, and runtime layout migration.
+- `tests/unit/adapters/coding_agents/claude/claude.bats` owns Claude coding-agent adapter command construction.
+- `tests/unit/adapters/coding_agents/codex/codex.bats` owns Codex coding-agent adapter command construction.
+- `tests/unit/adapters/ticket_managers/atoshell/atoshell.bats` owns Atoshell ticket-manager adapter import/export behavior.
+
 ## Conventions
 
 - Use `tests/helpers/setup.bash` to create isolated temp projects.

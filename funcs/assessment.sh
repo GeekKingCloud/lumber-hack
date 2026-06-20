@@ -537,7 +537,7 @@ _apply_answers_from_json() {
   printf '%s' "$applied"
 }
 
-# -- Answer assumption ---------------------------------------------------------
+# ── Answer assumption ─────────────────────────────────────────────────────────
 # Non-interactive runs can ask the configured coding agent to fill unanswered
 # assessment questions. The result is normalized to the same answers.json shape
 # used by manual answer files so the rest of the cycle has one path.
@@ -649,7 +649,7 @@ _append_followup_questions() {
   } >> "$file"
 }
 
-# -- Development-plan writers --------------------------------------------------
+# ── Development-plan writers ──────────────────────────────────────────────────
 # These functions rewrite only the structured metadata/questions sections; raw
 # assessment analysis remains markdown so later prompts can preserve context.
 _read_assessment_state() {

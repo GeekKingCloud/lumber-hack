@@ -1,9 +1,7 @@
 #!/usr/bin/env bats
 # tests/unit/adapters/ticket_managers/atoshell/atoshell.bats — integration tests for atoshell adapter
 
-# -----------------------------------------------------------------------------
-# Setup / Teardown
-# -----------------------------------------------------------------------------
+# ── Setup / Teardown ──────────────────────────────────────────────────────────
 
 setup() {
   TEST_PROJECT_DIR="$(mktemp -d)"
@@ -24,9 +22,7 @@ teardown() {
   [[ -n "$TEST_PROJECT_DIR" ]] && rm -rf "$TEST_PROJECT_DIR"
 }
 
-# -----------------------------------------------------------------------------
-# Test Helpers
-# -----------------------------------------------------------------------------
+# ── Test Helpers ──────────────────────────────────────────────────────────────
 
 create_test_tickets() {
   cat > .lumber-hack/runs/001/tickets.json << 'EOF'
@@ -86,9 +82,7 @@ write_adapter_request() {
   printf '%s\n' "$request_file"
 }
 
-# -----------------------------------------------------------------------------
-# Happy Path Tests
-# -----------------------------------------------------------------------------
+# ── Happy Path Tests ──────────────────────────────────────────────────────────
 
 @test "atoshell adapter: reports operational capabilities only for initialized projects" {
   run bash "$RUNNER" --capabilities "$TEST_PROJECT_DIR"
@@ -207,9 +201,7 @@ write_adapter_request() {
   echo "$output" | grep -q '"tickets_created": 0'
 }
 
-# -----------------------------------------------------------------------------
-# Error Handling Tests
-# -----------------------------------------------------------------------------
+# ── Error Handling Tests ──────────────────────────────────────────────────────
 
 @test "atoshell adapter: handles missing atoshell CLI gracefully" {
   export PATH="/usr/bin:/bin"

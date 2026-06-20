@@ -168,7 +168,7 @@ _config_template() {
 # or machine-specific adapter selections. Shared run artifacts live under
 # .lumber-hack/runs/ and can be reviewed separately.
 
-# -- Adapters -----------------------------------------------------------------
+# ── Adapters ──────────────────────────────────────────────────────────────────
 # Ticket-manager adapter used by \`lumberhack apply\`.
 # Available: ${ticket_manager_adapters:-none found}
 ADAPTER=${ADAPTER}
@@ -178,7 +178,7 @@ ADAPTER=${ADAPTER}
 # Available: ${coding_agent_adapters:-none found}
 CODING_AGENT=${CODING_AGENT}
 
-# -- LLM settings -------------------------------------------------------------
+# ── LLM settings ──────────────────────────────────────────────────────────────
 # OpenAI-compatible endpoint. Works with OpenAI, Moonshot, Ollama, LM Studio,
 # and any provider that exposes the OpenAI chat completions API shape.
 LLM_URL="${LLM_URL}"
@@ -197,7 +197,7 @@ LUMBERHACK_LLM_DELAY=${LUMBERHACK_LLM_DELAY}
 # decision instead of continuing automatically.
 LUMBERHACK_ASSESS_MAX_ROUNDS=${LUMBERHACK_ASSESS_MAX_ROUNDS}
 
-# -- Ticket size guidance -----------------------------------------------------
+# ── Ticket size guidance ──────────────────────────────────────────────────────
 # These are execution-time budgets used when lumber-hack asks agents to size work.
 TIMEOUT_XS=${TIMEOUT_XS}
 TIMEOUT_S=${TIMEOUT_S}
@@ -205,7 +205,7 @@ TIMEOUT_M=${TIMEOUT_M}
 TIMEOUT_L=${TIMEOUT_L}
 TIMEOUT_XL=${TIMEOUT_XL}
 
-# -- Pipeline command budgets -------------------------------------------------
+# ── Pipeline command budgets ──────────────────────────────────────────────────
 # Stage-level soft timeouts for full pipeline execution.
 PIPELINE_TIMEOUT_SCAN=${PIPELINE_TIMEOUT_SCAN}
 PIPELINE_TIMEOUT_ASSESS=${PIPELINE_TIMEOUT_ASSESS}
@@ -259,7 +259,7 @@ _sync_config_vars() {
   local missing_lines=()
 
   while IFS= read -r line; do
-    [[ -z "$line" ]] && continue
+    [[ "$line" =~ ^[A-Z0-9_]+= ]] || continue
     key="${line%%=*}"
     [[ -z "$key" ]] && continue
 
@@ -271,7 +271,7 @@ _sync_config_vars() {
   [[ "${#missing_lines[@]}" -gt 0 ]] || return 0
 
   {
-    printf '\n# -- Added by lumber-hack update ----------------------------------------------\n'
+    printf '\n# ── Added by lumber-hack update ──────────────────────────────────────────────\n'
     printf '# Missing keys from the current config template. Existing comments and\n'
     printf '# project-specific values above are preserved.\n'
     printf '%s\n' "${missing_lines[@]}"

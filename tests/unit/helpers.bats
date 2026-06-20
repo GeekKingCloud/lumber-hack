@@ -5,7 +5,7 @@
 
 load '../helpers/setup.bash'
 
-# -- Setup ---------------------------------------------------------------------
+# ── Setup ─────────────────────────────────────────────────────────────────────
 setup() {
   setup_project
   
@@ -15,7 +15,7 @@ setup() {
   cd "$TEST_PROJECT_DIR"
 }
 
-# -- Config Loading ------------------------------------------------------------
+# ── Config Loading ────────────────────────────────────────────────────────────
 
 @test "_load_config: loads from .lumber-hack/config.env" {
   # Call directly so env vars are set in the current shell
@@ -65,7 +65,7 @@ setup() {
   [[ -d "$LH_DIR" ]]
 }
 
-# -- Error Handling ------------------------------------------------------------
+# ── Error Handling ────────────────────────────────────────────────────────────
 
 @test "_error: prints error message and exits" {
   run bash -c 'source "$0"; _error "Test error message"' "$LUMBERHACK_DIR/funcs/helpers.sh"
@@ -85,7 +85,7 @@ setup() {
   [[ "$output" == *"Error: Another test error"* ]]
 }
 
-# -- Run-Based File Paths ------------------------------------------------------
+# ── Run-Based File Paths ──────────────────────────────────────────────────────
 
 @test "_get_run_dir: returns run directory path" {
   # Create a run first
@@ -131,7 +131,7 @@ setup() {
   [[ "$output" == */"runs/$first_id/test.md" ]]
 }
 
-# -- Path Resolution -----------------------------------------------------------
+# ── Path Resolution ───────────────────────────────────────────────────────────
 
 @test "_resolve_project: finds .lumber-hack in current directory" {
   # Already in test project which has .lumber-hack
@@ -219,16 +219,16 @@ EOF
 
 @test "_config_template: renders designed config from config vars" {
   result="$(_config_template)"
-  adapter_line=$(printf '%s\n' "$result" | grep -n '^# -- Adapters' | cut -d: -f1)
-  llm_line=$(printf '%s\n' "$result" | grep -n '^# -- LLM settings' | cut -d: -f1)
+  adapter_line=$(printf '%s\n' "$result" | grep -n '^# ── Adapters' | cut -d: -f1)
+  llm_line=$(printf '%s\n' "$result" | grep -n '^# ── LLM settings' | cut -d: -f1)
 
   [[ "$result" == *"# .lumber-hack/config.env - lumber-hack project configuration"* ]]
-  [[ "$result" == *$'# -- Adapters'* ]]
+  [[ "$result" == *$'# ── Adapters'* ]]
   [[ "$result" == *'Available: atoshell, clickup, github-projects, jira'* ]]
   [[ "$result" == *$'ADAPTER=\n'* ]]
   [[ "$result" == *'Available: claude, codex'* ]]
   [[ "$result" == *$'CODING_AGENT='* ]]
-  [[ "$result" == *"# -- LLM settings"* ]]
+  [[ "$result" == *"# ── LLM settings"* ]]
   [[ "$result" == *'LLM_URL="https://api.moonshot.ai/v1"'* ]]
   [[ "$result" == *'LUMBERHACK_ASSESS_MAX_ROUNDS=8'* ]]
   [[ "$result" == *'PIPELINE_WRAPUP_TIMEOUT_SECONDS=120'* ]]
@@ -292,7 +292,7 @@ EOF
   [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$CONFIG_FILE")" == "1" ]]
 }
 
-# -- Cleanup -------------------------------------------------------------------
+# ── Cleanup ───────────────────────────────────────────────────────────────────
 teardown() {
   teardown_project
 }

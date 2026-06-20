@@ -7,20 +7,24 @@
 #   lumberhack assess --answer
 #   lumberhack assess --assume
 #
+# Aliases: size, eval
+#
 # Options:
 #   --from <path>      Use a file or folder as future-state/spec source material; repeat for multiple sources
 #   --form <path>      Alias for --from
 #   --answer           Provide answers (reads from answers.json or prompts interactively)
 #   --assume           Have a coding agent answer unanswered questions automatically
 #   --run <id|latest>  Use a specific run instead of the latest run
+#
+# Options (Output):
 #   --json             Output in JSON format
 #
-# -- Setup ---------------------------------------------------------------------
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# -- Parse flags ---------------------------------------------------------------
+# ── Parse flags ───────────────────────────────────────────────────────────────
 answer_mode=""
 assume_mode=""
 run_selector=""
@@ -72,7 +76,7 @@ _setup
 _configure_output_mode "$quiet" "$json"
 _acquire_project_command_lock "assess"
 
-# -- Resolve target run --------------------------------------------------------
+# ── Resolve target run ────────────────────────────────────────────────────────
 _use_run "${run_selector:-latest}"
 _pipeline_require_assess_inputs
 if [[ -z "$concept" && -f "${RUN_DIR}/meta.json" ]]; then
@@ -289,7 +293,7 @@ else
   run_assess_generation
 fi
 
-# -- Report status -------------------------------------------------------------
+# ── Report status ─────────────────────────────────────────────────────────────
 unanswered=0
 if [[ -f "$development_plan_file" ]]; then
   unanswered=$(_assessment_unanswered_count "$development_plan_file")

@@ -7,6 +7,8 @@
 #   lumberhack run --scan-from docs --assess-from designs [concept]
 #   lumberhack run --skip scan,assess delegate [concept]
 #
+# Aliases: hew, execute
+#
 # Options:
 #   --run <id|latest>  Resume an existing run instead of creating a new one
 #   --skip <stages>    Skip existing stages; accepts comma and space separated stage names
@@ -14,8 +16,11 @@
 #   --assess-from <path>
 #                      Add local future-state source material for assess; repeat for multiple sources
 #   --assume           Let assess auto-answer its own questions with a coding agent
+#
+# Options (Output):
 #   --json             Output JSON with file paths and executed/skipped steps
 
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"

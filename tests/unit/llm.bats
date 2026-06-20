@@ -7,7 +7,7 @@
 load '../helpers/setup.bash'
 bats_require_minimum_version 1.5.0
 
-# -- Setup ---------------------------------------------------------------------
+# ── Setup ─────────────────────────────────────────────────────────────────────
 setup() {
   setup_project
   
@@ -33,7 +33,7 @@ CONFIG
   _load_config "$TEST_PROJECT_DIR"
 }
 
-# -- Config Validation ---------------------------------------------------------
+# ── Config Validation ─────────────────────────────────────────────────────────
 
 
 @test "validate llm config: succeeds with valid config" {
@@ -114,7 +114,7 @@ CONFIG
   [ "$status" -eq 1 ]
 }
 
-# -- LLM Call Tests (Stubbed) --------------------------------------------------
+# ── LLM Call Tests (Stubbed) ──────────────────────────────────────────────────
 
 
 @test "llm call: successfully returns content from stub" {
@@ -171,7 +171,7 @@ CONFIG
   [ "$result" = "Success" ]
 }
 
-# -- HTTP Error Handling -------------------------------------------------------
+# ── HTTP Error Handling ───────────────────────────────────────────────────────
 
 
 @test "llm call: handles HTTP errors gracefully" {
@@ -201,7 +201,7 @@ CONFIG
   [[ "$result" == "error handled" || "$result" == "[]" ]]
 }
 
-# -- JSON Extraction -----------------------------------------------------------
+# ── JSON Extraction ───────────────────────────────────────────────────────────
 
 
 @test "llm extract json: extracts JSON from markdown code blocks" {
@@ -278,7 +278,7 @@ Here is the actual corrected result:
   echo "$output" | jq -e '.ticket.id == 7 and .flags == []' > /dev/null
 }
 
-# -- Rate Limiting -------------------------------------------------------------
+# ── Rate Limiting ─────────────────────────────────────────────────────────────
 
 @test "Rate limiting: respects LUMBERHACK_LLM_DELAY" {
   LUMBERHACK_LLM_DELAY=1
@@ -318,7 +318,7 @@ Here is the actual corrected result:
   [ "$result" = "quick response" ]
 }
 
-# -- Timeout Configuration -----------------------------------------------------
+# ── Timeout Configuration ─────────────────────────────────────────────────────
 
 @test "Timeout: respects LUMBERHACK_LLM_TIMEOUT" {
   # Set a very short timeout
@@ -347,7 +347,7 @@ Here is the actual corrected result:
   [[ "$LUMBERHACK_LLM_TIMEOUT" == "300" ]]
 }
 
-# -- Configuration Persistence -------------------------------------------------
+# ── Configuration Persistence ─────────────────────────────────────────────────
 
 @test "Config: loads from .lumber-hack/config.env" {
   # Config should be loaded from test project
@@ -369,7 +369,7 @@ Here is the actual corrected result:
   _load_config "$TEST_PROJECT_DIR"
 }
 
-# -- Cleanup -------------------------------------------------------------------
+# ── Cleanup ───────────────────────────────────────────────────────────────────
 teardown() {
   teardown_project
   # Reset any modified globals

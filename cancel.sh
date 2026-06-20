@@ -4,10 +4,13 @@
 # Usage:
 #   lumberhack cancel [--json] [--quiet|-q]
 #
-# Options:
+# Aliases: stump, terminate
+#
+# Options (Output):
 #   --json      Output one machine-readable summary object
 #   --quiet|-q  Suppress human-readable output
 
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"

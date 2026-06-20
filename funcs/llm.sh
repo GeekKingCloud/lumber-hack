@@ -14,7 +14,7 @@ _LLM_SH_LOADED=1
 #   LLM_MODEL     — Model identifier supported by the configured endpoint
 #   LLM_API_KEY   — Bearer token
 
-# -- Configuration -------------------------------------------------------------
+# ── Configuration ─────────────────────────────────────────────────────────────
 # LLM call timeout in seconds. `_load_config` applies project config values.
 LUMBERHACK_LLM_TIMEOUT="${LUMBERHACK_LLM_TIMEOUT:-180}"
 
@@ -26,7 +26,7 @@ LUMBERHACK_LLM_DELAY="${LUMBERHACK_LLM_DELAY:-0}"
 _LH_LLM_RETRIES=2
 _LH_LLM_RETRY_DELAY=5
 
-# -- Validation ----------------------------------------------------------------
+# ── Validation ────────────────────────────────────────────────────────────────
 _is_local_url() {
   [[ "${LLM_URL:-}" =~ ^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?(/|$) ]]
 }

@@ -216,7 +216,7 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  first_added_count=$(grep -c '^# -- Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env")
+  first_added_count=$(grep -c '^# ── Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env")
 
   run env \
     HOME="$UPDATE_HOME" \
@@ -224,7 +224,7 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  second_added_count=$(grep -c '^# -- Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env")
+  second_added_count=$(grep -c '^# ── Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env")
   [[ "$first_added_count" -eq "$second_added_count" ]]
   [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
   [[ "$(grep -c '^CODING_AGENT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]

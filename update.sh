@@ -4,15 +4,17 @@
 # Usage:
 #   lumberhack update [options]
 #
+# Aliases: whet, patch
+#
 # Options:
 #   --walk  Search parent directories for a project to sync (default: current dir only)
 
-# -- Setup ---------------------------------------------------------------------
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# -- Help and output mode ------------------------------------------------------
+# ── Help and output mode ──────────────────────────────────────────────────────
 quiet=0
 walk=false
 
@@ -23,7 +25,7 @@ _is_package_install() {
   [[ -f "$LUMBERHACK_DIR/package.json" && ! -d "$LUMBERHACK_DIR/.git" ]]
 }
 
-# -- Parse flags ---------------------------------------------------------------
+# ── Parse flags ───────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --walk)
@@ -47,7 +49,7 @@ _configure_output_mode "$quiet" 0
 
 print_banner "lumber-hack — update"
 
-# -- Phase 1: CLI self-update --------------------------------------------------
+# ── Phase 1: CLI self-update ──────────────────────────────────────────────────
 _outf '  Phase 1: CLI update\n\n'
 
 if _is_package_install; then
@@ -79,7 +81,7 @@ else
   printf '         Re-run manually: curl -fsSL %s | bash\n\n' "$INSTALLER_URL" >&2
 fi
 
-# -- Phase 2: Project sync -----------------------------------------------------
+# ── Phase 2: Project sync ─────────────────────────────────────────────────────
 _outf '  Phase 2: Project sync\n\n'
 
 # Find project root — current dir only by default; walk upward if --walk was passed

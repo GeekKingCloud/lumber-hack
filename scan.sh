@@ -4,15 +4,21 @@
 # Usage:
 #   lumberhack scan [options]
 #
+# Aliases: survey, probe
+#
 # Options:
 #   --from <path>      Use a file or folder as current-state context source material; repeat for multiple sources
 #   --form <path>      Alias for --from
+#
+# Options (Output):
 #   --json             Output JSON format
 
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
-# -- Parse flags ---------------------------------------------------------------
+
+# ── Parse flags ───────────────────────────────────────────────────────────────
 json=0
 quiet=0
 context_source_inputs=()
@@ -35,7 +41,7 @@ done
 
 _configure_output_mode "$quiet" "$json"
 
-# -- Setup ---------------------------------------------------------------------
+# ── Resolve target run ────────────────────────────────────────────────────────
 _setup
 _acquire_project_command_lock "scan"
 if [[ "${#context_source_inputs[@]}" -gt 0 && -n "$(_latest_existing_run_id)" ]]; then
@@ -54,7 +60,7 @@ if [[ "${#context_source_abs[@]}" -gt 0 ]]; then
   scan_allowed_reference_sources_json="$(printf '%s\n' "${context_source_abs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))')"
 fi
 
-# -- Build repo scan and update project context --------------------------------
+# ── Build repo scan and update project context ────────────────────────────────
 print_section "Scanning codebase"
 
 _coding_agent_require_available
@@ -142,14 +148,14 @@ scan_summary="$(printf '%s\n' "$scan_output_json" | jq -r '.summary')"
 _write_project_context_bundle "$RUN_DIR"
 _write_execution_memory "$RUN_DIR"
 
-# -- Update metadata -----------------------------------------------------------
+# ── Update metadata ───────────────────────────────────────────────────────────
 tmp=$(mktemp)
 jq \
   --arg run_id "$RUN_ID" \
   '.run_id = $run_id | .status = "scan_complete"' \
   "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 
-# -- Output --------------------------------------------------------------------
+# ── Output ────────────────────────────────────────────────────────────────────
 print_section "Scan complete"
 
 if [[ "$json" == "1" ]]; then

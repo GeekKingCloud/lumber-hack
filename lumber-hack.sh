@@ -5,23 +5,29 @@
 #   lumberhack <command> [options]  Run a command
 #   lumberhack                      Show interactive menu
 #
-# Commands:
-#   install    |          |                        — Install lumber-hack on this machine
-#   uninstall  | leave    | purge                  — Remove lumber-hack
-#   init       | plant    | boot                   — Initialise .lumber-hack/ in current directory
-#   update     | whet     | patch                  — Update lumber-hack to the latest version
-#   run        | hew      | execute                — Guided full pipeline through apply
-#   check      | inspect  | ping                   — Report run status, issues, and next steps
-#   cancel     | stump    | terminate              — Stop live lumber-hack work recorded for this project
-#   scan       | survey   | probe                  — Step 0: scan codebase and gather requirements
-#   assess     | size     | eval                   — Step 1: analyze scope, questions, and requirements
-#   delegate   | man      | bounce                 — Step 2: break project into disciplines
-#   slice      | chop     | seg                    — Step 3: create dependency-ordered ticket slices
-#   ticket     | tag      | map                    — Step 4: generate a draft queue from slices
-#   realign    | stack    | sync                   — Step 5: approve or minimally repair the draft queue
-#   apply      | haul     | load                   — Step 6: import tickets through the selected adapter
-#   help       | --help   | -h                     — Print the command menu
-#   version    | --version | -v                    — Print the lumber-hack version
+# Commands (simple, lumber, cyberpunk):
+#
+# Setup:
+#   install                                  — Install lumber-hack on this machine
+#   uninstall  | leave    | purge           — Remove lumber-hack
+#   init       | plant    | boot            — Initialise .lumber-hack/ in current directory
+#   update     | whet     | patch           — Update lumber-hack to the latest version
+#
+# Usage:
+#   run        | hew      | execute         — Guided full pipeline through apply
+#   check      | inspect  | ping            — Report run status, issues, and next steps
+#   cancel     | stump    | terminate       — Stop live lumber-hack work recorded for this project
+#   scan       | survey   | probe           — Step 0: scan codebase and gather requirements
+#   assess     | size     | eval            — Step 1: analyze scope, questions, and requirements
+#   delegate   | man      | bounce          — Step 2: break project into disciplines
+#   slice      | chop     | seg             — Step 3: create dependency-ordered ticket slices
+#   ticket     | tag      | map             — Step 4: generate a draft queue from slices
+#   realign    | stack    | sync            — Step 5: approve or minimally repair the draft queue
+#   apply      | haul     | load            — Step 6: import tickets through the selected adapter
+#
+# Help:
+#   help       | --help   | -h              — Print the command menu
+#   version    | --version | -v             — Print the lumber-hack version
 #
 # Global flags:
 #   --quiet    | -q                               — Suppress decorative output
@@ -29,12 +35,12 @@
 # Install:
 #   curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
 
-# -- Setup ---------------------------------------------------------------------
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 LUMBERHACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# -- Helpers -------------------------------------------------------------------
+# ── Helpers ───────────────────────────────────────────────────────────────────
 require_modern_bash() {
   local major="${BASH_VERSINFO[0]:-0}"
   local minor="${BASH_VERSINFO[1]:-0}"
@@ -58,7 +64,7 @@ _print_version() {
 }
 
 _show_help() {
-  awk 'NR==1{next} /^# -- /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "${BASH_SOURCE[0]}"
+  awk 'NR==1{next} /^# (--|──) /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "${BASH_SOURCE[0]}"
 }
 
 _stdin_is_tty() {
@@ -74,7 +80,7 @@ _tty_read() {
   printf -v "$__var_name" '%s' "$read_value"
 }
 
-# -- Interactive menu ----------------------------------------------------------
+# ── Interactive menu ──────────────────────────────────────────────────────────
 _show_menu() {
   if ! _stdin_is_tty; then
     printf 'Error: a command is required in non-interactive mode.\n' >&2
@@ -98,9 +104,9 @@ _show_menu() {
   printf '  9) realign    | stack    | sync       — Step 5: approve or minimally repair the draft queue\n'
   printf ' 10) apply      | haul     | load       — Step 6: import tickets through the selected adapter\n'
   printf ' 11) update     | whet     | patch      — Update lumber-hack to the latest version\n'
-  printf ' 12) install    |          |            — Install lumber-hack on this machine\n'
+  printf ' 12) install                              — Install lumber-hack on this machine\n'
   printf ' 13) uninstall  | leave    | purge      — Remove lumber-hack\n'
-  printf ' 14) version    |          |            — Print the lumber-hack version\n'
+  printf ' 14) version                              — Print the lumber-hack version\n'
   printf '\n'
   local choice
   _tty_read choice 'Choose a command [0-14]: '
@@ -128,7 +134,7 @@ _show_menu() {
   esac
 }
 
-# -- Global flags --------------------------------------------------------------
+# ── Global flags ──────────────────────────────────────────────────────────────
 quiet=0
 
 _remaining=()
@@ -140,7 +146,7 @@ for _arg in "$@"; do
 done
 set -- "${_remaining[@]+"${_remaining[@]}"}"
 
-# -- Normalise command ---------------------------------------------------------
+# ── Normalise command ─────────────────────────────────────────────────────────
 CMD="${1:-}"
 shift || true
 
@@ -188,7 +194,7 @@ case "$CMD" in
     ;;
 esac
 
-# -- Dispatch ------------------------------------------------------------------
+# ── Dispatch ──────────────────────────────────────────────────────────────────
 if [[ "$quiet" == "1" ]]; then
   exec bash "$LUMBERHACK_DIR/${CMD}.sh" --quiet "$@"
 fi

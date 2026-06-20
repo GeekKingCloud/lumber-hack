@@ -4,12 +4,17 @@
 # Usage:
 #   lumberhack ticket [options]
 #
+# Aliases: tag, map
+#
 # Options:
-#   --run <id|latest>  Use a specific run instead of the latest run
+#   --run <id|latest>   Use a specific run instead of the latest run
 #   --discipline <name>  Process only the matching discipline
-#   --slice <name>  Process only the matching slice
-#   --json     Output in JSON format
+#   --slice <name>      Process only the matching slice
+#
+# Options (Output):
+#   --json              Output in JSON format
 
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"

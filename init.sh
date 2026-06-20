@@ -3,8 +3,10 @@
 #
 # Usage:
 #   lumberhack init
+#
+# Aliases: plant, boot
 
-# -- Setup ---------------------------------------------------------------------
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
@@ -33,7 +35,7 @@ _configure_output_mode "$quiet" 0
 
 project_root="$(pwd)"
 
-# -- Already initialised -------------------------------------------------------
+# ── Already initialised ───────────────────────────────────────────────────────
 if [[ -d "$project_root/.lumber-hack" ]]; then
   if [[ "$quiet" == "1" ]]; then
     exec bash "$LUMBERHACK_DIR/update.sh" --quiet
@@ -41,7 +43,7 @@ if [[ -d "$project_root/.lumber-hack" ]]; then
   exec bash "$LUMBERHACK_DIR/update.sh"
 fi
 
-# -- Init running --------------------------------------------------------------
+# ── Init running ──────────────────────────────────────────────────────────────
 print_banner "lumber-hack — init"
 _outf '  Project: %s\n\n' "$project_root"
 
@@ -56,7 +58,7 @@ _outf '  [%s]  .lumber-hack/\n' "$_lh"
 _ensure_config "$CONFIG_FILE"
 _outf '  [%s]  .lumber-hack/config.env\n' "$_cfg"
 
-# -- Interactive configuration -------------------------------------------------
+# ── Interactive configuration ─────────────────────────────────────────────────
 if [[ -t 0 ]]; then
   _outf '\n'
   if ask_yn "  Configure LLM connection now?" "y"; then
@@ -76,7 +78,7 @@ if [[ -t 0 ]]; then
   _init_configure_adapters "$CONFIG_FILE"
 fi
 
-# -- .gitignore ----------------------------------------------------------------
+# ── .gitignore ────────────────────────────────────────────────────────────────
 GITIGNORE="$project_root/.gitignore"
 [[ -f "$GITIGNORE" ]] || touch "$GITIGNORE"
 grep -qF '.lumber-hack/config.env'      "$GITIGNORE" || printf '.lumber-hack/config.env\n'      >> "$GITIGNORE"

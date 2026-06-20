@@ -1,3 +1,6 @@
+#!/usr/bin/env bash
+# Project config default values for lumber-hack.
+
 ADAPTER=
 CODING_AGENT=
 LLM_URL="https://api.moonshot.ai/v1"

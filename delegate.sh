@@ -4,16 +4,20 @@
 # Usage:
 #   lumberhack delegate [options]
 #
+# Aliases: man, bounce
+#
 # Options:
 #   --run <id|latest>  Use a specific run instead of the latest run
-#   --json     Output in JSON format
 #
-# -- Setup ---------------------------------------------------------------------
+# Options (Output):
+#   --json             Output in JSON format
+#
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# -- Parse flags ---------------------------------------------------------------
+# ── Parse flags ───────────────────────────────────────────────────────────────
 run_selector=""
 json=0
 quiet=0
@@ -46,13 +50,13 @@ _setup
 _configure_output_mode "$quiet" "$json"
 _acquire_project_command_lock "delegate"
 
-# -- Resolve target run --------------------------------------------------------
+# ── Resolve target run ────────────────────────────────────────────────────────
 _use_run "${run_selector:-latest}"
 
-# -- Verify prerequisites ------------------------------------------------------
+# ── Verify prerequisites ──────────────────────────────────────────────────────
 _pipeline_require_delegate_inputs
 
-# -- Prepare context for LLM ---------------------------------------------------
+# ── Prepare context for LLM ───────────────────────────────────────────────────
 print_section "Delegating to disciplines"
 
 SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/DELEGATE.md")
@@ -108,12 +112,12 @@ echo "$disciplines_json" > "${RUN_DIR}/disciplines.json"
 # Count disciplines
 discipline_count=$(echo "$disciplines_json" | jq 'length')
 
-# -- Update meta.json ----------------------------------------------------------
+# ── Update meta.json ──────────────────────────────────────────────────────────
 tmp=$(mktemp)
 jq --argjson count "$discipline_count" '.discipline_count = $count | .status = "delegation_complete"' "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 _write_execution_memory "$RUN_DIR"
 
-# -- Output results ------------------------------------------------------------
+# ── Output results ────────────────────────────────────────────────────────────
 if [[ "$json" == "1" ]]; then
   cat <<EOF
 {

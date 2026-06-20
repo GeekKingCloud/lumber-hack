@@ -4,7 +4,7 @@
 # Source this file from any command script:
 #   source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# -- Re-source guard -----------------------------------------------------------
+# ── Re-source guard ───────────────────────────────────────────────────────────
 if [[ -n "${_HELPERS_SH_LOADED:-}" ]] \
   && declare -f _coding_agent_require_available >/dev/null 2>&1 \
   && declare -f _coding_agent_prompt_header >/dev/null 2>&1; then
@@ -62,7 +62,7 @@ _startup_checkpoint_dump_json() {
   printf '%s' "$out"
 }
 
-# -- Interactive helpers -------------------------------------------------------
+# ── Interactive helpers ───────────────────────────────────────────────────────
 _stdin_is_tty() {
   [[ -t 0 ]]
 }
@@ -146,14 +146,14 @@ ask_pick() {
 
 # Print the header comment block of a script as help text.
 _show_help() {
-  awk 'NR==1{next} /^# -- /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "$1"
+  awk 'NR==1{next} /^# (--|──) /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "$1"
 }
 
 _jq_text() {
   jq -r "$@" | tr -d '\r'
 }
 
-# -- Project resolution --------------------------------------------------------
+# ── Project resolution ────────────────────────────────────────────────────────
 _resolve_project() {
   local walk="${1:-false}"
 
@@ -177,7 +177,7 @@ _resolve_project() {
   exit 1
 }
 
-# -- Standard script setup -----------------------------------------------------
+# ── Standard script setup ─────────────────────────────────────────────────────
 _setup() {
   local _pr
   _pr="$(_resolve_project)"
@@ -188,19 +188,19 @@ _setup() {
   _startup_checkpoint "helpers.setup"
 }
 
-# -- Ensure project directories exist ------------------------------------------
+# ── Ensure project directories exist ──────────────────────────────────────────
 _ensure_dirs() {
   mkdir -p "${LH_DIR:?}"
   mkdir -p "${LH_DIR}/runs"
 }
 
-# -- Error handling helpers ----------------------------------------------------
+# ── Error handling helpers ────────────────────────────────────────────────────
 _error() {
   printf 'Error: %s\n' "$1" >&2
   exit 1
 }
 
-# -- Source shared helper modules ----------------------------------------------
+# ── Source shared helper modules ──────────────────────────────────────────────
 source "$_helpers_dir/output.sh"
 source "$_helpers_dir/prints.sh"
 source "$_helpers_dir/dependency_registry.sh"

@@ -3,8 +3,10 @@
 #
 # Usage:
 #   lumberhack uninstall
+#
+# Aliases: leave, purge
 
-# -- Setup ---------------------------------------------------------------------
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 INSTALL_DIR="$HOME/lumber-hack"
@@ -31,7 +33,7 @@ for _a in "$@"; do
   esac
 done
 
-# -- Output helpers ------------------------------------------------------------
+# ── Output helpers ────────────────────────────────────────────────────────────
 _outf() {
   [[ "$quiet" == "1" ]] || printf "$@"
 }
@@ -42,7 +44,7 @@ _outf '|          lumber-hack — uninstall                  |\n'
 _outf '+--------------------------------------------------+\n'
 _outf '\n'
 
-# -- Remove bin entries --------------------------------------------------------
+# ── Remove bin entries ────────────────────────────────────────────────────────
 for _cmd in lumberhack lumber lh lumber-hack lumberhack.cmd lumber.cmd lh.cmd lumber-hack.cmd; do
   if [[ -e "$BIN_DIR/$_cmd" ]]; then
     rm "$BIN_DIR/$_cmd"
@@ -52,7 +54,7 @@ for _cmd in lumberhack lumber lh lumber-hack lumberhack.cmd lumber.cmd lh.cmd lu
   fi
 done
 
-# -- Remove install directory --------------------------------------------------
+# ── Remove install directory ──────────────────────────────────────────────────
 # Optional
 if [[ -d "$INSTALL_DIR" ]]; then
   if [[ "$quiet" == "1" ]]; then
