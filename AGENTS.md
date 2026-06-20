@@ -8,7 +8,10 @@ Installer behavior:
 
 - `install.sh` installs lumber-hack into `~/lumber-hack`.
 - Installed command names are `lumberhack`, `lumber`, `lh`, and `lumber-hack`.
+- npm and Bun package installs expose the same command names directly; users should run `lumberhack init`, not `npm lumberhack init` or another package-manager-prefixed command.
 - On Windows/Git Bash, the installer also writes `lumberhack.cmd`, `lumber.cmd`, `lh.cmd`, and `lumber-hack.cmd`.
+- lumber-hack requires Bash 4.3 or newer. On macOS, do not rely on the stock `/bin/bash`; install modern Bash with Homebrew and put it before `/bin` in `PATH`, or set `LUMBERHACK_BASH` for package launchers.
+- `lumberhack update` uses `git pull --ff-only` for git-based installs. If the install is package-managed, it prints npm/Bun update guidance and still syncs project files. If the install is not a git checkout, it prints the manual reinstall command and does not execute a remote installer fallback.
 - Do not add repo-source overrides or project-local launcher paths.
 - Do not create coding-agent-owned scratch or capture folders inside `.lumber-hack/`, generated runtime folders, or worker worktrees. Put disposable captures under `$env:TEMP\codex\...` and durable scratch under `C:\Users\thete\.codex\scratch\...`.
 

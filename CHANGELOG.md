@@ -19,6 +19,7 @@
 - Added `check` for numbered coding-agent run reports and optional `--fix` repair attempts.
 - Added `cancel` for project-scoped cleanup of registered lumber-hack process trees, project locks, and run locks without mutating ticket queues or archived runs.
 - Added a checked-in `VERSION` file plus `lumberhack version`, `lumberhack --version`, and `lumberhack -v`.
+- Added npm/Bun package metadata and package-manager launchers for `lumberhack`, `lumber`, `lh`, and `lumber-hack`, with package smoke coverage across Linux, macOS, and Windows.
 - Aligned CLI flag handling with the shared dispatcher contract: `--quiet|-q` remains global, `--json` is command-local for structured-output workflow commands, and the old `-j` JSON alias is rejected.
 - Tightened command parsers so commands that do not intentionally accept concepts, selectors, or filters reject unexpected positional arguments before doing work.
 - Simplified lifecycle commands: `init`, `install`, and `uninstall` no longer expose command-local help or JSON modes, while `update --help` remains for `--walk`.
@@ -26,6 +27,7 @@
 - Removed hidden lumber-hack ambient environment behavior knobs; runtime behavior now comes from visible CLI flags, `.lumber-hack/config.env`, and standard shell infrastructure.
 - Hardened `.lumber-hack/config.env` loading so project config is parsed as inert key/value data instead of executed as shell code.
 - Stopped `update` from executing a remote installer when the install directory is not a git checkout; it now prints manual reinstall instructions.
+- Taught `install` and `update` to detect package-manager installs and print npm/Bun update or reinstall guidance instead of treating them as git checkout installs.
 - Normalized generated config examples to keep numeric timeout and delay values unquoted, matching the adjacent tool config style.
 - Moved `ADAPTER` and `CODING_AGENT` to the top of generated config examples so adapter selectors match their importance in the workflow.
 - Made `scan` coding-agent-only current-state discovery, with no deterministic fallback, no concept input, and no `--deep` flag.

@@ -17,9 +17,19 @@ lumberhack init
 lumberhack run "Build a mobile appointment booking app"
 ```
 
-The shell baseline is `bash`, `git`, and `jq`. Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumber-hack/config.env`.
+Package-manager installs are also supported:
+
+```bash
+npm install -g lumber-hack
+bun install -g lumber-hack
+```
+
+After either install path, run the CLI directly as `lumberhack`, `lumber`, `lh`, or `lumber-hack`.
+
+The shell baseline is Bash 4.3 or newer, `git`, and `jq`. On macOS, install modern Bash with Homebrew instead of relying on `/bin/bash`. Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumber-hack/config.env`.
 Interactive `lumberhack init` can configure the LLM endpoint, ticket-manager adapter, and coding-agent adapter.
 The installed launcher names are `lumberhack`, `lumber`, `lh`, and `lumber-hack`; on Windows, the installer also writes matching `.cmd` wrappers.
+Package-manager launchers use `bash` from `PATH`, use Git Bash automatically on Windows when available, and honor `LUMBERHACK_BASH` when a specific Bash executable is needed.
 
 On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do not use WSL for this repo.
 
@@ -54,6 +64,8 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 | `update` | Update the CLI and sync project files |
 | `uninstall` | Remove local CLI launchers |
 | `version` | Print the CLI version |
+
+For package-manager installs, update with `npm update -g lumber-hack` or `bun update -g lumber-hack`. `lumberhack update` still syncs project files, but it does not self-update a package-managed CLI.
 
 ## Command Aliases
 

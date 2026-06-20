@@ -19,6 +19,10 @@ walk=false
 INSTALL_DIR="$HOME/lumber-hack"
 INSTALLER_URL="https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh"
 
+_is_package_install() {
+  [[ -f "$LUMBERHACK_DIR/package.json" && ! -d "$LUMBERHACK_DIR/.git" ]]
+}
+
 # -- Parse flags ---------------------------------------------------------------
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -46,7 +50,14 @@ print_banner "lumber-hack — update"
 # -- Phase 1: CLI self-update --------------------------------------------------
 _outf '  Phase 1: CLI update\n\n'
 
-if [[ -d "$INSTALL_DIR/.git" ]]; then
+if _is_package_install; then
+  printf '  [WARN] Automatic CLI update is not available for this install.\n' >&2
+  printf '         This looks like a package-manager install.\n' >&2
+  printf '         Update with one of:\n' >&2
+  printf '           bun update -g lumber-hack\n' >&2
+  printf '           npm update -g lumber-hack\n' >&2
+  printf '         Project files will still be synced below.\n\n' >&2
+elif [[ -d "$INSTALL_DIR/.git" ]]; then
   before=''
   after=''
   before=$(git -C "$INSTALL_DIR" rev-parse HEAD)

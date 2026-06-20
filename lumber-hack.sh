@@ -35,6 +35,22 @@ set -euo pipefail
 LUMBERHACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # -- Helpers -------------------------------------------------------------------
+require_modern_bash() {
+  local major="${BASH_VERSINFO[0]:-0}"
+  local minor="${BASH_VERSINFO[1]:-0}"
+
+  if (( major > 4 || (major == 4 && minor >= 3) )); then
+    return 0
+  fi
+
+  printf 'Error: lumber-hack requires Bash 4.3 or newer; current shell is Bash %s.\n' "${BASH_VERSION:-unknown}" >&2
+  printf 'On macOS, install modern Bash with: brew install bash\n' >&2
+  printf 'Then run lumber-hack with: "$(brew --prefix)/bin/bash" lumber-hack.sh\n' >&2
+  exit 1
+}
+
+require_modern_bash
+
 _print_version() {
   local version=''
   IFS= read -r version < "$LUMBERHACK_DIR/VERSION"

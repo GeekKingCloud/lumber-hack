@@ -1,0 +1,77 @@
+#!/usr/bin/env bats
+# tests/unit/package.bats - npm-compatible package metadata
+
+load '../helpers/setup.bash'
+
+@test "package: metadata exposes public bin entries" {
+  jq -e \
+    '.name == "lumber-hack"
+     and .version == "1.0.0"
+     and .license == "GPL-3.0-only"
+     and .bin.lumberhack == "bin/lumberhack.js"
+     and .bin.lumber == "bin/lumberhack.js"
+     and .bin.lh == "bin/lumberhack.js"
+     and .bin["lumber-hack"] == "bin/lumberhack.js"' \
+    "$LUMBERHACK_REPO_DIR/package.json" >/dev/null
+}
+
+@test "package: VERSION matches package.json version" {
+  run bash -c 'printf "%s" "$(cat "$1")"' _ "$LUMBERHACK_REPO_DIR/VERSION"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(jq -r '.version' "$LUMBERHACK_REPO_DIR/package.json")" ]
+}
+
+_node_bash_path() {
+  local bash_path
+  bash_path="$(command -v bash)"
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -w "$bash_path"
+  else
+    printf '%s' "$bash_path"
+  fi
+}
+
+@test "package: node launcher prints version" {
+  command -v node >/dev/null 2>&1 || skip "node not available"
+
+  run node "$LUMBERHACK_REPO_DIR/bin/lumberhack.js" version
+  [ "$status" -eq 0 ]
+  [ "$output" = "lumber-hack 1.0.0" ]
+}
+
+@test "package: node launcher honors LUMBERHACK_BASH override" {
+  command -v node >/dev/null 2>&1 || skip "node not available"
+  command -v bash >/dev/null 2>&1 || skip "bash not available"
+
+  run env LUMBERHACK_BASH="$(_node_bash_path)" node "$LUMBERHACK_REPO_DIR/bin/lumberhack.js" version
+  [ "$status" -eq 0 ]
+  [ "$output" = "lumber-hack 1.0.0" ]
+}
+
+@test "package: dry-run tarball includes runtime files and excludes test files" {
+  command -v npm >/dev/null 2>&1 || skip "npm not available"
+
+  run npm pack "$LUMBERHACK_REPO_DIR" --dry-run --json --pack-destination "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ]
+
+  printf '%s' "$output" > "$BATS_TEST_TMPDIR/npm-pack.json"
+  jq -e '
+    .[0].files
+    | map(.path) as $paths
+    | ($paths | index("package.json"))
+    and ($paths | index("lumber-hack.sh"))
+    and ($paths | index("bin/lumberhack.js"))
+    and ($paths | index("bin/lumberhack"))
+    and ($paths | index("bin/lumber"))
+    and ($paths | index("bin/lh"))
+    and ($paths | index("bin/lumber-hack"))
+    and ($paths | index("funcs/helpers.sh"))
+    and ($paths | index("prompts/llm/ASSESS.md"))
+    and ($paths | index("adapters/coding_agents/codex/adapter.sh"))
+    and ($paths | index(".lumber-hack.example/config.env"))
+    and ($paths | index("README.md"))
+    and ($paths | index("LICENSE"))
+    and all($paths[]; startswith("tests/") | not)
+    and all($paths[]; startswith(".github/") | not)
+  ' "$BATS_TEST_TMPDIR/npm-pack.json" >/dev/null
+}

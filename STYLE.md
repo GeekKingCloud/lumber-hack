@@ -24,9 +24,12 @@ This guide is for contributors working on lumber-hack itself. `README.md` is the
   - `bin/lumber`
   - `bin/lh`
   - `bin/lumber-hack`
+  - `bin/lumberhack.js`
+  - `package.json`
   - each command file header comment
   - `README.md`
   - `AGENTS.md`
+  - `tests/README.md`
 - Keep public command aliases in simple, lumber-themed, cyberpunk order.
 - Do not document commands, files, flags, or workflows that do not exist in the current codebase.
 
@@ -175,6 +178,7 @@ Use explicit suites:
 
 ```bash
 bats tests/unit
+bats tests/unit/package.bats
 bats tests/unit/adapters
 ```
 

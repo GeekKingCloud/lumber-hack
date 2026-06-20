@@ -25,6 +25,7 @@ Run the suites explicitly:
 
 ```bash
 bats tests/unit
+bats tests/unit/package.bats
 bats tests/unit/adapters
 ```
 
@@ -44,14 +45,16 @@ GitHub Actions runs the same unit surface in timeout-visible shards:
 
 | Job label | Coverage |
 |---|---|
-| `Core/config` | dispatcher, command aliases, config, public boundaries, install/update/uninstall, and basic helpers |
+| `Core/config` | dispatcher, command aliases, config, public boundaries, package metadata, install/update/uninstall, and basic helpers |
 | `Planning/prompts` | scan, assessment, delegation, slicing, ticketing, prompt context, fixtures, and generated examples |
 | `Pipeline/state` | run selection, locks, cancel/check, pipeline orchestration, realign, and ticket contracts |
 | `Adapters/apply` | adapter registry, coding-agent adapters, ticket-manager adapters, and apply preflight |
 
 The workflow includes a shard coverage guard. When a new unit Bats file is added anywhere under `tests/unit/`, update `.github/workflows/test.yml` in the same change.
 
-CI also runs platform smoke jobs for Linux, macOS, and Windows. Those jobs syntax-check shipped shell entrypoints, exercise repo-local launchers, and verify installed command wrappers for the supported command names.
+CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Those jobs inspect the package tarball, install it globally, and verify direct command invocation for the supported names.
+
+`OS smoke` runs platform smoke checks for Linux, macOS, and Windows. Those jobs syntax-check shipped shell entrypoints, exercise repo-local launchers, and verify installed command wrappers for the supported command names.
 
 ## Coverage
 

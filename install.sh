@@ -13,7 +13,28 @@ set -euo pipefail
 REPO="https://github.com/GeekKingCloud/lumber-hack.git"
 INSTALL_DIR="$HOME/lumber-hack"
 BIN_DIR="$HOME/.local/bin"
+SCRIPT_SOURCE="${BASH_SOURCE[0]}"
+SCRIPT_DIR="${SCRIPT_SOURCE%/*}"
+[[ "$SCRIPT_DIR" == "$SCRIPT_SOURCE" ]] && SCRIPT_DIR="."
+SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)"
 quiet=0
+
+require_modern_bash() {
+  local major="${BASH_VERSINFO[0]:-0}"
+  local minor="${BASH_VERSINFO[1]:-0}"
+
+  if (( major > 4 || (major == 4 && minor >= 3) )); then
+    return 0
+  fi
+
+  printf 'Error: lumber-hack requires Bash 4.3 or newer; current shell is Bash %s.\n' "${BASH_VERSION:-unknown}" >&2
+  printf 'On macOS, install modern Bash with: brew install bash\n' >&2
+  printf 'Then run the installer with: "$(brew --prefix)/bin/bash" install.sh\n' >&2
+  printf 'For curl installs, use: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | "$(brew --prefix)/bin/bash"\n' >&2
+  exit 1
+}
+
+require_modern_bash
 
 for _a in "$@"; do
   case "$_a" in
@@ -38,6 +59,10 @@ done
 # -- Output helpers ------------------------------------------------------------
 _outf() {
   [[ "$quiet" == "1" ]] || printf "$@"
+}
+
+is_package_install() {
+  [[ -f "$SCRIPT_DIR/package.json" && ! -d "$SCRIPT_DIR/.git" ]]
 }
 
 write_windows_cmd_wrapper() {
@@ -70,6 +95,18 @@ _outf '+--------------------------------------------------+\n'
 _outf '|          lumber-hack — installer                  |\n'
 _outf '+--------------------------------------------------+\n'
 _outf '\n'
+
+if is_package_install; then
+  _outf '  This looks like a package-manager install.\n'
+  _outf '  lumber-hack is already installed through the package manager.\n'
+  _outf '  Update or reinstall with one of:\n\n'
+  _outf '    bun update -g lumber-hack\n'
+  _outf '    npm update -g lumber-hack\n'
+  _outf '    bun install -g lumber-hack\n'
+  _outf '    npm install -g lumber-hack\n\n'
+  _outf '  Run "lumberhack init" inside a project directory to get started.\n\n'
+  exit 0
+fi
 
 # -- Dependencies --------------------------------------------------------------
 for _dep in bash git jq; do

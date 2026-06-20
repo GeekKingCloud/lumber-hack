@@ -62,7 +62,7 @@ jobs:
         run: |
           while IFS= read -r file; do
             bash -n "$file"
-          done < <(git ls-files '*.sh' '*.bash' 'bin/*')
+          done < <(git ls-files '*.sh' '*.bash' 'bin/*' ':!:bin/*.js')
 
   unit:
     name: "Unit: ${{ matrix.label }} (${{ matrix.timeout_minutes }}m)"
@@ -83,6 +83,7 @@ jobs:
               tests/unit/init.bats
               tests/unit/install.bats
               tests/unit/lumber-hack.bats
+              tests/unit/package.bats
               tests/unit/prints.bats
               tests/unit/public_config_boundaries.bats
               tests/unit/uninstall.bats
@@ -148,31 +149,230 @@ jobs:
       - name: Run ${{ matrix.label }}
         run: ${{ matrix.command }}
 
-  linux-smoke:
-    name: Linux smoke (15m)
-    runs-on: ubuntu-latest
+  package-smoke:
+    name: "Package smoke: ${{ matrix.manager }} / ${{ matrix.label }} (15m)"
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux
+            os: ubuntu-latest
+            manager: npm
+          - label: Linux
+            os: ubuntu-latest
+            manager: Bun
+          - label: macOS
+            os: macos-latest
+            manager: npm
+          - label: macOS
+            os: macos-latest
+            manager: Bun
+          - label: Windows
+            os: windows-latest
+            manager: npm
+          - label: Windows
+            os: windows-latest
+            manager: Bun
     steps:
       - uses: actions/checkout@v6
 
-      - name: Install smoke dependencies
+      - uses: oven-sh/setup-bun@v2
+        if: ${{ matrix.manager == 'Bun' }}
+
+      - name: Install Linux smoke dependencies
+        if: ${{ matrix.label == 'Linux' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y jq
 
-      - name: Bash smoke
+      - name: Install macOS smoke dependencies
+        if: ${{ matrix.label == 'macOS' }}
+        run: |
+          brew list --formula bash >/dev/null 2>&1 || brew install bash
+          brew list --formula jq >/dev/null 2>&1 || brew install jq
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+
+      - name: Build and inspect package
+        if: ${{ matrix.label != 'Windows' }}
+        run: |
+          package_dir="$RUNNER_TEMP/lumber-hack-package"
+          mkdir -p "$package_dir"
+
+          npm pack --dry-run --json --pack-destination "$package_dir" > "$package_dir/dry-run.json"
+          jq -e '
+            .[0].files
+            | map(.path) as $paths
+            | ($paths | index("package.json"))
+            and ($paths | index("lumber-hack.sh"))
+            and ($paths | index("bin/lumberhack.js"))
+            and ($paths | index("bin/lumberhack"))
+            and ($paths | index("bin/lumber"))
+            and ($paths | index("bin/lh"))
+            and ($paths | index("bin/lumber-hack"))
+            and ($paths | index("funcs/helpers.sh"))
+            and ($paths | index("prompts/llm/ASSESS.md"))
+            and ($paths | index("adapters/coding_agents/codex/adapter.sh"))
+            and ($paths | index(".lumber-hack.example/config.env"))
+            and all($paths[]; startswith("tests/") | not)
+            and all($paths[]; startswith(".github/") | not)
+          ' "$package_dir/dry-run.json"
+
+          npm pack --pack-destination "$package_dir"
+          ls "$package_dir"/lumber-hack-*.tgz > "$package_dir/tarball-path.txt"
+
+      - name: npm global install smoke
+        if: ${{ matrix.manager == 'npm' && matrix.label != 'Windows' }}
+        run: |
+          package_dir="$RUNNER_TEMP/lumber-hack-package"
+          tarball="$(cat "$package_dir/tarball-path.txt")"
+          npm_prefix="$RUNNER_TEMP/lumber-hack-npm-global"
+
+          npm install -g "$tarball" --prefix "$npm_prefix"
+          export PATH="$npm_prefix/bin:$PATH"
+
+          lumberhack version
+          lumber version
+          lh version
+          lumber-hack version
+          lumberhack help >/tmp/lumberhack-npm-help.out
+
+          project="$(mktemp -d)"
+          cd "$project"
+          lumberhack init --quiet
+          test -d .lumber-hack
+
+      - name: Bun global install smoke
+        if: ${{ matrix.manager == 'Bun' && matrix.label != 'Windows' }}
+        run: |
+          package_dir="$RUNNER_TEMP/lumber-hack-package"
+          tarball="$(cat "$package_dir/tarball-path.txt")"
+          export BUN_INSTALL="$RUNNER_TEMP/lumber-hack-bun-global"
+          mkdir -p "$BUN_INSTALL"
+
+          bun install -g "$tarball"
+          export PATH="$BUN_INSTALL/bin:$PATH"
+
+          lumberhack version
+          lumber version
+          lh version
+          lumber-hack version
+          lumberhack help >/tmp/lumberhack-bun-help.out
+
+          project="$(mktemp -d)"
+          cd "$project"
+          lumberhack init --quiet
+          test -d .lumber-hack
+
+      - name: Windows package install smoke
+        if: ${{ matrix.label == 'Windows' }}
+        shell: pwsh
+        run: |
+          $packageDir = Join-Path $env:RUNNER_TEMP 'lumber-hack-package'
+          $env:NPM_CONFIG_CACHE = Join-Path $env:RUNNER_TEMP 'npm-cache'
+          New-Item -ItemType Directory -Force -Path $packageDir, $env:NPM_CONFIG_CACHE | Out-Null
+
+          $dryRunJson = npm pack $env:GITHUB_WORKSPACE --dry-run --json --pack-destination $packageDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dryRun = $dryRunJson | ConvertFrom-Json
+          $paths = @($dryRun[0].files | ForEach-Object { $_.path })
+          foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'prompts/llm/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
+            if ($paths -notcontains $requiredPath) {
+              throw "Package dry-run did not include $requiredPath."
+            }
+          }
+          foreach ($path in $paths) {
+            if ($path.StartsWith('tests/') -or $path.StartsWith('.github/')) {
+              throw "Package dry-run included excluded path $path."
+            }
+          }
+
+          npm pack $env:GITHUB_WORKSPACE --pack-destination $packageDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tarball = Get-ChildItem -Path $packageDir -Filter 'lumber-hack-*.tgz' | Select-Object -First 1
+          if (-not $tarball) { throw 'Package tarball was not created.' }
+
+          if ('${{ matrix.manager }}' -eq 'npm') {
+            $installRoot = Join-Path $env:RUNNER_TEMP 'lumber-hack-npm-global'
+            npm install -g $tarball.FullName --prefix $installRoot
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $lumberhack = Join-Path $installRoot 'lumberhack.cmd'
+            $lumber = Join-Path $installRoot 'lumber.cmd'
+            $lh = Join-Path $installRoot 'lh.cmd'
+            $lumberHack = Join-Path $installRoot 'lumber-hack.cmd'
+          } else {
+            $env:BUN_INSTALL = Join-Path $env:RUNNER_TEMP 'lumber-hack-bun-global'
+            New-Item -ItemType Directory -Force -Path $env:BUN_INSTALL | Out-Null
+            bun install -g $tarball.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $lumberhack = Join-Path $env:BUN_INSTALL 'bin\lumberhack.exe'
+            $lumber = Join-Path $env:BUN_INSTALL 'bin\lumber.exe'
+            $lh = Join-Path $env:BUN_INSTALL 'bin\lh.exe'
+            $lumberHack = Join-Path $env:BUN_INSTALL 'bin\lumber-hack.exe'
+          }
+
+          foreach ($cmd in @($lumberhack, $lumber, $lh, $lumberHack)) {
+            & $cmd version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $lumberhack help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $project = Join-Path $env:RUNNER_TEMP 'lumber-hack-package-project'
+          New-Item -ItemType Directory -Force -Path $project | Out-Null
+          Push-Location $project
+          try {
+            & $lumberhack init --quiet
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (-not (Test-Path '.lumber-hack')) { throw 'Package smoke project was not initialized.' }
+          } finally {
+            Pop-Location
+          }
+
+  os-smoke:
+    name: "OS smoke: ${{ matrix.label }} (15m)"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux
+            os: ubuntu-latest
+          - label: macOS
+            os: macos-latest
+          - label: Windows
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install bats-core
+        if: ${{ matrix.label == 'Windows' }}
+        run: git clone --depth 1 --branch v1.13.0 https://github.com/bats-core/bats-core tests/bats
+
+      - name: Install Linux smoke dependencies
+        if: ${{ matrix.label == 'Linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq
+
+      - name: Linux Bash smoke
+        if: ${{ matrix.label == 'Linux' }}
         run: |
           bash --version
+          bash -c '(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) ))'
           while IFS= read -r file; do
             bash -n "$file"
-          done < <(git ls-files '*.sh' '*.bash' 'bin/*')
+          done < <(git ls-files '*.sh' '*.bash' 'bin/*' ':!:bin/*.js')
           bash ./lumber-hack.sh help >/tmp/lumber-hack-help.out
           bash ./bin/lumberhack help >/tmp/lumber-hack-bin-help.out
           bash ./bin/lumber help >/tmp/lumber-bin-help.out
           bash ./bin/lh help >/tmp/lh-bin-help.out
+          bash ./bin/lumber-hack help >/tmp/lumber-hack-bin-dashed-help.out
 
       - name: Installed launcher smoke
+        if: ${{ matrix.label == 'Linux' }}
         run: |
           install_home="$RUNNER_TEMP/lumber-hack-home"
           fake_bin="$RUNNER_TEMP/lumber-hack-fake-bin"
@@ -199,57 +399,73 @@ jobs:
           "$install_home/.local/bin/lumberhack" help >/tmp/lumber-hack-installed-help.out
           "$install_home/.local/bin/lumber" help >/tmp/lumber-installed-help.out
           "$install_home/.local/bin/lh" help >/tmp/lh-installed-help.out
-
-  macos-smoke:
-    name: macOS smoke (15m)
-    runs-on: macos-latest
-    timeout-minutes: 15
-
-    steps:
-      - uses: actions/checkout@v6
+          "$install_home/.local/bin/lumber-hack" help >/tmp/lumber-hack-dashed-installed-help.out
 
       - name: Install modern Bash
+        if: ${{ matrix.label == 'macOS' }}
         run: |
           brew list --formula bash >/dev/null 2>&1 || brew install bash
           brew list --formula jq   >/dev/null 2>&1 || brew install jq
 
       - name: Modern Bash smoke
+        if: ${{ matrix.label == 'macOS' }}
         run: |
           bash_bin="$(brew --prefix)/bin/bash"
           "$bash_bin" --version
+          "$bash_bin" -c '(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) ))'
           while IFS= read -r file; do
             "$bash_bin" -n "$file"
-          done < <(git ls-files '*.sh' '*.bash' 'bin/*')
+          done < <(git ls-files '*.sh' '*.bash' 'bin/*' ':!:bin/*.js')
           "$bash_bin" ./lumber-hack.sh help >/tmp/lumber-hack-help.out
           "$bash_bin" ./bin/lumberhack help >/tmp/lumber-hack-bin-help.out
           "$bash_bin" ./bin/lumber help >/tmp/lumber-bin-help.out
           "$bash_bin" ./bin/lh help >/tmp/lh-bin-help.out
+          "$bash_bin" ./bin/lumber-hack help >/tmp/lumber-hack-bin-dashed-help.out
 
-  windows-smoke:
-    name: Windows smoke (15m)
-    runs-on: windows-latest
-    timeout-minutes: 15
+      - name: macOS system Bash guidance smoke
+        if: ${{ matrix.label == 'macOS' }}
+        run: |
+          if /bin/bash ./lumber-hack.sh help >/tmp/lumber-hack-system-bash.out 2>/tmp/lumber-hack-system-bash.err; then
+            echo '[ERROR] macOS system Bash unexpectedly passed'
+            exit 1
+          fi
+          grep -q 'requires Bash 4.3 or newer' /tmp/lumber-hack-system-bash.err
+          if /bin/bash ./install.sh >/tmp/lumber-hack-install-system-bash.out 2>/tmp/lumber-hack-install-system-bash.err; then
+            echo '[ERROR] macOS system Bash unexpectedly passed install'
+            exit 1
+          fi
+          grep -q 'requires Bash 4.3 or newer' /tmp/lumber-hack-install-system-bash.err
 
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Install smoke dependencies
+      - name: Install Windows smoke dependencies
+        if: ${{ matrix.label == 'Windows' }}
         shell: pwsh
         run: choco install jq -y --no-progress
 
       - name: Git Bash smoke
+        if: ${{ matrix.label == 'Windows' }}
         shell: pwsh
         run: |
           $bash = 'C:\Program Files\Git\bin\bash.exe'
           $workspaceUnix = (& $bash -lc "cygpath -u '$env:GITHUB_WORKSPACE'").Trim()
           & $bash -lc "cd '$workspaceUnix' && bash --version"
-          & $bash -lc "cd '$workspaceUnix' && git ls-files '*.sh' '*.bash' 'bin/*' | xargs -r bash -n"
+          & $bash -lc "cd '$workspaceUnix' && bash -c '(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) ))'"
+          & $bash -lc "cd '$workspaceUnix' && git ls-files '*.sh' '*.bash' 'bin/*' ':!:bin/*.js' | xargs -r bash -n"
           & $bash -lc "cd '$workspaceUnix' && ./lumber-hack.sh help >/tmp/lumber-hack-help.out"
           & $bash -lc "cd '$workspaceUnix' && ./bin/lumberhack help >/tmp/lumber-hack-bin-help.out"
           & $bash -lc "cd '$workspaceUnix' && ./bin/lumber help >/tmp/lumber-bin-help.out"
           & $bash -lc "cd '$workspaceUnix' && ./bin/lh help >/tmp/lh-bin-help.out"
+          & $bash -lc "cd '$workspaceUnix' && ./bin/lumber-hack help >/tmp/lumber-hack-bin-dashed-help.out"
+
+      - name: Windows wrapper smoke
+        if: ${{ matrix.label == 'Windows' }}
+        shell: pwsh
+        run: |
+          $bash = 'C:\Program Files\Git\bin\bash.exe'
+          $workspaceUnix = (& $bash -lc "cygpath -u '$env:GITHUB_WORKSPACE'").Trim()
+          & $bash -lc "cd '$workspaceUnix' && tests/bats/bin/bats --print-output-on-failure tests/unit/install.bats tests/unit/uninstall.bats tests/unit/lumber-hack.bats"
 
       - name: Installed cmd launcher smoke
+        if: ${{ matrix.label == 'Windows' }}
         shell: pwsh
         run: |
           $bash = 'C:\Program Files\Git\bin\bash.exe'
@@ -286,6 +502,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & (Join-Path $installHome '.local\bin\lh.cmd') help
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $installHome '.local\bin\lumber-hack.cmd') help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   required:
     name: Required tests
@@ -293,9 +511,8 @@ jobs:
     needs:
       - static
       - unit
-      - linux-smoke
-      - macos-smoke
-      - windows-smoke
+      - package-smoke
+      - os-smoke
     if: always()
     steps:
       - name: Check required jobs
@@ -310,17 +527,12 @@ jobs:
             exit 1
           fi
 
-          if [[ '${{ needs.linux-smoke.result }}' != 'success' ]]; then
-            echo 'linux-smoke failed'
+          if [[ '${{ needs.package-smoke.result }}' != 'success' ]]; then
+            echo 'package-smoke failed'
             exit 1
           fi
 
-          if [[ '${{ needs.macos-smoke.result }}' != 'success' ]]; then
-            echo 'macos-smoke failed'
-            exit 1
-          fi
-
-          if [[ '${{ needs.windows-smoke.result }}' != 'success' ]]; then
-            echo 'windows-smoke failed'
+          if [[ '${{ needs.os-smoke.result }}' != 'success' ]]; then
+            echo 'os-smoke failed'
             exit 1
           fi

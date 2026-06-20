@@ -141,6 +141,23 @@ teardown() {
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
+@test "update detects package installs before legacy checkout paths" {
+  mkdir -p "$UPDATE_HOME/lumber-hack/.git"
+  printf '{"name":"stale-checkout"}\n' > "$UPDATE_HOME/lumber-hack/package.json"
+  printf '{"name":"lumber-hack"}\n' > "$LUMBERHACK_DIR/package.json"
+  rm -rf "$LUMBERHACK_DIR/.git"
+
+  run env \
+    HOME="$UPDATE_HOME" \
+    PATH="$MOCK_BIN_DIR:$PATH" \
+    bash "$LUMBERHACK_DIR/update.sh"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"package-manager install"* ]]
+  [[ "$output" == *"npm update -g lumber-hack"* ]]
+  grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+}
+
 @test "update warning does not depend on curl availability" {
   cat > "$TEST_PROJECT_DIR/no-curl.bashenv" <<'EOF'
 command() {

@@ -148,6 +148,31 @@ EOF
   grep -q "$home/lumber-hack/lumber-hack.sh" "$home/.local/bin/lumber-hack.cmd"
 }
 
+@test "install detects package-manager installs before dependency checks" {
+  package_dir="$TEST_ROOT/package-install"
+  mkdir -p "$package_dir"
+  cp "$BATS_TEST_DIRNAME/../../install.sh" "$package_dir/install.sh"
+  printf '{"name":"lumber-hack"}\n' > "$package_dir/package.json"
+
+  cat > "$TEST_ROOT/missing-git-jq.bashenv" <<'EOF'
+command() {
+  if [[ "${1:-}" == "-v" && ( "${2:-}" == "git" || "${2:-}" == "jq" ) ]]; then
+    return 1
+  fi
+  builtin command "$@"
+}
+EOF
+
+  run env \
+    BASH_ENV="$TEST_ROOT/missing-git-jq.bashenv" \
+    PATH="/usr/bin:/bin" \
+    bash "$package_dir/install.sh"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"package-manager install"* ]]
+  [[ "$output" == *"npm install -g lumber-hack"* ]]
+}
+
 @test "install overwrites existing launcher collisions with the current dispatcher" {
   home="$TEST_ROOT/home-collision"
   mkdir -p "$home/.local/bin"
