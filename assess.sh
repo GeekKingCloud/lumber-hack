@@ -112,10 +112,15 @@ prepare_future_sources_once() {
   fi
 }
 
+prepare_round_research_context() {
+  _prepare_assessment_research_context "$RUN_DIR" "$concept" "$iteration" "$assessment_round_budget"
+}
+
 run_assess_generation() {
   print_section "Generating assessment (round $iteration/$assessment_round_budget)"
 
   prepare_future_sources_once
+  prepare_round_research_context
 
   SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/ASSESS.md")
   user_prompt=$(_build_assess_generation_prompt "$RUN_DIR" "$development_plan_file" "$iteration" "$concept")
@@ -152,6 +157,7 @@ run_assess_answer_cycle() {
   prepare_future_sources_once
 
   if [[ "$answer_strategy" == "assume" ]]; then
+    prepare_round_research_context
     if [[ "$quiet" == "1" ]]; then
       _spinner_start "Assuming answers..."
       new_answers_count=$(_assume_answers_with_coding_agent "$RUN_DIR" "$development_plan_file" "$answers_file")
@@ -171,9 +177,20 @@ run_assess_answer_cycle() {
       if [[ -n "$question_recommended" ]]; then
         prompt+=" [Recommended default: ${question_recommended}]"
       fi
-      answer=$(ask "$prompt")
-      if [[ -z "${answer//[[:space:]]/}" && -n "$question_recommended" ]]; then
-        answer="Assumed default: ${question_recommended}"
+      if [[ "${question_scope,,}" == must* ]]; then
+        prompt+=" [Required]"
+        while true; do
+          answer=$(ask "$prompt")
+          if [[ -n "${answer//[[:space:]]/}" ]]; then
+            break
+          fi
+          _outf '  Q%s is marked Must; enter an answer or explicitly type the assumption to use.\n' "$question_num" >&2
+        done
+      else
+        answer=$(ask "$prompt")
+        if [[ -z "${answer//[[:space:]]/}" && -n "$question_recommended" ]]; then
+          answer="Assumed default: ${question_recommended}"
+        fi
       fi
       _apply_answer_to_question "$development_plan_file" "$question_num" "$answer"
       new_answers_count=$((new_answers_count + 1))
@@ -188,6 +205,7 @@ run_assess_answer_cycle() {
   _sync_assessment_metadata "$development_plan_file" "$iteration" "$assessment_round_budget" "$status" "$questions_total" "$questions_answered"
 
   next_iteration=$((iteration + 1))
+  prepare_round_research_context
   SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/ASSESS.md")
   user_prompt=$(_build_assess_validation_prompt "$RUN_DIR" "$development_plan_file" "$answers_file" "$iteration" "$assessment_round_budget")
 

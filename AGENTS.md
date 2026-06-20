@@ -113,7 +113,7 @@ lumberhack cancel --json
 
 Without `--run`, `run` creates the next fresh run id after the highest active run or `.lumber-hack/aborted-runs/<id>-.../` archive. `--run latest` selects only active runs under `.lumber-hack/runs/`.
 
-`assess` owns the future-state concept and writes `development_plan.md` plus a future-state support bundle under `spec/`. It asks high-leverage planning questions until the assessment validates or reaches the configured `LUMBERHACK_ASSESS_MAX_ROUNDS` interview budget. Every question includes a recommended default, and budget-reached assessments are not ready for downstream delegation.
+`assess` owns the future-state concept and writes `development_plan.md` plus a future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment LLM uses that research during the same round so follow-up questions can depend on what was just learned. It asks high-leverage planning questions until the assessment validates or reaches the configured `LUMBERHACK_ASSESS_MAX_ROUNDS` interview budget. Every question includes a recommended default; `Scope impact: Must` marks a blocking question that interactive users cannot skip with a blank answer, while `Should` and `Could` questions can proceed through the recommended default. Budget-reached assessments are not ready for downstream delegation.
 
 `assess --from PATH` and `assess --form PATH` accept files or folders as explicit future-state source material. Repeat the flag for multiple sources; no variadic `--from A B C` form exists. Source material is summarized by the configured coding agent into `spec/source_context.md` before the assessment LLM runs. Inspectable references are copied under `spec/references/` and summarized in `spec/references.json`. Current-state repository context still belongs to `scan`.
 
@@ -159,6 +159,7 @@ project/
             │   ├── development_plan.md
             │   ├── questions.json
             │   ├── source_context.md
+            │   ├── research_context.md
             │   ├── references.json
             │   └── references/
             ├── execution_memory.md

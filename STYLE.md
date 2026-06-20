@@ -160,6 +160,7 @@ done
 - `scan --from PATH` accepts files or folders as current-state source material, repeats for multiple explicit sources, copies preserved references under `project-context/references/`, and updates the latest run by default so repeated source ingestion merges into the current project context.
 - `scan` does not accept the future-state concept; `assess [concept]` owns it.
 - `assess --from PATH` accepts files or folders as future-state source material, repeats for multiple explicit sources, and has the configured coding agent summarize the sources into `spec/source_context.md` before the assessment LLM runs.
+- `assess` refreshes `spec/research_context.md` with the configured coding agent before each assessment generation or validation round so named-reference research can shape the same-round question set.
 - `run` must operate on one run directory for the whole invocation.
 - `run --run latest` resumes an existing run instead of creating a new one.
 - `run` may stop after assessment with a partial status when answers are still needed.

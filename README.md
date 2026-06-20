@@ -142,7 +142,7 @@ lumberhack assess --assume
 lumberhack assess --run latest --json "Build a mobile appointment app"
 ```
 
-`assess` writes `development_plan.md` and the future-state support bundle under `spec/`. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, and avoids asking questions that can be answered from the repo or existing artifacts.
+`assess` writes `development_plan.md` and the future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment LLM uses that research during the same round so follow-up questions can depend on what was just learned. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, marks blocking questions as `Scope impact: Must` so interactive users cannot skip them with a blank answer, and avoids asking questions that can be answered from the repo, supplied sources, named-reference research, or existing artifacts.
 
 Use repeated `--from PATH` or `--form PATH` flags to add explicit future-state source material such as Figma notes, concept art, whiteboard exports, architecture diagrams, schemas, proof requirements, or product docs. Files and folders are both accepted. `--from A --from B` is supported; `--from A B` is not. lumber-hack asks the configured coding agent to summarize these sources into `spec/source_context.md` before the assessment LLM runs, then preserves inspectable references under `spec/references/` with `spec/references.json`. The shell validates and copies paths; the agent owns interpretation.
 
@@ -250,6 +250,7 @@ project/
             │   ├── development_plan.md
             │   ├── questions.json
             │   ├── source_context.md
+            │   ├── research_context.md
             │   ├── references.json
             │   └── references/
             ├── execution_memory.md

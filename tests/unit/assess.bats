@@ -88,6 +88,20 @@ EOF
       }'
       return 0
     fi
+    if [[ "$3" == *"Task kind: assess_research_context"* ]]; then
+      if [[ -n "${CODING_AGENT_RESEARCH_COUNT_FILE:-}" ]]; then
+        research_count=0
+        [[ -f "$CODING_AGENT_RESEARCH_COUNT_FILE" ]] && research_count=$(cat "$CODING_AGENT_RESEARCH_COUNT_FILE")
+        research_count=$((research_count + 1))
+        printf '%s' "$research_count" > "$CODING_AGENT_RESEARCH_COUNT_FILE"
+      fi
+      jq -n '{
+        ok: true,
+        summary_markdown: "# Named-Reference Research Context\n\n- Test research context for assessment.",
+        references: [{"source_path":"https://example.test/research","summary":"Test research source"}]
+      }'
+      return 0
+    fi
     printf '%s\n' "$3" | awk '
       /^### Q[0-9]+$/ {
         q=$0
@@ -145,6 +159,18 @@ teardown() {
   grep -q "Requested Outcome.*Build test app" .lumber-hack/runs/001/development_plan.md
 }
 
+@test "assess writes named-reference research context before initial questions" {
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build a game like Minecraft"
+  [ "$status" -eq 1 ]
+
+  [[ -f ".lumber-hack/runs/001/spec/research_context_request.json" ]]
+  [[ -f ".lumber-hack/runs/001/spec/research_context.json" ]]
+  [[ -f ".lumber-hack/runs/001/spec/research_context.md" ]]
+  grep -q "Named-Reference Research Context" ".lumber-hack/runs/001/spec/research_context.md"
+  jq -e '.task == "assess_research_context" and .concept == "Build a game like Minecraft"' ".lumber-hack/runs/001/spec/research_context_request.json" > /dev/null
+  jq -e 'map(select(.source_path == "https://example.test/research")) | length == 1' ".lumber-hack/runs/001/spec/references.json" > /dev/null
+}
+
 @test "assess updates meta.json" {
   run bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build test app"
   [ "$status" -eq 1 ]
@@ -192,10 +218,13 @@ teardown() {
 }
 
 @test "assess --assume auto-answers follow-up questions until the plan validates" {
-  run bash "$LUMBERHACK_DIR/assess.sh" --quiet --assume
+  research_count_file="$TEST_PROJECT_DIR/research-count"
+
+  run env CODING_AGENT_RESEARCH_COUNT_FILE="$research_count_file" bash "$LUMBERHACK_DIR/assess.sh" --quiet --assume
   [ "$status" -eq 0 ]
 
   [[ -f ".lumber-hack/runs/001/development_plan.md" ]]
+  [[ "$(cat "$research_count_file")" -ge 3 ]]
   grep -q '^\*\*Answer\*\*: Assumed answer for question 1$' .lumber-hack/runs/001/development_plan.md
   grep -q '^\*\*Answer\*\*: Assumed answer for question 2$' .lumber-hack/runs/001/development_plan.md
   grep -q '^\*\*Answer\*\*: Assumed answer for question 3$' .lumber-hack/runs/001/development_plan.md
@@ -289,7 +318,8 @@ teardown() {
   [[ -f ".lumber-hack/runs/001/spec/source_context.md" ]]
   [[ -f ".lumber-hack/runs/001/spec/references.json" ]]
   [[ -d ".lumber-hack/runs/001/spec/references" ]]
-  jq -e 'length == 2' ".lumber-hack/runs/001/spec/references.json" > /dev/null
+  jq -e 'map(select(.summary == "Test future-state material")) | length == 2' ".lumber-hack/runs/001/spec/references.json" > /dev/null
+  jq -e 'map(select(.summary == "Test research source")) | length == 1' ".lumber-hack/runs/001/spec/references.json" > /dev/null
   jq -e 'length > 0' ".lumber-hack/runs/001/spec/questions.json" > /dev/null
   grep -q "Future-State Source Material" ".lumber-hack/runs/001/spec/source_context.md"
 }

@@ -241,6 +241,31 @@ _assessment_source_context_json() {
   printf '%s\n' "$output_text" | jq -c '.'
 }
 
+_assessment_research_context_json() {
+  local output_text="$1"
+
+  if [[ -z "${output_text//[[:space:]]/}" ]]; then
+    jq -nc '{ok:false,error:"Assessment research context task did not return output JSON."}'
+    return 0
+  fi
+  if ! printf '%s\n' "$output_text" | jq -e '
+    type == "object"
+    and ((.ok // false) | type == "boolean")
+    and (
+      (.ok == false and ((.error // "") | type == "string"))
+      or
+      (.ok == true
+       and ((.summary_markdown // "") | type == "string")
+       and ((.summary_markdown // "") | length > 0)
+       and (((.references // []) | type) == "array"))
+    )
+  ' > /dev/null 2>&1; then
+    jq -nc '{ok:false,error:"Assessment research context task returned invalid output JSON."}'
+    return 0
+  fi
+  printf '%s\n' "$output_text" | jq -c '.'
+}
+
 _prepare_assessment_source_context() {
   local run_dir="$1"
   local source_paths_json="${2:-[]}"
@@ -291,6 +316,66 @@ _prepare_assessment_source_context() {
     "$(_assessment_spec_references_index_file "$run_dir")" \
     "$(_assessment_spec_references_dir "$run_dir")" \
     "$source_paths_json"
+}
+
+_prepare_assessment_research_context() {
+  local run_dir="$1"
+  local concept="${2:-}"
+  local iteration="${3:-1}"
+  local round_budget="${4:-}"
+  local spec_dir request_file output_file prompt response output_json assess_timeout project_root
+
+  _coding_agent_require_available
+  spec_dir="$(_assessment_spec_dir "$run_dir")"
+  mkdir -p "$spec_dir" "$(_assessment_spec_references_dir "$run_dir")"
+  request_file="${spec_dir}/research_context_request.json"
+  output_file="${spec_dir}/research_context.json"
+  project_root="$PROJECT_ROOT"
+
+  jq -n \
+    --arg project_root "$project_root" \
+    --arg run_dir "$run_dir" \
+    --arg development_plan_file "${run_dir}/development_plan.md" \
+    --arg project_context_file "${run_dir}/project_context.md" \
+    --arg source_context_file "${spec_dir}/source_context.md" \
+    --arg existing_research_context_file "${spec_dir}/research_context.md" \
+    --arg research_context_file "${spec_dir}/research_context.md" \
+    --arg reference_dir "$(_assessment_spec_references_dir "$run_dir")" \
+    --arg reference_index_file "$(_assessment_spec_references_index_file "$run_dir")" \
+    --arg concept "$concept" \
+    --arg iteration "$iteration" \
+    --arg round_budget "$round_budget" \
+    '{
+      task: "assess_research_context",
+      project_root: $project_root,
+      run_dir: $run_dir,
+      concept: $concept,
+      iteration: ($iteration | tonumber? // 1),
+      round_budget: ($round_budget | tonumber? // null),
+      project_context_file: $project_context_file,
+      existing_development_plan_file: $development_plan_file,
+      source_context_file: $source_context_file,
+      existing_research_context_file: $existing_research_context_file,
+      research_context_file: $research_context_file,
+      reference_dir: $reference_dir,
+      reference_index_file: $reference_index_file
+    }' > "$request_file"
+
+  assess_timeout="$(_pipeline_stage_timeout_seconds assess)"
+  prompt="$(_build_assess_research_context_prompt "$request_file")"
+  response="$(_coding_agent_run "inspect" "$project_root" "$prompt" "$assess_timeout" "assess")"
+  output_json="$(_assessment_research_context_json "$response")"
+  printf '%s\n' "$output_json" > "$output_file"
+  if [[ "$(printf '%s\n' "$output_json" | jq -r '.ok')" != "true" ]]; then
+    _error "Assessment research failed: $(printf '%s\n' "$output_json" | jq -r '.error')"
+  fi
+
+  printf '%s\n' "$output_json" | jq -r '.summary_markdown' > "${spec_dir}/research_context.md"
+  _merge_reference_index_from_output \
+    "$output_json" \
+    "$(_assessment_spec_references_index_file "$run_dir")" \
+    "$(_assessment_spec_references_dir "$run_dir")" \
+    '[]'
 }
 
 _assessment_questions_json() {

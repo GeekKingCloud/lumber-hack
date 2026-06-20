@@ -41,11 +41,18 @@ teardown() {
 
 - Figma mockup requires a two-pane review workflow.
 EOF
+  cat > .lumber-hack/runs/001/spec/research_context.md <<'EOF'
+# Named-Reference Research Context
+
+- Minecraft-like building implies block placement and survival mechanics need separate scope decisions.
+EOF
 
   run _build_assess_generation_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md" "1"
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Future-State Source Context"* ]]
   [[ "$output" == *"two-pane review workflow"* ]]
+  [[ "$output" == *"# Named-Reference Research Context"* ]]
+  [[ "$output" == *"Minecraft-like building"* ]]
 }
 
 @test "_build_assess_source_context_prompt requests agent-owned source interpretation" {
@@ -57,15 +64,32 @@ EOF
   [[ "$output" == *"$TEST_PROJECT_DIR/.lumber-hack/runs/001/spec/source_context_request.json"* ]]
 }
 
+@test "_build_assess_research_context_prompt requests bounded named-reference research" {
+  run _build_assess_research_context_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001/spec/research_context_request.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Task kind: assess_research_context"* ]]
+  [[ "$output" == *"perform bounded research"* ]]
+  [[ "$output" == *"like Uber"* ]]
+  [[ "$output" == *"$TEST_PROJECT_DIR/.lumber-hack/runs/001/spec/research_context_request.json"* ]]
+}
+
 @test "_build_assess_validation_prompt de-prioritizes generic planning follow-ups" {
   cat > .lumber-hack/runs/001/answers.json <<'EOF'
 {"answers":{"1":"Use FFmpeg."}}
+EOF
+  mkdir -p .lumber-hack/runs/001/spec
+  cat > .lumber-hack/runs/001/spec/research_context.md <<'EOF'
+# Named-Reference Research Context
+
+- Uber-like dispatch implies marketplace roles may need a scope decision.
 EOF
 
   run _build_assess_validation_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/answers.json" "2" "3"
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Downstream Planning Goal"* ]]
+  [[ "$output" == *"# Named-Reference Research Context"* ]]
   [[ "$output" == *"materially change discipline selection, slice ordering, dependencies, implementation boundaries, the first runnable user path, output behavior, or explicit non-goals"* ]]
+  [[ "$output" == *"Scope impact: Must"* ]]
   [[ "$output" == *"Do not ask generic timeline, staffing, scalability, CI/CD, or process questions unless they are explicitly in scope."* ]]
   [[ "$output" == *"configured readiness budget"* ]]
   [[ "$output" != *"FINAL iteration"* ]]

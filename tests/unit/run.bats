@@ -195,7 +195,8 @@ seed_ready_run() {
 
   [[ $(echo "$output" | jq -r '.status') == "assessment_needs_answers" ]]
   jq -e 'length == 1' .lumber-hack/runs/001/project-context/references.json > /dev/null
-  jq -e 'length == 1' .lumber-hack/runs/001/spec/references.json > /dev/null
+  jq -e 'map(select(.summary == "Test future-state material")) | length == 1' .lumber-hack/runs/001/spec/references.json > /dev/null
+  jq -e 'map(select(.summary == "Test research source")) | length == 1' .lumber-hack/runs/001/spec/references.json > /dev/null
   grep -q "Future-State Source Material" .lumber-hack/runs/001/spec/source_context.md
 }
 

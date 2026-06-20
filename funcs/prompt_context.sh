@@ -53,6 +53,7 @@ _build_assess_generation_prompt() {
   {
     [[ -f "${run_dir}/project_context.md" ]] && printf '# Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md")"
     [[ -f "${run_dir}/spec/source_context.md" ]] && printf '# Future-State Source Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/spec/source_context.md" 220)"
+    [[ -f "${run_dir}/spec/research_context.md" ]] && printf '# Named-Reference Research Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/spec/research_context.md" 220)"
     [[ -f "$development_plan_file" ]] && printf '# Current Development Plan\n\n%s\n\n' "$(_prompt_excerpt "$development_plan_file")"
     if [[ -n "${concept//[[:space:]]/}" ]]; then
       printf '# Requested Future State\n\n%s\n\n' "$concept"
@@ -60,7 +61,9 @@ _build_assess_generation_prompt() {
     printf '# Downstream Planning Goal\n\n'
     printf 'Collect only the decisions that will materially improve later discipline delegation, slicing, and ticket writing.\n'
     printf 'Prefer questions that change runtime choice, media/integration seams, the first runnable user path, output behavior, or explicit non-goals.\n'
-    printf 'Ask all materially useful questions needed for a solid plan, but include a recommended default for every question so users can skip and proceed with assumptions.\n'
+    printf 'Use named-reference research to ask sharper questions when the concept depends on specific products, games, apps, events, standards, services, or domain terms.\n'
+    printf 'Ask all materially useful questions needed for a solid plan, but include a recommended default for every question.\n'
+    printf 'Mark truly blocking questions with Scope impact: Must; mark questions that can safely use the recommended default as Should or Could.\n'
     printf 'Avoid generic timeline, staffing, scalability, CI/CD, or governance questions unless the user context makes them clearly important.\n\n'
     if [[ "$iteration" -gt 1 ]]; then
       printf '# Follow-up Questions\n'
@@ -83,6 +86,30 @@ _build_assess_source_context_prompt() {
     printf -- '- Preserve references that should remain inspectable later by returning local paths or URLs in `references`.\n'
     printf -- '- Do not inline raw binary/image content.\n'
     printf -- '- Do not invent requirements that are not supported by the supplied sources.\n'
+    printf -- '- Return ONLY one JSON object with this shape: {"ok":true,"summary_markdown":"...","references":[{"source_path":"...","summary":"..."}]}.\n'
+    printf -- '- On failure, return ONLY {"ok":false,"error":"..."}.\n\n'
+    printf '## Task Files\n\n'
+    printf -- '- Request JSON: `%s`\n\n' "$request_file"
+  }
+}
+
+_build_assess_research_context_prompt() {
+  local request_file="$1"
+
+  {
+    _coding_agent_prompt_header "assess_research_context"
+    printf 'Prepare named-reference research context for a lumberhack assessment round.\n\n'
+    printf 'Requirements:\n'
+    printf -- '- Read the request JSON exactly as written.\n'
+    printf -- '- Inspect the project context, requested future state, current development plan, existing source context, and existing research context named in the request.\n'
+    printf -- '- Identify specific named external references that materially affect product interpretation or architecture, such as products, apps, games, companies, public events, protocols, APIs, libraries, standards, laws, or domain-specific terms.\n'
+    printf -- '- When material named references exist, perform bounded research using the tools and sources available to the coding-agent adapter during this round.\n'
+    printf -- '- Focus on facts that change interview questions, required decisions, implementation boundaries, non-goals, risks, proof obligations, or the first runnable user journey.\n'
+    printf -- '- Prefer primary or authoritative sources when they are available; otherwise label facts as inferred or common-knowledge context.\n'
+    printf -- '- Do not turn broad inspiration like "like Uber" or "like Minecraft" into clone requirements; summarize the concrete mechanics, workflows, and constraints that may matter for planning.\n'
+    printf -- '- If there are no material named references, return ok true with a short summary saying no bounded research was needed.\n'
+    printf -- '- Preserve URLs or local source paths that should remain inspectable later by returning them in `references`.\n'
+    printf -- '- Do not invent facts, citations, or requirements.\n'
     printf -- '- Return ONLY one JSON object with this shape: {"ok":true,"summary_markdown":"...","references":[{"source_path":"...","summary":"..."}]}.\n'
     printf -- '- On failure, return ONLY {"ok":false,"error":"..."}.\n\n'
     printf '## Task Files\n\n'
@@ -114,11 +141,14 @@ _build_assess_validation_prompt() {
   {
     [[ -f "${run_dir}/project_context.md" ]] && printf '# Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md")"
     [[ -f "${run_dir}/spec/source_context.md" ]] && printf '# Future-State Source Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/spec/source_context.md" 220)"
+    [[ -f "${run_dir}/spec/research_context.md" ]] && printf '# Named-Reference Research Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/spec/research_context.md" 220)"
     [[ -f "$development_plan_file" ]] && printf '# Current Development Plan\n\n%s\n\n' "$(_prompt_excerpt "$development_plan_file")"
     [[ -f "$answers_file" ]] && printf '# New Answers from Agent\n\n%s\n\n' "$(_prompt_excerpt "$answers_file")"
     printf '# Downstream Planning Goal\n\n'
     printf 'Validate whether the remaining unknowns would still materially change discipline selection, slice ordering, dependencies, implementation boundaries, the first runnable user path, output behavior, or explicit non-goals.\n'
+    printf 'Use the latest named-reference research to decide whether a follow-up question is blocking or can be handled by an assumption.\n'
     printf 'If questions remain, ask all material ones in this iteration and include a recommended default for each.\n'
+    printf 'Mark truly blocking questions with Scope impact: Must; mark questions that can safely use the recommended default as Should or Could.\n'
     printf 'Do not ask generic timeline, staffing, scalability, CI/CD, or process questions unless they are explicitly in scope.\n\n'
     printf '# Instructions\n'
     printf 'You are on assessment round %s with a configured readiness budget of %s rounds. ' "$iteration" "$round_budget"
@@ -145,6 +175,7 @@ _build_assess_assume_prompt() {
     printf -- '- Return ONLY a JSON object in this shape: {"answers":{"1":"...","2":"..."}}\n\n'
     [[ -f "${run_dir}/project_context.md" ]] && printf '## Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md" 180)"
     [[ -f "${run_dir}/spec/source_context.md" ]] && printf '## Future-State Source Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/spec/source_context.md" 180)"
+    [[ -f "${run_dir}/spec/research_context.md" ]] && printf '## Named-Reference Research Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/spec/research_context.md" 180)"
     [[ -f "$development_plan_file" ]] && printf '## Current Development Plan\n\n%s\n\n' "$(_prompt_excerpt "$development_plan_file" 220)"
     printf '## Unanswered Questions\n\n'
     while IFS=$'\t' read -r question_num question_text question_why question_recommended question_scope; do

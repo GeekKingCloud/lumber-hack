@@ -178,6 +178,15 @@ if [[ "$prompt" == *"Task kind: assess_assume"* ]]; then
   exit 0
 fi
 
+if [[ "$prompt" == *"Task kind: assess_research_context"* ]]; then
+  jq -n '{
+    ok: true,
+    summary_markdown: "# Named-Reference Research Context\n\n- Test research context for assessment.",
+    references: [{"source_path":"https://example.test/research","summary":"Test research source"}]
+  }' > "$output_file"
+  exit 0
+fi
+
 if [[ "$prompt" == *"Task kind: assess_source_context"* ]]; then
   request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
   refs_json='[]'
