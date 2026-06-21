@@ -11,11 +11,18 @@ Project-scoped workflow commands are exclusive per project. If another `lumberha
 ## Quick Start
 
 ```bash
+# One-time install on Linux / Git Bash.
 curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
+
 cd my-project
 lumberhack init
 lumberhack run "Build a mobile appointment booking app"
 ```
+
+After setup, the normal operator loop is `lumberhack run`, `lumberhack check`,
+and `lumberhack cancel` when live work needs to stop.
+
+## Install
 
 Package-manager installs are also supported:
 
