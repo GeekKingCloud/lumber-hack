@@ -145,6 +145,7 @@ run_assess_generation() {
     '.iteration = ($iteration | tonumber) | .status = $status | .concept = $concept' \
     "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
   _write_assessment_spec_bundle "$RUN_DIR"
+  _delivery_target_sync_for_assessment "$RUN_DIR"
   _write_execution_memory "$RUN_DIR"
 }
 
@@ -253,6 +254,7 @@ run_assess_answer_cycle() {
     '.iteration = ($iteration | tonumber) | .status = $status' \
     "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
   _write_assessment_spec_bundle "$RUN_DIR"
+  _delivery_target_sync_for_assessment "$RUN_DIR"
   _write_execution_memory "$RUN_DIR"
 
   iteration="$current_iteration"
@@ -320,6 +322,7 @@ if [[ "$json" == "1" ]]; then
   "development_plan_file": "$development_plan_file",
   "spec_file": "${RUN_DIR}/spec/spec.md",
   "spec_dir": "${RUN_DIR}/spec",
+  "delivery_target_file": "${RUN_DIR}/delivery-target.json",
   "execution_memory_file": "${RUN_DIR}/execution_memory.md",
   "next_action": "$next_action"
 }
@@ -350,6 +353,9 @@ else
   fi
 
   _outf '  Development plan: %s\n' "$development_plan_file"
+  if [[ -f "${RUN_DIR}/delivery-target.json" ]]; then
+    _outf '  Delivery target: %s\n' "${RUN_DIR}/delivery-target.json"
+  fi
   _outf '  Spec bundle: %s/spec\n' "$RUN_DIR"
 fi
 

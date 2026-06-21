@@ -247,6 +247,10 @@ teardown() {
   grep -q '^## Iteration Review (2/8)$' .lumber-hack/runs/001/development_plan.md
   jq -e '.iteration == 2' .lumber-hack/runs/001/meta.json > /dev/null
   jq -e '.status == "validated"' .lumber-hack/runs/001/meta.json > /dev/null
+  [[ -f ".lumber-hack/runs/001/delivery-target.json" ]]
+  [[ -f ".lumber-hack/runs/001/spec/delivery-target.json" ]]
+  jq -e '.status == "validated"' .lumber-hack/runs/001/delivery-target.json > /dev/null
+  jq -e '.proof_environment == "target_runtime_required"' .lumber-hack/runs/001/delivery-target.json > /dev/null
 }
 
 @test "assess --assume can continue past three rounds until validation" {
@@ -270,6 +274,8 @@ teardown() {
   grep -q '^- \*\*Status\*\*: assessment_budget_reached$' .lumber-hack/runs/001/development_plan.md
   grep -q '^## Open Questions (Assessment Budget Reached)$' .lumber-hack/runs/001/development_plan.md
   jq -e '.status == "assessment_budget_reached"' .lumber-hack/runs/001/meta.json > /dev/null
+  [[ ! -f ".lumber-hack/runs/001/delivery-target.json" ]]
+  [[ ! -f ".lumber-hack/runs/001/spec/delivery-target.json" ]]
   run bash -lc "source '$LUMBERHACK_DIR/funcs/helpers.sh'; _assessment_is_delegatable '$TEST_PROJECT_DIR/.lumber-hack/runs/001/development_plan.md'"
   [ "$status" -eq 1 ]
 }

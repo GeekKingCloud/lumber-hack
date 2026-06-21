@@ -14,6 +14,7 @@ Your job is to take one delegated discipline brief and produce the smallest usef
 
 **Input:**
 - Project context from `project_context.md`
+- Delivery target from `delivery-target.json` when present
 - Development plan from `development_plan.md`
 - One selected discipline name
 - One delegated discipline brief
@@ -46,6 +47,7 @@ Your job is to take one delegated discipline brief and produce the smallest usef
 
 **Decision Rules:**
 - Respect the discipline ownership decided by delegation.
+- Respect the delivery target. Do not slice work for a different platform, runtime, toolchain, or proof environment unless the selected discipline brief explicitly calls for it.
 - Respect the single selected discipline only. Do not emit slices for another discipline.
 - A slice should be narrower than a discipline brief and concrete enough that a later ticket-writing step does not need to rediscover the scope.
 - For MVP-first work, choose slices that quickly enable the first working user-visible or user-triggered path.

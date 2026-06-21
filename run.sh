@@ -393,6 +393,7 @@ else
 fi
 
 development_plan_file=$(_pipeline_json_file_value "${RUN_DIR}/development_plan.md")
+delivery_target_file=$(_pipeline_json_file_value "${RUN_DIR}/delivery-target.json")
 disciplines_file=$(_pipeline_json_file_value "${RUN_DIR}/disciplines.json")
 slices_file=$(_pipeline_json_file_value "${RUN_DIR}/slices.json")
 slice_flags_json_file=$(_pipeline_json_file_value "${RUN_DIR}/slice-flags.json")
@@ -420,6 +421,7 @@ if [[ "$json" == "1" ]]; then
     --argjson executed_steps "$executed_steps_json" \
     --argjson skipped_steps "$skipped_steps_json" \
     --argjson development_plan "$development_plan_file" \
+    --argjson delivery_target "$delivery_target_file" \
     --argjson disciplines "$disciplines_file" \
     --argjson slices "$slices_file" \
     --argjson slice_flags_json "$slice_flags_json_file" \
@@ -441,6 +443,7 @@ if [[ "$json" == "1" ]]; then
       files: {
         project_context: $project_context,
         development_plan: $development_plan,
+        delivery_target: $delivery_target,
         disciplines: $disciplines,
         slices: $slices,
         slice_flags_json: $slice_flags_json,

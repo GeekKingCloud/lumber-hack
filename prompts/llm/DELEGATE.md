@@ -4,6 +4,7 @@ Your task is to determine which disciplines are needed and return them in the CO
 
 **Input:**
 - Canonical project context (from `project_context.md`)
+- Delivery target contract (from `delivery-target.json` when present)
 - Development plan with assessment findings, questions, and answers (from `development_plan.md`)
 
 **Available Disciplines:** (Must be returned in this dependency order)
@@ -31,6 +32,7 @@ Your task is to determine which disciplines are needed and return them in the CO
 - Breakdown will rely primarily on this brief, so make the brief specific enough that another model would not need to rediscover the scope from the full project context.
 - Order matters only for the returned discipline list. Do not invent Backend, Database, Cloud, DevOps, or QA just to make the sequence look conventional.
 - Consider project type: new app, extension, migration, prototype, library, CLI, service, internal tool, or existing product.
+- Respect the delivery target. Do not introduce disciplines for platforms, runtimes, services, or deployment modes outside the settled target unless the development plan explicitly requires them.
 - Consider delivery pressure only when the context states it; otherwise avoid timeline-driven discipline bloat.
 - Treat missing setup for an existing prototype as implementation work, not abstract planning work.
 - For a true greenfield repo with little or no product code, treat foundational bootstrap work as first-class implementation work, not optional polish.

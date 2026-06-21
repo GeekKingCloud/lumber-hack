@@ -73,7 +73,7 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 | Command | When to use it | Requires | Result |
 |---|---|---|---|
 | `scan` | Refresh or inspect current-state context directly | Local project and optional local `--from` sources | `project_context.md`, `scan_metadata.json`, `project-context/` |
-| `assess` | Re-run or continue the future-state interview directly | `project_context.md`, concept/answers/sources | `development_plan.md`, `spec/` |
+| `assess` | Re-run or continue the future-state interview directly | `project_context.md`, concept/answers/sources | `development_plan.md`, `delivery-target.json`, `spec/` |
 | `delegate` | Regenerate discipline briefs from settled context | Scan output and validated assessment | `disciplines.json` |
 | `slice` | Break discipline briefs into ordered slices | `disciplines.json` | `slices.json`, slice flags |
 | `ticket` | Convert slices into provisional tickets | `slices.json` | `unapproved_tickets.json`, ticket flags |
@@ -113,7 +113,9 @@ lumberhack cancel --json
 
 Without `--run`, `run` creates the next fresh run id after the highest active run or `.lumber-hack/aborted-runs/<id>-.../` archive. `--run latest` selects only active runs under `.lumber-hack/runs/`.
 
-`assess` owns the future-state concept and writes `development_plan.md` plus a future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment LLM uses that research during the same round so follow-up questions can depend on what was just learned. It asks high-leverage planning questions until the assessment validates or reaches the configured `LUMBERHACK_ASSESS_MAX_ROUNDS` interview budget. Every question includes a recommended default; `Scope impact: Must` marks a blocking question that interactive users cannot skip with a blank answer, while `Should` and `Could` questions can proceed through the recommended default. Budget-reached assessments are not ready for downstream delegation.
+`assess` owns the future-state concept and writes `development_plan.md`, `delivery-target.json`, plus a future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment LLM uses that research during the same round so follow-up questions can depend on what was just learned. It asks high-leverage planning questions until the assessment validates or reaches the configured `LUMBERHACK_ASSESS_MAX_ROUNDS` interview budget. Every question includes a recommended default; `Scope impact: Must` marks a blocking question that interactive users cannot skip with a blank answer, while `Should` and `Could` questions can proceed through the recommended default. Budget-reached assessments are not ready for downstream delegation.
+
+`delivery-target.json` is the validated platform/runtime boundary artifact. It must be present and valid before `delegate`, `slice`, `ticket`, `realign`, or `apply` can proceed. Keep it LumberHack-owned and generic: product type, target platforms/runtimes, execution model, primary toolchain, required tools, proof environment, first runnable workflow, deployment target, explicit non-goals, assumptions, and open questions. Do not encode sibling-tool state or require another Autodev tool to consume it.
 
 `assess --from PATH` and `assess --form PATH` accept files or folders as explicit future-state source material. Repeat the flag for multiple sources; no variadic `--from A B C` form exists. Source material is summarized by the configured coding agent into `spec/source_context.md` before the assessment LLM runs. Inspectable references are copied under `spec/references/` and summarized in `spec/references.json`. Current-state repository context still belongs to `scan`.
 
@@ -154,9 +156,11 @@ project/
             │   ├── references.json
             │   └── references/
             ├── development_plan.md
+            ├── delivery-target.json
             ├── spec/
             │   ├── spec.md
             │   ├── development_plan.md
+            │   ├── delivery-target.json
             │   ├── questions.json
             │   ├── source_context.md
             │   ├── research_context.md
@@ -176,7 +180,7 @@ project/
             └── tickets.json
 ```
 
-`execution_memory.md` is generated support context. lumber-hack refreshes it from settled run artifacts so later prompts get compact decisions, queue rationale, proof obligations, non-goals, timing risks, and verification expectations. Do not treat it as user-authored source of truth.
+`execution_memory.md` is generated support context. lumber-hack refreshes it from settled run artifacts so later prompts get compact decisions, delivery target, queue rationale, proof obligations, non-goals, timing risks, and verification expectations. Do not treat it as user-authored source of truth.
 
 ## Config
 

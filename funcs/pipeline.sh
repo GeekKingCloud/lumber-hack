@@ -420,6 +420,7 @@ _pipeline_require_delegate_inputs() {
     fi
     _error "Assessment is not ready for delegation. Run: lumberhack assess --run ${RUN_ID}"
   fi
+  _delivery_target_require_validated "$RUN_DIR" > /dev/null
 }
 
 _pipeline_require_validated_assessment() {
@@ -429,6 +430,7 @@ _pipeline_require_validated_assessment() {
   if ! _assessment_is_delegatable "$assessment_file"; then
     _error "Assessment is not ready for downstream planning. Run: lumberhack assess --run ${RUN_ID}"
   fi
+  _delivery_target_require_validated "$RUN_DIR" > /dev/null
 }
 
 _pipeline_require_slice_inputs() {

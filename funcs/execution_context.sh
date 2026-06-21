@@ -121,6 +121,15 @@ _execution_memory_answered_questions() {
   ' "$file"
 }
 
+_execution_memory_delivery_target() {
+  local run_dir="$1"
+  local target_context
+
+  target_context=$(_delivery_target_prompt_markdown "$run_dir")
+  [[ -n "${target_context//[[:space:]]/}" ]] || return 0
+  printf '%s\n' "$target_context"
+}
+
 _execution_memory_queue_rationale() {
   local run_dir="$1"
   local technical_requirements=""
@@ -336,6 +345,7 @@ _write_execution_memory() {
   local scanned_state=""
   local current_state=""
   local answered_questions=""
+  local delivery_target=""
   local queue_rationale=""
   local proof_obligations=""
   local non_goals=""
@@ -346,6 +356,7 @@ _write_execution_memory() {
   scanned_state=$(_md_line_value "${run_dir}/project_context.md" "Scanned repo state")
   current_state=$(_md_first_n_lines "$(_md_section_body "${run_dir}/project_context.md" "## Current State Notes")" 4)
   answered_questions=$(_md_first_n_lines "$(_execution_memory_answered_questions "${run_dir}/development_plan.md")" 4)
+  delivery_target=$(_execution_memory_delivery_target "$run_dir")
   queue_rationale=$(_execution_memory_queue_rationale "$run_dir")
   proof_obligations=$(_execution_memory_proof_obligations "$run_dir")
   non_goals=$(_execution_memory_non_goals "$run_dir")
@@ -368,7 +379,10 @@ _write_execution_memory() {
     if [[ -n "${answered_questions//[[:space:]]/}" ]]; then
       printf '%s\n' "$answered_questions"
     fi
-    if [[ -z "${requested_outcome//[[:space:]]/}${scanned_state//[[:space:]]/}${current_state//[[:space:]]/}${answered_questions//[[:space:]]/}" ]]; then
+    if [[ -n "${delivery_target//[[:space:]]/}" ]]; then
+      printf '%s\n' "$delivery_target"
+    fi
+    if [[ -z "${requested_outcome//[[:space:]]/}${scanned_state//[[:space:]]/}${current_state//[[:space:]]/}${answered_questions//[[:space:]]/}${delivery_target//[[:space:]]/}" ]]; then
       printf -- '- No settled decisions recorded yet.\n'
     fi
     printf '\n'

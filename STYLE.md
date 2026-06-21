@@ -11,6 +11,7 @@ This guide is for contributors working on lumber-hack itself. `README.md` is the
 - Config loading and config mutation live in `funcs/config.sh`.
 - Run lifecycle and run path helpers live in `funcs/runs.sh`.
 - Assessment document parsing and mutation live in `funcs/assessment.sh`.
+- Delivery-target artifact parsing, inference, and validation live in `funcs/delivery_target.sh`.
 - Prompt assembly lives in `funcs/prompt_context.sh`.
 - Pipeline orchestration and stage prerequisites live in `funcs/pipeline.sh`.
 - Ticket contract and flag helpers live in `funcs/tickets.sh`.
@@ -161,6 +162,7 @@ done
 - `scan` does not accept the future-state concept; `assess [concept]` owns it.
 - `assess --from PATH` accepts files or folders as future-state source material, repeats for multiple explicit sources, and has the configured coding agent summarize the sources into `spec/source_context.md` before the assessment LLM runs.
 - `assess` refreshes `spec/research_context.md` with the configured coding agent before each assessment generation or validation round so named-reference research can shape the same-round question set.
+- `assess` writes `delivery-target.json` only for validated assessments and mirrors it under `spec/delivery-target.json`.
 - `run` must operate on one run directory for the whole invocation.
 - `run --run latest` resumes an existing run instead of creating a new one.
 - `run` may stop after assessment with a partial status when answers are still needed.
@@ -172,6 +174,8 @@ done
 - `apply` imports tickets through the selected adapter and records structured history in `meta.json`.
 - Core lumber-hack must not know about sibling tool internals.
 - Only `validated` is an acceptable delegation state. Budget-reached or undecided assessments must stop before downstream planning.
+- Downstream planning also requires a valid `delivery-target.json`; skip/resume paths must validate or regenerate it from a validated `development_plan.md` before proceeding.
+- The delivery-target artifact is a portable LumberHack planning contract, not a sibling-tool dependency. Keep it generic and do not hardcode AttoShell, Goldfish, or other consumer internals.
 
 ## Testing
 

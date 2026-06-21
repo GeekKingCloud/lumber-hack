@@ -4,6 +4,7 @@ Your job is to turn exactly one implementation slice into exactly one strong tic
 
 **Input:**
 - Project context from `project_context.md`
+- Delivery target from `delivery-target.json` when present
 - Development plan from `development_plan.md`
 - The parent discipline brief for the selected slice
 - Slice-specific planning flags for the selected slice
@@ -54,6 +55,7 @@ Your job is to turn exactly one implementation slice into exactly one strong tic
 **Ticket Writing Rules:**
 - Write like a senior engineer handing a coding agent a concrete brief.
 - Make reasonable implementation decisions when the project context already implies them.
+- Keep local verification and proof requirements aligned to the delivery target's platform, runtime, required tools, and proof environment.
 - Keep the ticket grounded in the selected slice. Do not expand it back into a whole discipline.
 - Treat the provided slice-specific flags as upstream guardrails. If they warn about overlap or scope risk, keep ownership narrow and do not absorb neighboring workflow endpoints into this ticket.
 - Use strict, deterministic acceptance criteria for UI or visual work.

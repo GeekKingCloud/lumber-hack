@@ -68,6 +68,18 @@ teardown() {
 
   run _pipeline_require_slice_inputs
   [ "$status" -eq 0 ]
+  [[ -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/delivery-target.json" ]]
+  jq -e '.status == "validated"' "$TEST_PROJECT_DIR/.lumber-hack/runs/001/delivery-target.json" > /dev/null
+}
+
+@test "_pipeline_require_delegate_inputs rejects malformed delivery target artifacts" {
+  seed_assessment_inputs
+  printf '{}\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/delivery-target.json"
+
+  run _pipeline_require_delegate_inputs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Missing or invalid delivery-target.json"* ]]
+  [[ "$output" == *"Run: lumberhack assess --run 001"* ]]
 }
 
 @test "downstream stage prerequisites reject budget-reached assessments" {

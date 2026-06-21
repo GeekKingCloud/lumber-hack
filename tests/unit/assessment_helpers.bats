@@ -259,6 +259,111 @@ EOF
   [ "$status" -eq 1 ]
 }
 
+@test "_delivery_target_write_from_plan extracts explicit delivery target fields" {
+  run_dir="$TEST_PROJECT_DIR/.lumber-hack/runs/001"
+  mkdir -p "$run_dir"
+  cat > "$run_dir/project_context.md" <<'EOF'
+# Project Context
+
+## Original Ask
+
+Build a video game.
+EOF
+  cat > "$run_dir/development_plan.md" <<'EOF'
+# Development Plan
+
+## Metadata
+- **Run ID**: 001
+- **Iteration**: 1/8
+- **Status**: validated
+- **Questions**: 0 total, 0 answered
+- **Validated**: true
+
+VALIDATED
+
+## Delivery Target
+
+- Product Type: game
+- Target Platforms: windows
+- Target Runtimes: Unreal Engine
+- Execution Model: local_app
+- Primary Toolchain: Unreal Engine
+- Required Tools: unreal_engine
+- Proof Environment: target_runtime_required
+- First Runnable Workflow: launch a local Unreal prototype and move the player
+- Deployment Target: local development machine
+- Explicit Non-Goals: browser game, Godot implementation
+- Assumptions: single-player prototype first
+- Open Questions: none
+EOF
+
+  run _delivery_target_write_from_plan "$run_dir"
+  [ "$status" -eq 0 ]
+  jq -e '.status == "validated"' "$run_dir/delivery-target.json" > /dev/null
+  jq -e '.product_type == "game"' "$run_dir/delivery-target.json" > /dev/null
+  jq -e '.target_runtimes == ["Unreal Engine"]' "$run_dir/delivery-target.json" > /dev/null
+  jq -e '.proof_environment == "target_runtime_required"' "$run_dir/delivery-target.json" > /dev/null
+  jq -e '.first_runnable_workflow == "launch a local Unreal prototype and move the player"' "$run_dir/delivery-target.json" > /dev/null
+  jq -e '.source.inferred_from_plan == false' "$run_dir/delivery-target.json" > /dev/null
+  cmp "$run_dir/delivery-target.json" "$run_dir/spec/delivery-target.json"
+}
+
+@test "_delivery_target_sync_for_assessment removes stale artifact before validation" {
+  run_dir="$TEST_PROJECT_DIR/.lumber-hack/runs/001"
+  mkdir -p "$run_dir/spec"
+  printf '{"schema_version":1,"status":"validated"}\n' > "$run_dir/delivery-target.json"
+  printf '{"schema_version":1,"status":"validated"}\n' > "$run_dir/spec/delivery-target.json"
+  cat > "$run_dir/development_plan.md" <<'EOF'
+# Development Plan
+
+## Metadata
+- **Run ID**: 001
+- **Iteration**: 1/8
+- **Status**: questions_generated
+- **Questions**: 1 total, 0 answered
+- **Validated**: false
+EOF
+
+  run _delivery_target_sync_for_assessment "$run_dir"
+  [ "$status" -eq 0 ]
+  [[ ! -f "$run_dir/delivery-target.json" ]]
+  [[ ! -f "$run_dir/spec/delivery-target.json" ]]
+}
+
+@test "_delivery_target_require_validated can regenerate from a legacy validated plan" {
+  run_dir="$TEST_PROJECT_DIR/.lumber-hack/runs/001"
+  mkdir -p "$run_dir"
+  export RUN_ID=001
+  export RUN_DIR="$run_dir"
+  cat > "$run_dir/project_context.md" <<'EOF'
+# Project Context
+
+## Original Ask
+
+Build a local Windows desktop tool.
+EOF
+  cat > "$run_dir/development_plan.md" <<'EOF'
+# Development Plan
+
+## Metadata
+- **Run ID**: 001
+- **Iteration**: 1/8
+- **Status**: validated
+- **Questions**: 0 total, 0 answered
+- **Validated**: true
+
+## Technical Requirements
+
+- Keep the implementation local and Windows-first.
+EOF
+
+  run _delivery_target_require_validated "$run_dir"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "$run_dir/delivery-target.json" ]]
+  jq -e '.product_type == "desktop_app"' "$run_dir/delivery-target.json" > /dev/null
+  jq -e '.source.inferred_from_plan == true' "$run_dir/delivery-target.json" > /dev/null
+}
+
 @test "_lookup_answer_from_json accepts Q-prefixed keys" {
   answers_file="$TEST_PROJECT_DIR/answers.json"
   cat > "$answers_file" <<'EOF'

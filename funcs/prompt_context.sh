@@ -41,6 +41,16 @@ _prompt_execution_memory_section() {
   printf '%s\n\n%s\n\n' "$heading" "$(_prompt_excerpt "$memory_file" "$max_lines" 2)"
 }
 
+_prompt_delivery_target_section() {
+  local run_dir="$1"
+  local heading="${2:-# Delivery Target}"
+  local target_context
+
+  target_context=$(_delivery_target_prompt_markdown "$run_dir")
+  [[ -n "${target_context//[[:space:]]/}" ]] || return 0
+  printf '%s\n\n%s\n\n' "$heading" "$target_context"
+}
+
 # Assessment prompts preserve the full interview state so the model can ask the
 # remaining material questions or validate the plan without re-litigating settled
 # answers.
@@ -62,6 +72,8 @@ _build_assess_generation_prompt() {
     printf 'Collect only the decisions that will materially improve later discipline delegation, slicing, and ticket writing.\n'
     printf 'Prefer questions that change runtime choice, media/integration seams, the first runnable user path, output behavior, or explicit non-goals.\n'
     printf 'Use named-reference research to ask sharper questions when the concept depends on specific products, games, apps, events, standards, services, or domain terms.\n'
+    printf 'Treat the delivery target as a hard readiness decision: product surface, target platform, runtime, toolchain, first runnable workflow, proof environment, and explicit non-goals must be clear before validation.\n'
+    printf 'If the user asks for a game, app, website, automation, service, or tool without saying where it runs, ask a Scope impact: Must question that resolves the platform/runtime boundary.\n'
     printf 'Ask all materially useful questions needed for a solid plan, but include a recommended default for every question.\n'
     printf 'Mark truly blocking questions with Scope impact: Must; mark questions that can safely use the recommended default as Should or Could.\n'
     printf 'Avoid generic timeline, staffing, scalability, CI/CD, or governance questions unless the user context makes them clearly important.\n\n'
@@ -146,6 +158,7 @@ _build_assess_validation_prompt() {
     [[ -f "$answers_file" ]] && printf '# New Answers from Agent\n\n%s\n\n' "$(_prompt_excerpt "$answers_file")"
     printf '# Downstream Planning Goal\n\n'
     printf 'Validate whether the remaining unknowns would still materially change discipline selection, slice ordering, dependencies, implementation boundaries, the first runnable user path, output behavior, or explicit non-goals.\n'
+    printf 'Do not validate while the delivery target is ambiguous: product surface, target platform, runtime, toolchain, first runnable workflow, proof environment, and explicit non-goals must be settled or explicitly assumed.\n'
     printf 'Use the latest named-reference research to decide whether a follow-up question is blocking or can be handled by an assumption.\n'
     printf 'If questions remain, ask all material ones in this iteration and include a recommended default for each.\n'
     printf 'Mark truly blocking questions with Scope impact: Must; mark questions that can safely use the recommended default as Should or Could.\n'
@@ -196,6 +209,7 @@ _build_delegate_user_prompt() {
 
   {
     [[ -f "${run_dir}/project_context.md" ]] && printf '# Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md")"
+    _prompt_delivery_target_section "$run_dir"
     [[ -f "${run_dir}/development_plan.md" ]] && printf '# Development Plan\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/development_plan.md" 140)"
     _prompt_execution_memory_section "$run_dir" 120
     if [[ -n "$retry_feedback" ]]; then
@@ -215,6 +229,7 @@ _build_slice_user_prompt() {
 
   {
     [[ -f "${run_dir}/project_context.md" ]] && printf '# Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md" 140)"
+    _prompt_delivery_target_section "$run_dir"
     [[ -f "${run_dir}/development_plan.md" ]] && printf '# Development Plan\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/development_plan.md" 150)"
     _prompt_execution_memory_section "$run_dir" 120
     printf '# Discipline: %s\n\n' "$discipline"
@@ -239,6 +254,7 @@ _build_ticket_user_prompt() {
 
   {
     [[ -f "${run_dir}/project_context.md" ]] && printf '# Project Context\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/project_context.md" 110)"
+    _prompt_delivery_target_section "$run_dir"
     [[ -f "${run_dir}/development_plan.md" ]] && printf '# Development Plan\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/development_plan.md" 120)"
     _prompt_execution_memory_section "$run_dir" 120
     printf '# Discipline Brief\n\n%s\n\n' "$discipline_context"

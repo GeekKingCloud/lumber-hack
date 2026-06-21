@@ -31,6 +31,8 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"# Downstream Planning Goal"* ]]
   [[ "$output" == *"discipline delegation, slicing, and ticket writing"* ]]
+  [[ "$output" == *"delivery target as a hard readiness decision"* ]]
+  [[ "$output" == *"product surface, target platform, runtime, toolchain"* ]]
   [[ "$output" == *"Avoid generic timeline, staffing, scalability, CI/CD, or governance questions"* ]]
 }
 
@@ -89,10 +91,50 @@ EOF
   [[ "$output" == *"# Downstream Planning Goal"* ]]
   [[ "$output" == *"# Named-Reference Research Context"* ]]
   [[ "$output" == *"materially change discipline selection, slice ordering, dependencies, implementation boundaries, the first runnable user path, output behavior, or explicit non-goals"* ]]
+  [[ "$output" == *"Do not validate while the delivery target is ambiguous"* ]]
   [[ "$output" == *"Scope impact: Must"* ]]
   [[ "$output" == *"Do not ask generic timeline, staffing, scalability, CI/CD, or process questions unless they are explicitly in scope."* ]]
   [[ "$output" == *"configured readiness budget"* ]]
   [[ "$output" != *"FINAL iteration"* ]]
+}
+
+@test "downstream prompt builders include delivery target context" {
+  cat > .lumber-hack/runs/001/delivery-target.json <<'EOF'
+{
+  "schema_version": 1,
+  "status": "validated",
+  "source": {"development_plan_file":"development_plan.md","project_context_file":"project_context.md","inferred_from_plan": false},
+  "product_type": "game",
+  "target_platforms": ["windows"],
+  "target_runtimes": ["Unreal Engine"],
+  "execution_model": "local_app",
+  "primary_toolchain": "Unreal Engine",
+  "required_tools": ["unreal_engine"],
+  "proof_environment": "target_runtime_required",
+  "first_runnable_workflow": "launch a local Unreal prototype",
+  "deployment_target": "local development machine",
+  "explicit_non_goals": ["browser game"],
+  "assumptions": ["single-player prototype"],
+  "open_questions": []
+}
+EOF
+
+  run _build_delegate_user_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"# Delivery Target"* ]]
+  [[ "$output" == *"Product type: game"* ]]
+  [[ "$output" == *"Target runtimes: Unreal Engine"* ]]
+
+  run _build_slice_user_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "Architecture" "Architecture brief" '[]'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"# Delivery Target"* ]]
+  [[ "$output" == *"Proof environment: target_runtime_required"* ]]
+  [[ "$output" == *"First runnable workflow: launch a local Unreal prototype"* ]]
+
+  run _build_ticket_user_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001" "Core brief" '{"discipline":"Core","slice":"Build gameplay loop","context":"Implement first gameplay loop."}' '{"discipline":"Core","slice":"Build gameplay loop","flags":[]}' "1" '[]'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"# Delivery Target"* ]]
+  [[ "$output" == *"Required tools: unreal_engine"* ]]
 }
 
 @test "_build_assess_assume_prompt requests JSON answers for unanswered questions only" {
