@@ -89,6 +89,10 @@ EOF
       return 0
     fi
     if [[ "$3" == *"Task kind: assess_research_context"* ]]; then
+      if [[ "${CODING_AGENT_RESEARCH_INVALID_JSON:-0}" == "1" ]]; then
+        printf '%s\n' "not-json"
+        return 0
+      fi
       if [[ -n "${CODING_AGENT_RESEARCH_COUNT_FILE:-}" ]]; then
         research_count=0
         [[ -f "$CODING_AGENT_RESEARCH_COUNT_FILE" ]] && research_count=$(cat "$CODING_AGENT_RESEARCH_COUNT_FILE")
@@ -169,6 +173,17 @@ teardown() {
   grep -q "Named-Reference Research Context" ".lumber-hack/runs/001/spec/research_context.md"
   jq -e '.task == "assess_research_context" and .concept == "Build a game like Minecraft"' ".lumber-hack/runs/001/spec/research_context_request.json" > /dev/null
   jq -e 'map(select(.source_path == "https://example.test/research")) | length == 1' ".lumber-hack/runs/001/spec/references.json" > /dev/null
+}
+
+@test "assess fails clearly when named-reference research returns invalid JSON" {
+  run env CODING_AGENT_RESEARCH_INVALID_JSON=1 bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build a game like Minecraft"
+  [ "$status" -eq 1 ]
+
+  [[ -f ".lumber-hack/runs/001/spec/research_context.json" ]]
+  jq -e '.ok == false and .error == "Assessment research context task returned invalid output JSON."' \
+    ".lumber-hack/runs/001/spec/research_context.json" > /dev/null
+  [[ "$output" == *"Assessment research failed: Assessment research context task returned invalid output JSON."* ]]
+  [[ ! -f ".lumber-hack/runs/001/spec/research_context.md" ]]
 }
 
 @test "assess updates meta.json" {

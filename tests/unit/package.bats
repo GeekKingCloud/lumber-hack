@@ -48,6 +48,16 @@ _node_bash_path() {
   [ "$output" = "lumber-hack 1.0.0" ]
 }
 
+@test "package: node launcher explains missing Bash dependency" {
+  command -v node >/dev/null 2>&1 || skip "node not available"
+
+  run env LUMBERHACK_BASH="$BATS_TEST_TMPDIR/missing-bash" node "$LUMBERHACK_REPO_DIR/bin/lumberhack.js" version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Error: failed to launch "*"/missing-bash:"* ]]
+  [[ "$output" == *"lumber-hack package installs require Bash 4.3 or newer."* ]]
+  [[ "$output" == *"On Windows, install Git Bash or set LUMBERHACK_BASH to a Bash executable."* ]]
+}
+
 @test "package: dry-run tarball includes runtime files and excludes test files" {
   command -v npm >/dev/null 2>&1 || skip "npm not available"
 
