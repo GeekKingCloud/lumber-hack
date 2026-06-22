@@ -39,6 +39,22 @@ bats.cmd tests/unit/adapters
 
 `bats tests/` is not the recommended contributor entrypoint right now because discovery is not reliable in this repo.
 
+## Release Confidence Pass
+
+For local release signoff, start with focused checks that cover the release-facing surfaces most likely to regress:
+
+These examples use the Windows `bats.cmd` wrapper; on Unix-like shells, use `bats` with the same file list.
+
+```bash
+bats.cmd --print-output-on-failure tests/unit/package.bats
+bats.cmd --print-output-on-failure tests/unit/assess.bats
+bats.cmd --print-output-on-failure tests/unit/run.bats
+bats.cmd --print-output-on-failure tests/unit/lumber-hack.bats
+git diff --check
+```
+
+Treat local release confidence as the combination of focused local evidence plus GitHub Actions unit shards, package smoke, and OS smoke jobs. On Windows, do not block release only because a broad Bats command times out before producing a useful assertion; block on a reproducible failing assertion, broken package smoke, broken OS smoke, or missing workflow coverage for a Bats file.
+
 ## CI Shards
 
 GitHub Actions runs the same unit surface in timeout-visible shards:
