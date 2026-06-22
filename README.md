@@ -40,6 +40,15 @@ curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/inst
 
 After either install path, run the CLI directly as `lumberhack`, `lumber`, `lh`, or `lumber-hack`.
 
+For one-off use without a global install:
+
+```bash
+bunx lumber-hack version
+npx lumber-hack version
+bunx -p lumber-hack lumberhack version
+npx -p lumber-hack lumberhack version
+```
+
 The shell baseline is Bash 4.3 or newer, `git`, and `jq`. On macOS, install modern Bash with Homebrew instead of relying on `/bin/bash`:
 
 ```bash
@@ -106,6 +115,7 @@ For package-manager installs, update with `npm update -g lumber-hack` or `bun up
 | `run`        | `hew`         | `execute`       |
 | `check`      | `inspect`     | `ping`          |
 | `cancel`     | `stump`       | `terminate`     |
+| `version`    |               |                 |
 
 `ticket` is the canonical ticket-generation command.
 

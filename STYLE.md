@@ -61,8 +61,8 @@ Standalone scripts such as `install.sh` and `uninstall.sh` may stay self-contain
 - In flag-parsing `case "$1"` blocks, a tiny `--help|-h` arm may stay one line, but other flag arms should prefer multi-line bodies for readability when they set state or shift arguments.
 - Apply the same scan-friendly alignment to Markdown tables in `README.md`, `AGENTS.md`, and `tests/README.md`.
 - Human-facing command lists use aligned columns plus an em dash before the description.
-- Banner framing should prefer ASCII boxes that match the actual CLI output.
-- Section dividers, spinners, and other terminal affordances should stay ASCII-only unless there is a strong compatibility reason not to.
+- Use the `# ── Section ─────` banner form for shell section dividers in tracked scripts and tests. Do not mix it with older `# -- Section ---` dividers inside the same project.
+- Runtime banner framing should prefer ASCII boxes that match the actual CLI output.
 
 ### Module headers
 

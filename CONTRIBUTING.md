@@ -11,7 +11,7 @@ Requirements:
 - jq
 - git
 - Bats for the test suite
-- Node.js and npm for package smoke tests
+- Node.js, npm, and Bun for package smoke tests
 
 From the repo root:
 
