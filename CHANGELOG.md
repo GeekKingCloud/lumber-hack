@@ -20,6 +20,7 @@
 - Added `cancel` for project-scoped cleanup of registered lumber-hack process trees, project locks, and run locks without mutating ticket queues or archived runs.
 - Added a checked-in `VERSION` file plus `lumberhack version`, `lumberhack --version`, and `lumberhack -v`.
 - Added npm/Bun package metadata and package-manager launchers for `lumberhack`, `lumber`, `lh`, and `lumber-hack`, with package smoke coverage across Linux, macOS, and Windows.
+- Added GitHub release-triggered npm publishing through trusted publishing, gated by `v*` tags that match both `package.json` and `VERSION`.
 - Aligned CLI flag handling with the shared dispatcher contract: `--quiet|-q` remains global, `--json` is command-local for structured-output workflow commands, and the old `-j` JSON alias is rejected.
 - Tightened command parsers so commands that do not intentionally accept concepts, selectors, or filters reject unexpected positional arguments before doing work.
 - Simplified lifecycle commands: `init`, `install`, and `uninstall` no longer expose command-local help or JSON modes, while `update --help` remains for `--walk`.
