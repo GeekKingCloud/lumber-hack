@@ -11,8 +11,9 @@ Project-scoped workflow commands are exclusive per project. If another `lumberha
 ## Quick Start
 
 ```bash
-# One-time install on Linux / Git Bash.
-curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
+# One-time package install.
+bun install -g lumber-hack
+# or: npm install -g lumber-hack
 
 cd my-project
 lumberhack init
@@ -24,16 +25,29 @@ and `lumberhack cancel` when live work needs to stop.
 
 ## Install
 
-Package-manager installs are also supported:
+Install through an npm-compatible package manager when you want package-managed updates:
 
 ```bash
-npm install -g lumber-hack
 bun install -g lumber-hack
+npm install -g lumber-hack
+```
+
+For a git-backed local install on Linux or Git Bash:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
 ```
 
 After either install path, run the CLI directly as `lumberhack`, `lumber`, `lh`, or `lumber-hack`.
 
-The shell baseline is Bash 4.3 or newer, `git`, and `jq`. On macOS, install modern Bash with Homebrew instead of relying on `/bin/bash`. Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumber-hack/config.env`.
+The shell baseline is Bash 4.3 or newer, `git`, and `jq`. On macOS, install modern Bash with Homebrew instead of relying on `/bin/bash`:
+
+```bash
+brew install bash jq git
+curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | "$(brew --prefix)/bin/bash"
+```
+
+Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumber-hack/config.env`.
 Interactive `lumberhack init` can configure the LLM endpoint, ticket-manager adapter, and coding-agent adapter.
 The installed launcher names are `lumberhack`, `lumber`, `lh`, and `lumber-hack`; on Windows, the installer also writes matching `.cmd` wrappers.
 Package-manager launchers use `bash` from `PATH`, use Git Bash automatically on Windows when available, and honor `LUMBERHACK_BASH` when a specific Bash executable is needed.
@@ -310,3 +324,7 @@ PIPELINE_WRAPUP_TIMEOUT_SECONDS=120
 ```
 
 `LUMBERHACK_ASSESS_MAX_ROUNDS` is the assessment interview budget. If that budget is reached before validation, the run stops before delegation so the user can answer the saved questions or raise the budget. `TIMEOUT_*` is ticket-sizing guidance. `PIPELINE_TIMEOUT_*` and `PIPELINE_WRAPUP_TIMEOUT_SECONDS` control lumber-hack command runtimes.
+
+## License
+
+lumber-hack is licensed under the GNU General Public License, version 3. See [LICENSE](LICENSE).

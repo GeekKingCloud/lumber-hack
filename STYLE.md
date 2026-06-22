@@ -53,7 +53,10 @@ Standalone scripts such as `install.sh` and `uninstall.sh` may stay self-contain
 - Treat aligned text as part of the house style, not incidental formatting.
 - Treat any visually aligned block as adjacent vertical lists, not one padded left blob.
 - In shell `case` arms, help listings, command menus, comment headers, flag groups, and other columnar blocks, start the next column exactly 2 spaces after the longest item in the previous column.
-- In `|`-separated command and options tables, align rows so the description column stays readable.
+- In `|`-separated command or alias blocks, each alias position is its own vertical column. The `— description` column is just the final column in that sequence.
+- In one contiguous block, shorter rows must preserve the width of later empty columns so the final description column still aligns with rows that have more aliases.
+- After the last real item on a row, do not render placeholder `|` separators for those empty trailing columns; pad with spaces only until the description column.
+- Preserve that same 2-space rule when adding aliases, flags, descriptions, or assignment columns later.
 - In `case` arms that assign `CMD=...`, align the assignment column 2 spaces after the longest matcher pattern in that contiguous block.
 - In flag-parsing `case "$1"` blocks, a tiny `--help|-h` arm may stay one line, but other flag arms should prefer multi-line bodies for readability when they set state or shift arguments.
 - Apply the same scan-friendly alignment to Markdown tables in `README.md`, `AGENTS.md`, and `tests/README.md`.
@@ -216,6 +219,7 @@ Do not rely on `bats tests/` as the primary contributor workflow unless discover
 - `CHANGELOG.md` records user-visible behavior changes, installer/update expectations, and portability-impacting changes.
 - Keep runtime examples visually consistent with the real CLI output.
 - Keep help text, ASCII banner output, and section renderings visually consistent with the shipped CLI.
+- Keep full command-alias inventories in `README.md`, not `AGENTS.md`. Agent-facing docs should prefer canonical commands unless an alias is directly required for an automation contract.
 - Comments should explain intent, invariants, or tricky data flow. Avoid diary-style comments.
 
 If a behavior is removed, rewrite the docs in the same change. If a behavior is added, add a test in the same change.

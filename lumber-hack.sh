@@ -8,32 +8,39 @@
 # Commands (simple, lumber, cyberpunk):
 #
 # Setup:
-#   install                                  — Install lumber-hack on this machine
-#   uninstall  | leave    | purge           — Remove lumber-hack
-#   init       | plant    | boot            — Initialise .lumber-hack/ in current directory
-#   update     | whet     | patch           — Update lumber-hack to the latest version
+#   install                             — Install lumber-hack on this machine
+#   uninstall  | leave     | purge      — Remove lumber-hack
+#   init       | plant     | boot       — Initialise .lumber-hack/ in current directory
+#   update     | whet      | patch      — Update lumber-hack to the latest version
 #
 # Usage:
-#   run        | hew      | execute         — Guided full pipeline through apply
-#   check      | inspect  | ping            — Report run status, issues, and next steps
-#   cancel     | stump    | terminate       — Stop live lumber-hack work recorded for this project
-#   scan       | survey   | probe           — Step 0: scan codebase and gather requirements
-#   assess     | size     | eval            — Step 1: analyze scope, questions, and requirements
-#   delegate   | man      | bounce          — Step 2: break project into disciplines
-#   slice      | chop     | seg             — Step 3: create dependency-ordered ticket slices
-#   ticket     | tag      | map             — Step 4: generate a draft queue from slices
-#   realign    | stack    | sync            — Step 5: approve or minimally repair the draft queue
-#   apply      | haul     | load            — Step 6: import tickets through the selected adapter
+#   run        | hew       | execute    — Guided full pipeline through apply
+#   check      | inspect   | ping       — Report run status, issues, and next steps
+#   cancel     | stump     | terminate  — Stop live lumber-hack work recorded for this project
+#   scan       | survey    | probe      — Step 0: scan codebase and gather requirements
+#   assess     | size      | eval       — Step 1: analyze scope, questions, and requirements
+#   delegate   | man       | bounce     — Step 2: break project into disciplines
+#   slice      | chop      | seg        — Step 3: create dependency-ordered ticket slices
+#   ticket     | tag       | map        — Step 4: generate a draft queue from slices
+#   realign    | stack     | sync       — Step 5: approve or minimally repair the draft queue
+#   apply      | haul      | load       — Step 6: import tickets through the selected adapter
 #
 # Help:
-#   help       | --help   | -h              — Print the command menu
-#   version    | --version | -v             — Print the lumber-hack version
+#   help       | --help     | -h        — Print the command menu
+#   version    | --version  | -v        — Print the lumber-hack version
 #
 # Global flags:
-#   --quiet    | -q                               — Suppress decorative output
+#   --quiet    | -q                     — Suppress decorative output
 #
 # Install:
-#   curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
+#   Linux/Git Bash:
+#     curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
+#   Package managers:
+#     bun install -g lumber-hack
+#     npm install -g lumber-hack
+#   macOS:
+#     brew install bash jq git
+#     curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | "$(brew --prefix)/bin/bash"
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -104,29 +111,29 @@ _show_menu() {
   printf '  9) realign    | stack    | sync       — Step 5: approve or minimally repair the draft queue\n'
   printf ' 10) apply      | haul     | load       — Step 6: import tickets through the selected adapter\n'
   printf ' 11) update     | whet     | patch      — Update lumber-hack to the latest version\n'
-  printf ' 12) install                              — Install lumber-hack on this machine\n'
+  printf ' 12) install                            — Install lumber-hack on this machine\n'
   printf ' 13) uninstall  | leave    | purge      — Remove lumber-hack\n'
-  printf ' 14) version                              — Print the lumber-hack version\n'
+  printf ' 14) version                            — Print the lumber-hack version\n'
   printf '\n'
   local choice
   _tty_read choice 'Choose a command [0-14]: '
   printf '\n'
   case "$choice" in
-    0|init|plant|boot)             CMD="init"       ;;
-    1|run|hew|execute)             CMD="run"        ;;
-    2|check|inspect|ping)          CMD="check"      ;;
-    3|cancel|stump|terminate)      CMD="cancel"     ;;
-    4|scan|survey|probe)           CMD="scan"       ;;
-    5|assess|size|eval)            CMD="assess"     ;;
-    6|delegate|man|bounce)         CMD="delegate"   ;;
-    7|slice|chop|seg)              CMD="slice"      ;;
-    8|ticket|tag|map)              CMD="ticket"     ;;
-    9|realign|stack|sync)          CMD="realign"    ;;
-    10|apply|haul|load)            CMD="apply"      ;;
-    11|update|whet|patch)          CMD="update"     ;;
-    12|install)                    CMD="install"    ;;
-    13|uninstall|leave|purge)      CMD="uninstall"  ;;
-    14|version)                    CMD="version"    ;;
+    0|init|plant|boot)         CMD="init"       ;;
+    1|run|hew|execute)         CMD="run"        ;;
+    2|check|inspect|ping)      CMD="check"      ;;
+    3|cancel|stump|terminate)  CMD="cancel"     ;;
+    4|scan|survey|probe)       CMD="scan"       ;;
+    5|assess|size|eval)        CMD="assess"     ;;
+    6|delegate|man|bounce)     CMD="delegate"   ;;
+    7|slice|chop|seg)          CMD="slice"      ;;
+    8|ticket|tag|map)          CMD="ticket"     ;;
+    9|realign|stack|sync)      CMD="realign"    ;;
+    10|apply|haul|load)        CMD="apply"      ;;
+    11|update|whet|patch)      CMD="update"     ;;
+    12|install)                CMD="install"    ;;
+    13|uninstall|leave|purge)  CMD="uninstall"  ;;
+    14|version)                CMD="version"    ;;
     *)
       printf 'Error: unknown choice: %s\n' "$choice" >&2
       exit 1
@@ -151,20 +158,20 @@ CMD="${1:-}"
 shift || true
 
 case "$CMD" in
-  install)                    CMD="install"    ;;
-  uninstall|leave|purge)      CMD="uninstall"  ;;
-  init|plant|boot)            CMD="init"       ;;
-  update|whet|patch)          CMD="update"     ;;
-  scan|survey|probe)          CMD="scan"       ;;
-  assess|size|eval)           CMD="assess"     ;;
-  delegate|man|bounce)        CMD="delegate"   ;;
-  slice|chop|seg)             CMD="slice"      ;;
-  ticket|tag|map)             CMD="ticket"     ;;
-  realign|stack|sync)         CMD="realign"    ;;
-  apply|haul|load)            CMD="apply"      ;;
-  run|hew|execute)            CMD="run"        ;;
-  check|inspect|ping)         CMD="check"      ;;
-  cancel|stump|terminate)     CMD="cancel"     ;;
+  install)                 CMD="install"    ;;
+  uninstall|leave|purge)   CMD="uninstall"  ;;
+  init|plant|boot)         CMD="init"       ;;
+  update|whet|patch)       CMD="update"     ;;
+  scan|survey|probe)       CMD="scan"       ;;
+  assess|size|eval)        CMD="assess"     ;;
+  delegate|man|bounce)     CMD="delegate"   ;;
+  slice|chop|seg)          CMD="slice"      ;;
+  ticket|tag|map)          CMD="ticket"     ;;
+  realign|stack|sync)      CMD="realign"    ;;
+  apply|haul|load)         CMD="apply"      ;;
+  run|hew|execute)         CMD="run"        ;;
+  check|inspect|ping)      CMD="check"      ;;
+  cancel|stump|terminate)  CMD="cancel"     ;;
   version|--version|-v)
     if [[ $# -gt 0 ]]; then
       case "$1" in

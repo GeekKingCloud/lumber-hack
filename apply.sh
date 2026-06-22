@@ -17,10 +17,12 @@ set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
+# ── Parsed state ──────────────────────────────────────────────────────────────
 run_selector=""
 json=0
 quiet=0
 
+# ── Parse flags ───────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h)
@@ -47,18 +49,25 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# ── Setup project state ───────────────────────────────────────────────────────
 _setup
 _configure_output_mode "$quiet" "$json"
 _acquire_project_command_lock "apply"
 
+# ── Validate run inputs ───────────────────────────────────────────────────────
 _use_run "${run_selector:-latest}"
 _pipeline_require_apply_inputs
 
+# ── Resolve adapter execution ─────────────────────────────────────────────────
 adapter_name="${ADAPTER:-}"
 _adapter_require_operational "$adapter_name" "$PWD" >/dev/null
 adapter_runner="$(_ticket_manager_adapter_runner_path "$adapter_name")"
 apply_timeout="$(_pipeline_stage_timeout_seconds apply)"
 apply_wrapup="$(_pipeline_wrapup_timeout_seconds)"
+
+# Adapter runners receive a request file and should write a result file. Stdout
+# and stderr are still captured because failing adapters often report useful
+# diagnostics there before structured output exists.
 adapter_request_file="${RUN_DIR}/adapter-request.json"
 adapter_result_file="${RUN_DIR}/adapter-output.json"
 adapter_stdout_file="$(mktemp)"
@@ -69,6 +78,7 @@ apply_error=""
 had_errexit=0
 ticket_count=$(_tickets_count "$(cat "${RUN_DIR}/tickets.json")")
 
+# ── Build adapter request ─────────────────────────────────────────────────────
 jq -n \
   --arg operation "import_tickets" \
   --arg project_root "$PWD" \
@@ -79,6 +89,7 @@ jq -n \
   '{operation:$operation,project_root:$project_root,run_id:$run_id,run_dir:$run_dir,output_path:$output_path,tickets:$tickets[0]}' \
   > "$adapter_request_file"
 
+# ── Execute adapter ───────────────────────────────────────────────────────────
 print_section "Applying tickets"
 if [[ "$quiet" == "1" ]]; then
   _spinner_start "Applying tickets through ${adapter_name}..."
@@ -98,6 +109,7 @@ else
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
 fi
 
+# ── Validate adapter result ───────────────────────────────────────────────────
 if [[ "$apply_status" -eq 124 ]]; then
   rm -f "$adapter_stdout_file" "$adapter_stderr_file"
   _error "Adapter '${adapter_name}' timed out after ${apply_timeout}s"
@@ -127,6 +139,7 @@ fi
 
 rm -f "$adapter_stdout_file" "$adapter_stderr_file"
 
+# ── Persist apply metadata ────────────────────────────────────────────────────
 if [[ -f "${RUN_DIR}/meta.json" ]]; then
   tmp=$(mktemp)
   jq     --arg adapter "$adapter_name"     --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)"     --slurpfile adapter_result "$adapter_result_file"     --argjson ticket_count "$ticket_count"     '.adapter = $adapter
@@ -140,6 +153,7 @@ if [[ -f "${RUN_DIR}/meta.json" ]]; then
        }' "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 fi
 
+# ── Output ────────────────────────────────────────────────────────────────────
 if [[ "$json" == "1" ]]; then
   jq -n \
     --arg run_id "$RUN_ID" \

@@ -44,19 +44,19 @@ teardown() {
 @test "version command prints repo version" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" version
   [ "$status" -eq 0 ]
-  [ "$output" = "lumber-hack 1.0.0" ]
+  [ "$output" = "lumber-hack 0.9.0" ]
 }
 
 @test "--version flag prints repo version" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" --version
   [ "$status" -eq 0 ]
-  [ "$output" = "lumber-hack 1.0.0" ]
+  [ "$output" = "lumber-hack 0.9.0" ]
 }
 
 @test "-v flag prints repo version" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" -v
   [ "$status" -eq 0 ]
-  [ "$output" = "lumber-hack 1.0.0" ]
+  [ "$output" = "lumber-hack 0.9.0" ]
 }
 
 @test "repo bin/lumberhack wrapper routes to dispatcher" {
@@ -104,9 +104,9 @@ teardown() {
 @test "help command advertises thematic and cyberpunk aliases" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" help
   [ "$status" -eq 0 ]
-  [[ "$output" == *"init       | plant    | boot"* ]]
-  [[ "$output" == *"ticket     | tag      | map"* ]]
-  [[ "$output" == *"cancel     | stump    | terminate"* ]]
+  [[ "$output" == *"init       | plant     | boot"* ]]
+  [[ "$output" == *"ticket     | tag       | map"* ]]
+  [[ "$output" == *"cancel     | stump     | terminate"* ]]
 }
 
 @test "dispatcher routes every public command to its matching script" {

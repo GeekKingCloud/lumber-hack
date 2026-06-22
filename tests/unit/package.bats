@@ -6,7 +6,7 @@ load '../helpers/setup.bash'
 @test "package: metadata exposes public bin entries" {
   jq -e \
     '.name == "lumber-hack"
-     and .version == "1.0.0"
+     and .version == "0.9.0"
      and .license == "GPL-3.0-only"
      and .bin.lumberhack == "bin/lumberhack.js"
      and .bin.lumber == "bin/lumberhack.js"
@@ -36,7 +36,7 @@ _node_bash_path() {
 
   run node "$LUMBERHACK_REPO_DIR/bin/lumberhack.js" version
   [ "$status" -eq 0 ]
-  [ "$output" = "lumber-hack 1.0.0" ]
+  [ "$output" = "lumber-hack 0.9.0" ]
 }
 
 @test "package: node launcher honors LUMBERHACK_BASH override" {
@@ -45,7 +45,7 @@ _node_bash_path() {
 
   run env LUMBERHACK_BASH="$(_node_bash_path)" node "$LUMBERHACK_REPO_DIR/bin/lumberhack.js" version
   [ "$status" -eq 0 ]
-  [ "$output" = "lumber-hack 1.0.0" ]
+  [ "$output" = "lumber-hack 0.9.0" ]
 }
 
 @test "package: node launcher explains missing Bash dependency" {

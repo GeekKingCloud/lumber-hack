@@ -33,26 +33,9 @@ Public command surface:
 - `cancel`
 - `version`
 
-Command aliases:
-
-| Simple       | Lumber alias  | Cyberpunk alias |
-|--------------|---------------|-----------------|
-| `install`    |               |                 |
-| `init`       | `plant`       | `boot`          |
-| `update`     | `whet`        | `patch`         |
-| `uninstall`  | `leave`       | `purge`         |
-| `scan`       | `survey`      | `probe`         |
-| `assess`     | `size`        | `eval`          |
-| `delegate`   | `man`         | `bounce`        |
-| `slice`      | `chop`        | `seg`           |
-| `ticket`     | `tag`         | `map`           |
-| `realign`    | `stack`       | `sync`          |
-| `apply`      | `haul`        | `load`          |
-| `run`        | `hew`         | `execute`       |
-| `check`      | `inspect`     | `ping`          |
-| `cancel`     | `stump`       | `terminate`     |
-
 `ticket` is the canonical ticket-generation command.
+Use canonical command names in automation and agent instructions. The full
+human-facing alias inventory lives in `README.md`.
 
 There is no separate agent-only command set such as `feasibility`, `disciplines`, `tickets`, `status`, or `config`.
 
