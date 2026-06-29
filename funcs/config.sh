@@ -164,8 +164,8 @@ _config_template() {
   cat <<EOF
 # .lumber-hack/config.env - lumber-hack project configuration
 #
-# This file is local project config. Keep it out of git when it contains API keys
-# or machine-specific adapter selections. Shared run artifacts live under
+# This file is local project config. Keep it out of git when it contains
+# machine-specific adapter selections. Shared run artifacts live under
 # .lumber-hack/runs/ and can be reviewed separately.
 
 # ── Adapters ──────────────────────────────────────────────────────────────────
@@ -173,25 +173,10 @@ _config_template() {
 # Available: ${ticket_manager_adapters:-none found}
 ADAPTER=${ADAPTER}
 
-# Coding-agent adapter used by scan, assess --answer, realign, check --fix, and
-# any other stage that needs to inspect or edit the project checkout.
+# Coding-agent adapter used by scan, assess, delegate, slice, ticket, realign,
+# check --fix, and any other stage that needs project interpretation.
 # Available: ${coding_agent_adapters:-none found}
 CODING_AGENT=${CODING_AGENT}
-
-# ── LLM settings ──────────────────────────────────────────────────────────────
-# OpenAI-compatible endpoint. Works with OpenAI, Moonshot, Ollama, LM Studio,
-# and any provider that exposes the OpenAI chat completions API shape.
-LLM_URL="${LLM_URL}"
-
-# Model to use for LLM-backed planning stages.
-LLM_MODEL="${LLM_MODEL}"
-
-# API key / bearer token for the LLM endpoint. Leave empty for local models.
-LLM_API_KEY="${LLM_API_KEY}"
-
-# Request timeout and delay for LLM calls, in seconds.
-LUMBERHACK_LLM_TIMEOUT=${LUMBERHACK_LLM_TIMEOUT}
-LUMBERHACK_LLM_DELAY=${LUMBERHACK_LLM_DELAY}
 
 # Maximum assessment interview rounds before lumber-hack stops for a human
 # decision instead of continuing automatically.
@@ -253,10 +238,27 @@ _config_file_has_key() {
   return 1
 }
 
+_config_remove_stale_provider_keys() {
+  local file="$1"
+  local tmp
+
+  [[ -f "$file" ]] || return 0
+  tmp=$(mktemp)
+  awk '
+    /^# ── LLM settings/ { skip = 1; next }
+    skip && /^# Maximum assessment interview rounds/ { skip = 0 }
+    skip { next }
+    /^[#[:space:]]*(LLM_URL|LLM_MODEL|LLM_API_KEY|LUMBERHACK_LLM_TIMEOUT|LUMBERHACK_LLM_DELAY)[[:space:]]*=/ { next }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file"
+}
+
 _sync_config_vars() {
   local file="$1"
   local line key
   local missing_lines=()
+
+  _config_remove_stale_provider_keys "$file"
 
   while IFS= read -r line; do
     [[ "$line" =~ ^[A-Z0-9_]+= ]] || continue

@@ -100,6 +100,77 @@ _run_require_skip_artifact() {
   esac
 }
 
+_run_stage_artifact_complete() {
+  local stage="$1"
+
+  case "$stage" in
+    assess)
+      [[ -f "${RUN_DIR}/development_plan.md" ]]
+      ;;
+    delegate)
+      [[ -f "${RUN_DIR}/disciplines.json" ]] && jq -e 'type == "array" and length > 0' "${RUN_DIR}/disciplines.json" > /dev/null 2>&1
+      ;;
+    slice)
+      [[ -f "${RUN_DIR}/disciplines.json" && -f "${RUN_DIR}/slices.json" && -f "${RUN_DIR}/slice-flags.json" ]] || return 1
+      jq -e --slurpfile disciplines "${RUN_DIR}/disciplines.json" '
+        . as $slices |
+        type == "array" and length > 0 and
+        all($disciplines[0][]; .discipline as $discipline | any($slices[]; .discipline == $discipline))
+      ' "${RUN_DIR}/slices.json" > /dev/null 2>&1
+      ;;
+    ticket)
+      [[ -f "${RUN_DIR}/slices.json" && -f "${RUN_DIR}/unapproved_tickets.json" && -f "${RUN_DIR}/ticket-sources.json" ]] || return 1
+      _pipeline_require_ticket_flags_artifact > /dev/null 2>&1 || return 1
+      jq -e --slurpfile slices "${RUN_DIR}/slices.json" '
+        . as $sources |
+        type == "array" and length > 0 and
+        all($slices[0][]; .discipline as $discipline | .slice as $slice | any($sources[]; .discipline == $discipline and .slice == $slice))
+      ' "${RUN_DIR}/ticket-sources.json" > /dev/null 2>&1
+      ;;
+    realign)
+      [[ -f "${RUN_DIR}/tickets.json" ]] && jq -e 'type == "array" and length > 0' "${RUN_DIR}/tickets.json" > /dev/null 2>&1
+      ;;
+    apply)
+      [[ -f "${RUN_DIR}/meta.json" ]] && jq -e '.apply.status == "completed"' "${RUN_DIR}/meta.json" > /dev/null 2>&1
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+_run_should_use_existing_stage() {
+  local stage="$1"
+
+  if _run_is_skipped "$stage"; then
+    return 0
+  fi
+
+  [[ -n "$run_selector" ]] || return 1
+  if [[ "$stage" == "assess" && "$assume_mode" -eq 1 ]] && ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
+    return 1
+  fi
+
+  _run_stage_artifact_complete "$stage"
+}
+
+_run_discipline_has_slices() {
+  local discipline="$1"
+
+  [[ -f "${RUN_DIR}/slices.json" ]] || return 1
+  jq -e --arg discipline "$discipline" 'any(.[]; .discipline == $discipline)' "${RUN_DIR}/slices.json" > /dev/null 2>&1
+}
+
+_run_slice_has_ticket() {
+  local discipline="$1"
+  local slice_name="$2"
+
+  [[ -f "${RUN_DIR}/unapproved_tickets.json" && -f "${RUN_DIR}/ticket-sources.json" ]] || return 1
+  jq -e --arg discipline "$discipline" --arg slice "$slice_name" '
+    any(.[]; .discipline == $discipline and .slice == $slice)
+  ' "${RUN_DIR}/ticket-sources.json" > /dev/null 2>&1
+}
+
 _run_stage() {
   local stage="$1"
   shift
@@ -273,7 +344,7 @@ if _run_is_skipped scan || [[ -n "$run_selector" ]]; then
   skipped_steps+=("scan")
 fi
 
-if _run_is_skipped assess; then
+if _run_should_use_existing_stage assess; then
   _run_require_skip_artifact assess
   skipped_steps+=("assess")
   _outf '  SKIP assess: using existing development_plan.md\n\n'
@@ -327,7 +398,7 @@ fi
 if [[ "$pipeline_status" == "assessment_needs_answers" || "$pipeline_status" == "assessment_budget_reached" || "$pipeline_status" == "assessment_not_ready" || "$pipeline_status" == "assessment_needs_decision" ]]; then
   skipped_steps+=("delegate" "slice" "ticket" "realign" "apply")
 else
-  if _run_is_skipped delegate; then
+  if _run_should_use_existing_stage delegate; then
     _run_require_skip_artifact delegate
     skipped_steps+=("delegate")
     _outf '  SKIP delegate: using existing disciplines.json\n\n'
@@ -337,7 +408,7 @@ else
     executed_steps+=("delegate")
   fi
 
-  if _run_is_skipped slice; then
+  if _run_should_use_existing_stage slice; then
     _run_require_skip_artifact slice
     skipped_steps+=("slice")
     _outf '  SKIP slice: using existing slices.json and slice-flags.json\n\n'
@@ -345,6 +416,10 @@ else
     _pipeline_require_slice_inputs
     while IFS= read -r discipline; do
       [[ -z "$discipline" ]] && continue
+      if [[ -n "$run_selector" ]] && _run_discipline_has_slices "$discipline"; then
+        _outf '  Slice loop skip: %s already has slice coverage\n' "$discipline"
+        continue
+      fi
       _outf '  Slice loop start: %s\n' "$discipline"
       _run_stage "slice" --run "$RUN_ID" --discipline "$discipline"
       _outf '  Slice loop finish: %s\n' "$discipline"
@@ -352,7 +427,7 @@ else
     executed_steps+=("slice")
   fi
 
-  if _run_is_skipped ticket; then
+  if _run_should_use_existing_stage ticket; then
     _run_require_skip_artifact ticket
     skipped_steps+=("ticket")
     _outf '  SKIP ticket: using existing unapproved_tickets.json and ticket flags\n\n'
@@ -362,6 +437,10 @@ else
       [[ -z "$slice_json" ]] && continue
       discipline=$(printf '%s' "$slice_json" | _jq_text '.discipline')
       slice_name=$(printf '%s' "$slice_json" | _jq_text '.slice')
+      if [[ -n "$run_selector" ]] && _run_slice_has_ticket "$discipline" "$slice_name"; then
+        _outf '  Ticket loop skip: %s / %s already has ticket coverage\n' "$discipline" "$slice_name"
+        continue
+      fi
       _outf '  Ticket loop start: %s / %s\n' "$discipline" "$slice_name"
       _run_stage "ticket" --run "$RUN_ID" --discipline "$discipline" --slice "$slice_name"
       _outf '  Ticket loop finish: %s / %s\n' "$discipline" "$slice_name"
@@ -369,7 +448,7 @@ else
     executed_steps+=("ticket")
   fi
 
-  if _run_is_skipped realign; then
+  if _run_should_use_existing_stage realign; then
     _run_require_skip_artifact realign
     skipped_steps+=("realign")
     _outf '  SKIP realign: using existing tickets.json\n\n'
@@ -382,9 +461,9 @@ else
     fi
   fi
 
-  if _run_is_skipped apply; then
+  if _run_should_use_existing_stage apply; then
     skipped_steps+=("apply")
-    _outf '  SKIP apply: adapter import was not run\n\n'
+    _outf '  SKIP apply: adapter import already completed\n\n'
   else
     _pipeline_require_apply_inputs
     _run_stage "apply" --run "$RUN_ID"

@@ -53,6 +53,11 @@ case "$CMD" in
         printf '%s\n' "$payload"
       fi
     }
+
+    if [[ "${ATOSHELL_IMPORT_ARG_TOO_LONG:-0}" == "1" ]] && [[ "$(jq 'length' "$IMPORT_FILE" | tr -d '\r')" -gt 1 ]]; then
+      echo "/mock/jq: Argument list too long" >&2
+      exit 126
+    fi
     
     # Build ID index for dependency validation
     declare -A ticket_ids=()

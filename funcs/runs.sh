@@ -296,12 +296,7 @@ _setup_run() {
   "run_id": "${RUN_ID}",
   "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "concept": null,
-  "git_hash": "$(git rev-parse HEAD 2>/dev/null || echo 'null')",
-  "llm_model": "${LLM_MODEL:-unknown}",
-  "token_usage": {
-    "prompt": 0,
-    "completion": 0
-  }
+  "git_hash": "$(git rev-parse HEAD 2>/dev/null || echo 'null')"
 }
 EOF
   

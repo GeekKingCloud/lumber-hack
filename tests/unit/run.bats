@@ -8,7 +8,6 @@ setup() {
   cd "$TEST_PROJECT_DIR"
   MOCK_BIN_DIR=$(create_mock_coding_agent)
   _set_config_var "$CONFIG_FILE" "ADAPTER" "test_ticket_manager"
-  _set_config_var "$CONFIG_FILE" "LUMBERHACK_LLM_TIMEOUT" "2"
   _set_config_var "$CONFIG_FILE" "LUMBERHACK_ASSESS_MAX_ROUNDS" "8"
   _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_SCAN" "30"
   _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_ASSESS" "30"
@@ -18,105 +17,8 @@ setup() {
   _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_REALIGN" "90"
   _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_APPLY" "30"
   _set_config_var "$CONFIG_FILE" "PIPELINE_WRAPUP_TIMEOUT_SECONDS" "1"
+  export DELEGATE_MINIMAL=1
 
-  source "$LUMBERHACK_DIR/funcs/llm.sh"
-
-  _llm_call() {
-    local system_prompt="$1"
-    local user_prompt="$2"
-
-    if [[ "$user_prompt" == *"# New Answers from Agent"* ]]; then
-      if [[ "${RUN_ASSESS_BUDGET_FOLLOWUP:-0}" == "1" ]]; then
-        cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-update-1.md"
-        return 0
-      fi
-      cat <<'EOF'
-VALIDATED
-
-## Risks & Unknowns
-
-- No additional blocking unknowns remain for the first MVP.
-
-## Scope & Timeline
-
-- Keep the queue focused on the earliest runnable local workflow.
-
-## Technical Requirements
-
-- Preserve the settled local MVP defaults.
-
-## Business Requirements
-
-- Deliver the primary user journey cleanly.
-EOF
-      return 0
-    fi
-
-    if [[ "$system_prompt" == *"discipline-based epic briefs"* ]]; then
-      cat "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines-minimal.json"
-      return 0
-    fi
-
-    if [[ "$system_prompt" == *"dependency-ordered implementation slices"* ]]; then
-      case "$user_prompt" in
-        *"# Discipline: Architecture"*)
-          jq -nc \
-            --argjson slices "$(jq -c '[map(select(.discipline == "Architecture"))[0]]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json")" \
-            '{slices: $slices, flags: []}'
-          ;;
-        *"# Discipline: Core"*)
-          jq -nc \
-            --argjson slices "$(jq -c 'map(select(.discipline == "Core"))' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json")" \
-            '{slices: $slices, flags: []}'
-          ;;
-        *"# Discipline: Frontend"*)
-          jq -nc \
-            --argjson slices "$(jq -c 'map(select(.discipline == "Frontend"))' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json")" \
-            '{slices: $slices, flags: []}'
-          ;;
-        *)
-          return 1
-          ;;
-      esac
-      return 0
-    fi
-
-    if [[ "$user_prompt" == *"# Slice"* ]]; then
-      case "$user_prompt" in
-        *"Bootstrap Windows Desktop Shell"*) jq -c '{ticket: (.[] | select(.title == "Bootstrap Windows Desktop Shell")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *"Create Edit Session Model"*) jq -c '{ticket: (.[] | select(.title == "Create Edit Session Model")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *"Implement Media Import and Track Discovery"*) jq -c '{ticket: (.[] | select(.title == "Implement Media Import and Track Discovery")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *"Build Timeline and Waveform Representation"*) jq -c '{ticket: (.[] | select(.title == "Build Timeline and Waveform Representation")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *"Apply Point-Based Gain Envelopes for Preview"*) jq -c '{ticket: (.[] | select(.title == "Apply Point-Based Gain Envelopes for Preview")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *"Implement Corrected Video Render Pipeline"*) jq -c '{ticket: (.[] | select(.title == "Implement Corrected Video Render Pipeline")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *"Build Video Open Workflow"*) jq -c '{ticket: (.[] | select(.title == "Build Video Open Workflow")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *"Render Track Timeline View"*) jq -c '{ticket: (.[] | select(.title == "Render Track Timeline View")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *"Add Volume Control Point Editing"*) jq -c '{ticket: (.[] | select(.title == "Add Volume Control Point Editing")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *"Wire Preview and Export Controls"*) jq -c '{ticket: (.[] | select(.title == "Wire Preview and Export Controls")), flags: []}' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" ;;
-        *) return 1 ;;
-      esac
-      return 0
-    fi
-
-    if [[ "${RUN_ASSESS_INITIAL_NEEDS_DECISION:-0}" == "1" ]]; then
-      cat <<'EOF'
-## Risks & Unknowns
-
-- The model did not validate and did not return parseable questions.
-EOF
-      return 0
-    fi
-
-    cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-initial.md"
-  }
-  _llm_stream() {
-    _llm_call "$@"
-  }
-  export -f _llm_call
-  export -f _llm_stream
-  export -f _llm_extract_json
-  export BATS_TEST_DIRNAME
-  export _LLM_SH_LOADED=1
 }
 
 teardown() {
@@ -285,4 +187,53 @@ seed_ready_run() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"Missing development_plan.md"* ]]
   [[ "$output" == *"lumberhack assess --run 001"* ]]
+}
+
+@test "run --run latest resumes from existing validated artifacts without regenerating assessment" {
+  seed_ready_run
+  original_plan_checksum=$(sha256sum .lumber-hack/runs/001/development_plan.md | awk '{print $1}')
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json --run latest
+  if [[ "$status" -ne 0 ]]; then
+    find .lumber-hack/runs/001/logs -type f -maxdepth 1 -print -exec tail -80 {} \; 2>/dev/null || true
+  fi
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.status') == "pipeline_complete" ]]
+  [[ $(echo "$output" | jq -r '.executed_steps | join(",")') == "slice,ticket,realign,apply" ]]
+  [[ $(echo "$output" | jq -r '.skipped_steps | join(",")') == "scan,assess,delegate" ]]
+  [[ "$(sha256sum .lumber-hack/runs/001/development_plan.md | awk '{print $1}')" == "$original_plan_checksum" ]]
+}
+
+@test "run --run latest resumes partial slicing without duplicating covered disciplines" {
+  seed_ready_run
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumber-hack/runs/001/disciplines.json
+  cat > .lumber-hack/runs/001/slices.json <<'EOF'
+[
+  {
+    "discipline": "Architecture",
+    "slice": "Bootstrap Windows Desktop Shell",
+    "context": "Existing architecture slice coverage should be reused on resume."
+  }
+]
+EOF
+  cat > .lumber-hack/runs/001/slice-flags.json <<'EOF'
+[
+  {
+    "discipline": "Architecture",
+    "slice": "Bootstrap Windows Desktop Shell",
+    "flags": []
+  }
+]
+EOF
+  printf '# Slice Flags\n' > .lumber-hack/runs/001/slice-flags.md
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json --run latest
+  if [[ "$status" -ne 0 ]]; then
+    find .lumber-hack/runs/001/logs -type f -maxdepth 1 -print -exec tail -80 {} \; 2>/dev/null || true
+  fi
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.executed_steps | join(",")') == "slice,ticket,realign,apply" ]]
+  jq -e '[.[] | select(.discipline == "Architecture")] | length == 1' .lumber-hack/runs/001/slices.json > /dev/null
 }

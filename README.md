@@ -57,7 +57,7 @@ curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/inst
 ```
 
 Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumber-hack/config.env`.
-Interactive `lumberhack init` can configure the LLM endpoint, ticket-manager adapter, and coding-agent adapter.
+Interactive `lumberhack init` can configure the ticket-manager adapter and coding-agent adapter.
 The installed launcher names are `lumberhack`, `lumber`, `lh`, and `lumber-hack`; on Windows, the installer also writes matching `.cmd` wrappers.
 Package-manager launchers use `bash` from `PATH`, use Git Bash automatically on Windows when available, and honor `LUMBERHACK_BASH` when a specific Bash executable is needed.
 
@@ -173,11 +173,11 @@ lumberhack assess --assume
 lumberhack assess --run latest --json "Build a mobile appointment app"
 ```
 
-`assess` writes `development_plan.md`, `delivery-target.json`, and the future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment LLM uses that research during the same round so follow-up questions can depend on what was just learned. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, marks blocking questions as `Scope impact: Must` so interactive users cannot skip them with a blank answer, and avoids asking questions that can be answered from the repo, supplied sources, named-reference research, or existing artifacts.
+`assess` writes `development_plan.md`, `delivery-target.json`, and the future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment coding-agent task uses that research during the same round so follow-up questions can depend on what was just learned. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, marks blocking questions as `Scope impact: Must` so interactive users cannot skip them with a blank answer, and avoids asking questions that can be answered from the repo, supplied sources, named-reference research, or existing artifacts.
 
 `delivery-target.json` is emitted only after the assessment is validated. It is the hard target-boundary artifact for downstream LumberHack planning: product type, target platform(s), target runtime(s), execution model, primary toolchain, required tools, proof environment, first runnable workflow, deployment target, explicit non-goals, assumptions, and open questions. Ambiguous product surfaces such as "make a game" must be resolved before validation, for example browser game versus Godot, Unreal Engine, Unity, or a local Python runtime.
 
-Use repeated `--from PATH` or `--form PATH` flags to add explicit future-state source material such as Figma notes, concept art, whiteboard exports, architecture diagrams, schemas, proof requirements, or product docs. Files and folders are both accepted. `--from A --from B` is supported; `--from A B` is not. lumber-hack asks the configured coding agent to summarize these sources into `spec/source_context.md` before the assessment LLM runs, then preserves inspectable references under `spec/references/` with `spec/references.json`. The shell validates and copies paths; the agent owns interpretation.
+Use repeated `--from PATH` or `--form PATH` flags to add explicit future-state source material such as Figma notes, concept art, whiteboard exports, architecture diagrams, schemas, proof requirements, or product docs. Files and folders are both accepted. `--from A --from B` is supported; `--from A B` is not. lumber-hack asks the configured coding agent to summarize these sources into `spec/source_context.md` before the assessment coding-agent task runs, then preserves inspectable references under `spec/references/` with `spec/references.json`. The shell validates and copies paths; the agent owns interpretation.
 
 `answers.json` is the transient input for `assess --answer`; the durable planning state lives in `development_plan.md`.
 
@@ -311,11 +311,6 @@ project/
 ```bash
 ADAPTER=
 CODING_AGENT=
-LLM_URL="https://api.moonshot.ai/v1"
-LLM_MODEL="moonshot-v1-32k"
-LLM_API_KEY=""
-LUMBERHACK_LLM_TIMEOUT=180
-LUMBERHACK_LLM_DELAY=0
 LUMBERHACK_ASSESS_MAX_ROUNDS=8
 TIMEOUT_XS=300
 TIMEOUT_S=600

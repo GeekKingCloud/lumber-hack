@@ -3,7 +3,7 @@
 #
 # Assessment stores the interview, answers, and validation state inside one
 # development_plan.md file. The helpers below keep that file structured enough
-# for later delegation while still accepting plain markdown LLM responses.
+# for later delegation while still accepting plain markdown coding-agent responses.
 
 if [[ -n "${_ASSESSMENT_SH_LOADED:-}" ]]; then
   return 0
@@ -24,7 +24,7 @@ _assessment_question_is_low_signal() {
   return 1
 }
 
-# Parse model-produced question blocks, drop malformed questions without a
+# Parse coding-agent-produced question blocks, drop malformed questions without a
 # recommended default, then apply the local low-signal filter.
 _assessment_filtered_question_blocks() {
   local response="$1"
@@ -324,6 +324,7 @@ _prepare_assessment_research_context() {
   local iteration="${3:-1}"
   local round_budget="${4:-}"
   local spec_dir request_file output_file prompt response output_json assess_timeout project_root
+  local development_plan_file source_context_file existing_research_context_file
 
   _coding_agent_require_available
   spec_dir="$(_assessment_spec_dir "$run_dir")"
@@ -331,14 +332,20 @@ _prepare_assessment_research_context() {
   request_file="${spec_dir}/research_context_request.json"
   output_file="${spec_dir}/research_context.json"
   project_root="$PROJECT_ROOT"
+  development_plan_file=""
+  source_context_file=""
+  existing_research_context_file=""
+  [[ -f "${run_dir}/development_plan.md" ]] && development_plan_file="${run_dir}/development_plan.md"
+  [[ -f "${spec_dir}/source_context.md" ]] && source_context_file="${spec_dir}/source_context.md"
+  [[ -f "${spec_dir}/research_context.md" ]] && existing_research_context_file="${spec_dir}/research_context.md"
 
   jq -n \
     --arg project_root "$project_root" \
     --arg run_dir "$run_dir" \
-    --arg development_plan_file "${run_dir}/development_plan.md" \
+    --arg development_plan_file "$development_plan_file" \
     --arg project_context_file "${run_dir}/project_context.md" \
-    --arg source_context_file "${spec_dir}/source_context.md" \
-    --arg existing_research_context_file "${spec_dir}/research_context.md" \
+    --arg source_context_file "$source_context_file" \
+    --arg existing_research_context_file "$existing_research_context_file" \
     --arg research_context_file "${spec_dir}/research_context.md" \
     --arg reference_dir "$(_assessment_spec_references_dir "$run_dir")" \
     --arg reference_index_file "$(_assessment_spec_references_index_file "$run_dir")" \
@@ -353,9 +360,9 @@ _prepare_assessment_research_context() {
       iteration: ($iteration | tonumber? // 1),
       round_budget: ($round_budget | tonumber? // null),
       project_context_file: $project_context_file,
-      existing_development_plan_file: $development_plan_file,
-      source_context_file: $source_context_file,
-      existing_research_context_file: $existing_research_context_file,
+      existing_development_plan_file: (if $development_plan_file == "" then null else $development_plan_file end),
+      source_context_file: (if $source_context_file == "" then null else $source_context_file end),
+      existing_research_context_file: (if $existing_research_context_file == "" then null else $existing_research_context_file end),
       research_context_file: $research_context_file,
       reference_dir: $reference_dir,
       reference_index_file: $reference_index_file
@@ -564,7 +571,7 @@ _assume_answers_with_coding_agent() {
   assess_timeout="$(_pipeline_stage_timeout_seconds assess)"
   prompt=$(_build_assess_assume_prompt "$run_dir" "$development_plan_file")
   response=$(_coding_agent_run "inspect" "$project_root" "$prompt" "$assess_timeout" "assess")
-  answers_json=$(_llm_extract_json "$response")
+  answers_json=$(_extract_json "$response")
 
   if ! printf '%s\n' "$answers_json" | jq -e '
     if type != "object" then

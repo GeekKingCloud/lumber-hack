@@ -39,12 +39,13 @@ _slice_try_agent_repair() {
   repair_prompt=$(_build_slice_repair_prompt "$discipline" "$raw_response" "$contract_issues")
   repair_response=$(_coding_agent_run "inspect" "$PWD" "$repair_prompt" "$repair_timeout" "slice") || return 1
 
-  if ! repaired_json=$(_llm_extract_json "$repair_response" 2>/dev/null); then
+  if ! repaired_json=$(_extract_json "$repair_response" 2>/dev/null); then
     repaired_json="$repair_response"
   fi
 
   repaired_issues=$(_slice_result_contract_issues "$repaired_json" "$discipline")
   if [[ -n "$repaired_issues" ]]; then
+    _SLICE_LAST_REPAIR_ISSUES="$repaired_issues"
     return 1
   fi
 
@@ -106,7 +107,6 @@ _pipeline_require_slice_inputs
 
 print_section "Slicing work"
 
-SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/SLICE.md")
 disciplines_json=$(cat "${RUN_DIR}/disciplines.json")
 disciplines_to_process_json="$disciplines_json"
 retry_feedback=""
@@ -144,6 +144,7 @@ while IFS= read -r discipline_entry; do
   max_attempts=2
   retry_feedback=""
   discipline_result='{"slices":[],"flags":[]}'
+  _SLICE_LAST_REPAIR_ISSUES=""
 
   if [[ "$quiet" != "1" ]]; then
     _outf '  Processing %s slices\n' "$discipline"
@@ -152,25 +153,50 @@ while IFS= read -r discipline_entry; do
   while (( attempt <= max_attempts )); do
     _outf '    Attempt %s/%s for %s\n' "$attempt" "$max_attempts" "$discipline"
     discipline_slug=$(_discipline_slug "$discipline")
-    user_prompt=$(_build_slice_user_prompt "$RUN_DIR" "$discipline" "$discipline_context" "$slices_json" "$retry_feedback")
+    task_dir="$(_agent_task_next_dir "$RUN_DIR" "slice-${discipline_slug}")"
+    request_file="${task_dir}/request.json"
+    output_file="${task_dir}/output.json"
+    prompt_file="${task_dir}/prompt.md"
+    response_file="${task_dir}/response.txt"
+    mkdir -p "$task_dir"
 
-    if [[ "$quiet" == "1" ]]; then
-      llm_response=$(_llm_call "$SYSTEM_PROMPT" "$user_prompt")
-    else
-      llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
-    fi
+    jq -n \
+      --arg run_id "$RUN_ID" \
+      --arg run_dir "$RUN_DIR" \
+      --arg project_context_file "${RUN_DIR}/project_context.md" \
+      --arg development_plan_file "${RUN_DIR}/development_plan.md" \
+      --arg delivery_target_file "${RUN_DIR}/delivery-target.json" \
+      --arg execution_memory_file "${RUN_DIR}/execution_memory.md" \
+      --arg discipline "$discipline" \
+      --arg discipline_context "$discipline_context" \
+      --arg retry_feedback "$retry_feedback" \
+      --arg output_file "$output_file" \
+      --argjson existing_slices "$slices_json" '
+      {
+        task: "slice",
+        run_id: $run_id,
+        run_dir: $run_dir,
+        project_context_file: $project_context_file,
+        development_plan_file: $development_plan_file,
+        delivery_target_file: $delivery_target_file,
+        execution_memory_file: $execution_memory_file,
+        discipline: $discipline,
+        discipline_context: $discipline_context,
+        existing_slices: $existing_slices,
+        retry_feedback: $retry_feedback,
+        output_file: $output_file
+      }' > "$request_file"
 
-    if ! discipline_result=$(_llm_extract_json "$llm_response" 2>/dev/null); then
-      discipline_result="$llm_response"
-    fi
-
+    _agent_task_run_json "slice" "prompts/commands/SLICE.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds slice)" "slice" "$prompt_file" "$response_file"
+    agent_response="$(cat "$response_file")"
+    discipline_result="$(cat "$output_file")"
     contract_issues=$(_slice_result_contract_issues "$discipline_result" "$discipline")
     if [[ -z "$contract_issues" ]]; then
       break
     fi
 
 
-    if repaired_result=$(_slice_try_agent_repair "$RUN_DIR" "$discipline" "$llm_response" "$contract_issues" "$attempt"); then
+    if repaired_result=$(_slice_try_agent_repair "$RUN_DIR" "$discipline" "$agent_response" "$contract_issues" "$attempt"); then
       discipline_result="$repaired_result"
       break
     fi
@@ -181,7 +207,8 @@ while IFS= read -r discipline_entry; do
     fi
 
     if (( attempt == max_attempts )); then
-      _error "Slice failed for ${discipline}: ${contract_issues//$'\n'/ }"
+      latest_issues="${_SLICE_LAST_REPAIR_ISSUES:-$contract_issues}"
+      _error "Slice failed for ${discipline}: ${latest_issues//$'\n'/ } Artifacts: ${task_dir}"
     fi
 
     retry_feedback="$contract_issues"

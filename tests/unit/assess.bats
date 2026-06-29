@@ -11,15 +11,37 @@ setup() {
   create_run_fixture 001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
 
-  # Source llm.sh to get all function definitions
-  source "$LUMBERHACK_DIR/funcs/llm.sh"
+  _coding_agent_run() {
+    if [[ -n "${CODING_AGENT_RUN_TIMEOUT_LOG:-}" ]]; then
+      printf '%s\n' "${4:-}" > "$CODING_AGENT_RUN_TIMEOUT_LOG"
+    fi
+    if [[ -n "${CODING_AGENT_RUN_STAGE_LOG:-}" ]]; then
+      printf '%s\n' "${5:-}" > "$CODING_AGENT_RUN_STAGE_LOG"
+    fi
+    if [[ "$3" == *"Task kind: assess_generation"* ]]; then
+      if [[ "${ASSESS_INITIAL_NEEDS_DECISION:-0}" == "1" ]]; then
+        cat <<'EOF'
+## Risks & Unknowns
 
-  # Stub _llm_call to return staged assessment fixtures
-  _llm_call() {
-    if [[ "$2" == *"# New Answers from Agent"* ]]; then
-      local validation_count_file="${RUN_DIR}/.assessment-validation-count"
+- The coding agent did not validate and did not return parseable questions.
+EOF
+        return 0
+      fi
+      cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-initial.md"
+      return 0
+    fi
+    if [[ "$3" == *"Task kind: assess_validation"* ]]; then
+      local request_file
+      local run_dir
+      local validation_count_file
       local validation_count=0
       local validation_followups="${ASSESS_VALIDATION_FOLLOWUPS_BEFORE_VALIDATED:-1}"
+      request_file=$(printf '%s\n' "$3" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+      run_dir="$RUN_DIR"
+      if [[ -n "$request_file" && -f "$request_file" ]]; then
+        run_dir=$(jq -r '.run_dir' "$request_file")
+      fi
+      validation_count_file="${run_dir}/.assessment-validation-count"
       if [[ -f "$validation_count_file" ]]; then
         validation_count=$(cat "$validation_count_file")
       fi
@@ -56,24 +78,7 @@ VALIDATED
 - Deliver a simple workflow for opening, editing, previewing, and exporting a corrected video.
 EOF
       fi
-    else
-      if [[ "${ASSESS_INITIAL_NEEDS_DECISION:-0}" == "1" ]]; then
-        cat <<'EOF'
-## Risks & Unknowns
-
-- The model did not validate and did not return parseable questions.
-EOF
-        return 0
-      fi
-      cat "$BATS_TEST_DIRNAME/../fixtures/assessment_iterations/assessment/assessment-initial.md"
-    fi
-  }
-  _coding_agent_run() {
-    if [[ -n "${CODING_AGENT_RUN_TIMEOUT_LOG:-}" ]]; then
-      printf '%s\n' "${4:-}" > "$CODING_AGENT_RUN_TIMEOUT_LOG"
-    fi
-    if [[ -n "${CODING_AGENT_RUN_STAGE_LOG:-}" ]]; then
-      printf '%s\n' "${5:-}" > "$CODING_AGENT_RUN_STAGE_LOG"
+      return 0
     fi
     if [[ "$3" == *"Task kind: assess_source_context"* ]]; then
       request_file=$(printf '%s\n' "$3" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
@@ -129,14 +134,10 @@ EOF
   _coding_agent_prompt_header() {
     printf 'Task kind: %s\n\n' "$1"
   }
-  export -f _llm_call
-  export -f _llm_extract_json
   export -f _coding_agent_run
   export -f _coding_agent_require_available
   export -f _coding_agent_prompt_header
   export BATS_TEST_DIRNAME
-  # Prevent subprocess from re-sourcing llm.sh (which would overwrite stub)
-  export _LLM_SH_LOADED=1
   export _CODING_AGENT_SH_LOADED=1
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tickets.sh — JSON contract validation and ticket-shaping helpers
 #
-# Ticket, slice, and flag validators form the boundary between LLM output and
+# Ticket, slice, and flag validators form the boundary between agent output and
 # durable run artifacts. They prefer explicit contract failures over silently
 # repairing malformed queues in place.
 
@@ -494,7 +494,7 @@ _ticket_dependency_gate_issues() {
   local duplicate_ids_json='[]'
   local issues=()
   local dependencies_json='[]'
-  local dep_id=""
+  local missing_gate_dependency_count=0
 
   gates_json=$(_ticket_dependency_gates_json "$ticket_json")
   invalid_lines_json=$(printf '%s' "$gates_json" | jq -c '.invalid_lines // []')
@@ -509,19 +509,75 @@ _ticket_dependency_gate_issues() {
     issues+=("Dependency Gates cannot repeat the same dependency id more than once.")
   fi
 
-  while IFS= read -r dep_id; do
-    [[ -n "$dep_id" ]] || continue
-    if [[ "$(printf '%s\n' "$dependencies_json" | jq --arg id "$dep_id" 'index($id) != null')" != 'true' ]]; then
-      issues+=("Dependency Gates can only reference ticket dependencies already listed on the ticket.")
-      break
-    fi
-  done < <(printf '%s\n' "$gates_json" | jq -r '.entries[]?.dependency_id')
+  missing_gate_dependency_count=$(jq -n \
+    --argjson gates "$gates_json" \
+    --argjson dependencies "$dependencies_json" '
+    [$gates.entries[]?.dependency_id as $id | select(($dependencies | index($id)) == null)] | length
+  ')
+  if [[ "$missing_gate_dependency_count" -gt 0 ]]; then
+    issues+=("Dependency Gates can only reference ticket dependencies already listed on the ticket.")
+  fi
 
   if [[ "${#issues[@]}" -eq 0 ]]; then
     return 0
   fi
 
   printf '%s\n' "${issues[@]}"
+}
+
+_ticket_prune_invalid_dependency_gate_lines() {
+  local description="$1"
+  local dependencies_json="$2"
+  local valid_ids=""
+
+  valid_ids=$(printf '%s\n' "$dependencies_json" | jq -r 'map(tostring) | join(" ")')
+  awk -v valid_ids="$valid_ids" '
+    BEGIN {
+      split(valid_ids, ids, " ")
+      for (idx in ids) {
+        if (ids[idx] != "") {
+          valid[ids[idx]] = 1
+        }
+      }
+    }
+    /^## / {
+      in_dependency_gates = ($0 == "## Dependency Gates")
+      print
+      next
+    }
+    in_dependency_gates && /^- / {
+      line = $0
+      sub(/^- */, "", line)
+      split(line, parts, ":")
+      dep_id = parts[1]
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", dep_id)
+      if (dep_id in valid) {
+        print
+      }
+      next
+    }
+    { print }
+  ' <<< "$description"
+}
+
+_tickets_prune_invalid_dependency_gates() {
+  local tickets_json="$1"
+  local patched_json='[]'
+  local ticket_json=""
+  local dependencies_json=""
+  local description=""
+  local pruned_description=""
+
+  while IFS= read -r ticket_json; do
+    [[ -n "$ticket_json" ]] || continue
+    dependencies_json=$(printf '%s\n' "$ticket_json" | jq -c '.dependencies // []')
+    description=$(printf '%s\n' "$ticket_json" | jq -r '.description // ""')
+    pruned_description=$(_ticket_prune_invalid_dependency_gate_lines "$description" "$dependencies_json")
+    ticket_json=$(printf '%s\n' "$ticket_json" | jq --arg description "$pruned_description" '.description = $description')
+    patched_json=$(jq -nc --argjson current "$patched_json" --argjson ticket "$ticket_json" '$current + [$ticket]')
+  done < <(printf '%s\n' "$tickets_json" | jq -c '.[]')
+
+  printf '%s\n' "$patched_json"
 }
 
 _ticket_verification_contract_issues() {
@@ -1236,6 +1292,8 @@ _slice_result_contract_issues() {
 
   if ! _slices_validate_json "$slices_json"; then
     issues+=("Slice response contained invalid slice objects.")
+  elif [[ "$(printf '%s' "$slices_json" | jq 'length')" -eq 0 ]]; then
+    issues+=("Slice response must include at least one ${discipline} slice.")
   elif ! printf '%s' "$slices_json" | jq -e --arg discipline "$discipline" 'all(.[]; .discipline == $discipline)' > /dev/null 2>&1; then
     issues+=("Every returned slice must stay in discipline ${discipline}.")
   fi

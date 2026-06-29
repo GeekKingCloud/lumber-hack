@@ -12,63 +12,7 @@ setup() {
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumber-hack/runs/001/
 
-  source "$LUMBERHACK_DIR/funcs/llm.sh"
-
-  _llm_call() {
-    local prompt="$2"
-    local discipline
-
-    discipline=$(printf '%s' "$prompt" | awk '/^# Discipline: /{sub(/^# Discipline: /, ""); print; exit}')
-    case "$discipline" in
-      Architecture|Core)
-        jq -nc \
-          --arg discipline "$discipline" \
-          --argjson slices "$(jq -c --arg discipline "$discipline" 'map(select(.discipline == $discipline))' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json")" \
-          '{slices: $slices, flags: []}'
-        ;;
-      Frontend)
-        if [[ "${SLICE_INVALID_FLAGS:-0}" == "1" ]]; then
-          jq -nc \
-            --argjson slices "$(jq -c 'map(select(.discipline == "Frontend"))' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json")" \
-            '{
-              slices: $slices,
-              flags: [
-                {
-                  slice: "Wire Preview and Export Controls",
-                  kind: "scope_risk",
-                  summary: ""
-                }
-              ]
-            }'
-        else
-          jq -nc \
-            --argjson slices "$(jq -c 'map(select(.discipline == "Frontend"))' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json")" \
-            '{
-              slices: $slices,
-              flags: [
-                {
-                  slice: "Wire Preview and Export Controls",
-                  kind: "scope_risk",
-                  summary: "Slice mixes preview and export workflow ownership",
-                  details: "Keep preview/playback ownership separate from export/render ownership so downstream tickets stay narrow and avoid overlap."
-                }
-              ]
-            }'
-        fi
-        ;;
-      *)
-        return 1
-        ;;
-    esac
-  }
-  _llm_stream() {
-    _llm_call "$@"
-  }
-  export -f _llm_call
-  export -f _llm_stream
-  export -f _llm_extract_json
-  export BATS_TEST_DIRNAME
-  export _LLM_SH_LOADED=1
+  _set_config_var "$CONFIG_FILE" "CODING_AGENT" "test_coding_agent"
 }
 
 teardown() {
@@ -203,7 +147,7 @@ EOF
   jq -e 'all(.[]; all(.flags[]?; (.summary | length) > 0 and (.details | length) > 0))' .lumber-hack/runs/001/slice-flags.json > /dev/null
 }
 
-@test "slice repair passes PIPELINE_TIMEOUT_SLICE to the coding agent" {
+@test "slice passes PIPELINE_TIMEOUT_SLICE to the coding agent" {
   MOCK_BIN_DIR=$(create_mock_coding_agent)
   timeout_duration_log="$TEST_PROJECT_DIR/slice-timeout-duration.log"
   _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_SLICE" "65"

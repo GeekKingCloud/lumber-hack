@@ -71,6 +71,17 @@ json_output() {
   [[ "$(cat "$timeout_duration_log")" == "54s" ]]
 }
 
+@test "realign launches the coding agent from the run directory" {
+  cwd_log="$TEST_PROJECT_DIR/realign-cwd.log"
+
+  run env \
+    PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
+    REALIGN_CWD_LOG="$cwd_log" \
+    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  [ "$status" -eq 0 ]
+  [[ "$(cat "$cwd_log")" == "$TEST_PROJECT_DIR/.lumber-hack/runs/001" ]]
+}
+
 @test "realign auto-applies deterministic size-only timing-risk repairs" {
   cat > .lumber-hack/runs/001/unapproved_tickets.json <<'EOF'
 [

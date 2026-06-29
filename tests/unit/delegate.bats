@@ -12,18 +12,7 @@ setup() {
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
 
-  # Source llm.sh to get all function definitions
-  source "$LUMBERHACK_DIR/funcs/llm.sh"
-
-  # Stub _llm_call to return disciplines fixture
-  _llm_call() {
-    cat "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json"
-  }
-  export -f _llm_call
-  export -f _llm_extract_json
-  export BATS_TEST_DIRNAME
-  # Prevent subprocess from re-sourcing llm.sh (which would overwrite stub)
-  export _LLM_SH_LOADED=1
+  _set_config_var "$CONFIG_FILE" "CODING_AGENT" "test_coding_agent"
 }
 
 teardown() {
@@ -141,27 +130,8 @@ Frontend"
 @test "delegate retries when first response has the wrong schema" {
   call_count_file="$TEST_PROJECT_DIR/delegate-call-count"
   printf '0\n' > "$call_count_file"
-  export call_count_file
-
-  _llm_call() {
-    count=$(cat "$call_count_file")
-    count=$((count + 1))
-    printf '%s\n' "$count" > "$call_count_file"
-    if [[ "$count" -eq 1 ]]; then
-      cat <<'EOF'
-```json
-[
-  "Architecture",
-  "Core",
-  "Frontend"
-]
-```
-EOF
-    else
-      cat "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines-minimal.json"
-    fi
-  }
-  export -f _llm_call
+  export DELEGATE_CALL_COUNT_FILE="$call_count_file"
+  export DELEGATE_FIRST_BAD_SCHEMA=1
 
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]

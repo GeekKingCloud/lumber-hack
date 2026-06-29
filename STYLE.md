@@ -152,7 +152,7 @@ done
 - Core lumber-hack shell code must stay portable across Bash environments. Do not introduce `flock`, `timeout`, `gtimeout`, `sort -V`, or Python fallbacks when a Bash-native implementation will do.
 - Do not hardcode absolute machine paths, usernames, WSL bridges, or repo-external temp locations into runtime code or permanent tests.
 - `curl` is acceptable for explicit bootstrap commands. Do not execute remote installers from update or normal run/pipeline commands.
-- Canonical timeout/delay config names are `LUMBERHACK_LLM_TIMEOUT` and `LUMBERHACK_LLM_DELAY`.
+- Coding-agent task stages use the `PIPELINE_TIMEOUT_*` budgets and `PIPELINE_WRAPUP_TIMEOUT_SECONDS`.
 - Keep project resolution behavior consistent:
   - `update --walk` enables parent-directory walking
 - Repo-local `bin/` wrappers are not part of the tracked public contract. Tests must create their own wrappers or use install-generated ones.
@@ -163,7 +163,7 @@ done
 - `scan` creates a new run for plain repository scans, invokes the configured coding agent, and refreshes the generated `## Scan Findings` section inside `project_context.md`.
 - `scan --from PATH` accepts files or folders as current-state source material, repeats for multiple explicit sources, copies preserved references under `project-context/references/`, and updates the latest run by default so repeated source ingestion merges into the current project context.
 - `scan` does not accept the future-state concept; `assess [concept]` owns it.
-- `assess --from PATH` accepts files or folders as future-state source material, repeats for multiple explicit sources, and has the configured coding agent summarize the sources into `spec/source_context.md` before the assessment LLM runs.
+- `assess --from PATH` accepts files or folders as future-state source material, repeats for multiple explicit sources, and has the configured coding agent summarize the sources into `spec/source_context.md` before the assessment coding-agent task runs.
 - `assess` refreshes `spec/research_context.md` with the configured coding agent before each assessment generation or validation round so named-reference research can shape the same-round question set.
 - `assess` writes `delivery-target.json` only for validated assessments and mirrors it under `spec/delivery-target.json`.
 - `run` must operate on one run directory for the whole invocation.
@@ -196,14 +196,14 @@ Do not rely on `bats tests/` as the primary contributor workflow unless discover
 
 - Keep tests isolated with `tests/helpers/setup.bash`
 - Tests should assert both exit status and user-visible behavior
-- Stub `_llm_call` for LLM-backed stages (`assess`, `delegate`, `slice`, `ticket`, and `run` when those stages execute)
+- Stub the test coding-agent adapter for agent-backed stages (`assess`, `delegate`, `slice`, `ticket`, and `run` when those stages execute)
 - Use a test coding-agent adapter for `scan`, coding-agent repair/check paths, and `run` tests that cover those stages. Use a test ticket-manager adapter for `apply`.
-- Export `_llm_extract_json` when a subprocess needs JSON extraction helpers
+- Source `funcs/json_extract.sh` when a subprocess needs JSON extraction helpers
 - Prefer fixtures in `tests/fixtures/ai_responses/`
 - Keep prompt and adapter fixtures where their scope lives. Runtime prompt assets used by lumber-hack belong in `prompts/`; prompts created only for tests belong under `tests/`.
 - If every coding-agent adapter test uses the same test prompt, keep one shared fixture under `tests/unit/adapters/coding_agents/`. If a prompt is specific to one adapter, keep it in that adapter's own test folder.
 - Adapter-specific executable test doubles belong in the specific adapter test folder they support. Extensionless files are acceptable when the fixture intentionally mimics an installed command name.
-- Keep raw model responses separate from synthesized saved artifacts and document the distinction when fixtures are regenerated.
+- Keep raw coding-agent responses separate from synthesized saved artifacts and document the distinction when fixtures are regenerated.
 - Add regression tests for every runtime bug you fix
 - Add regression tests for every new public flag, config contract, or run-selection path
 - Prefer fixtures for stable baseline state, then override inline only for scenario-specific data

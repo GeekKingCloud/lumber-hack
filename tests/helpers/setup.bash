@@ -158,6 +158,82 @@ SCAN
   exit 0
 fi
 
+if [[ "$prompt" == *"Task kind: delegate"* ]]; then
+  count_file="${DELEGATE_CALL_COUNT_FILE:-}"
+  if [[ -n "$count_file" ]]; then
+    count="$(cat "$count_file" 2>/dev/null || printf '0')"
+    count="$((count + 1))"
+    printf '%s\n' "$count" > "$count_file"
+    if [[ "${DELEGATE_FIRST_BAD_SCHEMA:-0}" == "1" && "$count" -eq 1 ]]; then
+      printf '["Architecture","Core","Frontend"]\n' > "$output_file"
+      exit 0
+    fi
+  fi
+  if [[ "${DELEGATE_MINIMAL:-0}" == "1" ]]; then
+    cat "$LUMBERHACK_DIR/tests/fixtures/ai_responses/disciplines-minimal.json" > "$output_file"
+  else
+    cat "$LUMBERHACK_DIR/tests/fixtures/ai_responses/disciplines.json" > "$output_file"
+  fi
+  exit 0
+fi
+if [[ "$prompt" == *"Task kind: assess_generation"* ]]; then
+  if [[ "${RUN_ASSESS_INITIAL_NEEDS_DECISION:-0}" == "1" || "${ASSESS_INITIAL_NEEDS_DECISION:-0}" == "1" ]]; then
+    cat > "$output_file" <<'ASSESS_NEEDS_DECISION'
+## Risks & Unknowns
+
+- The coding agent did not validate and did not return parseable questions.
+ASSESS_NEEDS_DECISION
+    exit 0
+  fi
+  cat "$LUMBERHACK_DIR/tests/fixtures/assessment_iterations/assessment/assessment-initial.md" > "$output_file"
+  exit 0
+fi
+
+if [[ "$prompt" == *"Task kind: assess_validation"* ]]; then
+  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  run_dir=""
+  if [[ -n "$request_file" && -f "$request_file" ]]; then
+    run_dir=$(jq -r '.run_dir' "$request_file")
+  fi
+  [[ -n "$run_dir" ]] || run_dir=".lumber-hack/runs/001"
+  validation_count_file="${run_dir}/.assessment-validation-count"
+  validation_count="$(cat "$validation_count_file" 2>/dev/null || printf '0')"
+  validation_count="$((validation_count + 1))"
+  printf '%s' "$validation_count" > "$validation_count_file"
+
+  if [[ "${ASSESS_VALIDATION_NOT_VALIDATED_PROSE:-0}" == "1" ]]; then
+    cat > "$output_file" <<'ASSESS_NOT_VALIDATED'
+## Risks & Unknowns
+
+- This is not validated yet because the first runnable workflow is unclear.
+ASSESS_NOT_VALIDATED
+    exit 0
+  fi
+  if [[ "${RUN_ASSESS_BUDGET_FOLLOWUP:-0}" == "1" || "$validation_count" -le "${ASSESS_VALIDATION_FOLLOWUPS_BEFORE_VALIDATED:-0}" ]]; then
+    cat "$LUMBERHACK_DIR/tests/fixtures/assessment_iterations/assessment/assessment-update-1.md" > "$output_file"
+    exit 0
+  fi
+  cat > "$output_file" <<'ASSESS_VALIDATED'
+VALIDATED
+
+## Risks & Unknowns
+
+- No additional blocking unknowns remain for the first MVP.
+
+## Scope & Timeline
+
+- Keep the queue focused on the earliest runnable local workflow.
+
+## Technical Requirements
+
+- Preserve the settled local MVP defaults.
+
+## Business Requirements
+
+- Deliver the primary user journey cleanly.
+ASSESS_VALIDATED
+  exit 0
+fi
 if [[ "$prompt" == *"Task kind: assess_assume"* ]]; then
   printf '%s\n' "$prompt" | awk '
     /^### Q[0-9]+$/ {
@@ -201,6 +277,34 @@ if [[ "$prompt" == *"Task kind: assess_source_context"* ]]; then
   exit 0
 fi
 
+if [[ "$prompt" == *"Task kind: slice"* ]]; then
+  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  discipline=$(jq -r '.discipline' "$request_file")
+  case "$discipline" in
+    Architecture|Core)
+      jq -nc \
+        --arg discipline "$discipline" \
+        --argjson slices "$(jq -c --arg discipline "$discipline" 'map(select(.discipline == $discipline))' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json")" \
+        '{slices: $slices, flags: []}' > "$output_file"
+      ;;
+    Frontend)
+      if [[ "${SLICE_INVALID_FLAGS:-0}" == "1" ]]; then
+        jq -nc \
+          --argjson slices "$(jq -c 'map(select(.discipline == "Frontend"))' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json")" \
+          '{slices: $slices, flags: [{slice: "Wire Preview and Export Controls", kind: "scope_risk", summary: ""}]}' > "$output_file"
+      else
+        jq -nc \
+          --argjson slices "$(jq -c 'map(select(.discipline == "Frontend"))' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json")" \
+          '{slices: $slices, flags: [{slice: "Wire Preview and Export Controls", kind: "scope_risk", summary: "Slice mixes preview and export workflow ownership", details: "Keep preview/playback ownership separate from export/render ownership so downstream tickets stay narrow and avoid overlap."}]}' > "$output_file"
+      fi
+      ;;
+    *)
+      printf 'unsupported test slice discipline: %s\n' "$discipline" >&2
+      exit 1
+      ;;
+  esac
+  exit 0
+fi
 if [[ "$prompt" == *"Task kind: slice_repair"* ]]; then
   raw_response=$(printf '%s\n' "$prompt" | awk '
     /^## Raw Response To Repair$/ {
@@ -247,8 +351,39 @@ REPORT
   exit 0
 fi
 
+if [[ "$prompt" == *"Task kind: ticket"* ]]; then
+  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  slice_name=$(jq -r '.slice.slice' "$request_file")
+  discipline=$(jq -r '.slice.discipline' "$request_file")
+  expected_id=$(jq -r '.starting_id' "$request_file")
+
+  if [[ "${TICKET_WEAK_DISCIPLINE:-0}" == "1" && "$slice_name" == "Bootstrap Windows Desktop Shell" ]]; then
+    jq -nc --argjson id "$expected_id" '{ticket:{id:$id,title:"Bootstrap Windows Desktop Shell",description:"## Project Context\nLocal MVP.\n\n## Ticket Context\nCreate the shell.\n\n## Acceptance Criteria\n- A shell exists.",disciplines:["Platform"],type:"Feature",size:"M",priority:"P1",dependencies:[]},flags:[]}' > "$output_file"
+    exit 0
+  fi
+
+  if [[ "${TICKET_WEAK_DESCRIPTION:-0}" == "1" && "$slice_name" == "Bootstrap Windows Desktop Shell" ]]; then
+    jq -nc --argjson id "$expected_id" '{ticket:{id:$id,title:"Bootstrap Windows Desktop Shell",description:"## Project Context\nTrackShift local MVP.\n\n## Ticket Context\nSet up desktop shell.\n\n## Acceptance Criteria\n- The shell is runnable.\n\n## Local Verification\n- TBD",disciplines:["Architecture"],type:"Task",size:"M",priority:"P1",dependencies:[]},flags:[]}' > "$output_file"
+    exit 0
+  fi
+
+  if [[ "${TICKET_UNIFORM_QUEUE:-0}" == "1" ]]; then
+    jq -nc \
+      --argjson id "$expected_id" \
+      --arg discipline "$discipline" \
+      --arg slice "$slice_name" \
+      '{ticket:{id:$id,title:("Implement " + $slice),description:"## Project Context\nLocal MVP.\n\n## Ticket Context\nOwn the selected slice.\n\n## Acceptance Criteria\n- The slice is implemented.\n\n## Local Verification\n- Verify the slice locally.",disciplines:[$discipline],type:"Feature",size:"M",priority:"P1",dependencies:[]},flags:[]}' > "$output_file"
+    exit 0
+  fi
+
+  jq -c --arg title "$slice_name" --argjson id "$expected_id" '{ticket: ((.[] | select(.title == $title)) | .id = $id), flags: []}' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/tickets.json" > "$output_file"
+  exit 0
+fi
 if [[ "$prompt" == *"Task kind: realign"* ]]; then
   run_dir=$(printf '%s' "$prompt" | awk '/^## Run Directory$/{getline; getline; print; exit}' | tr -d '`')
+  if [[ -n "${REALIGN_CWD_LOG:-}" ]]; then
+    printf '%s\n' "$cwd" > "$REALIGN_CWD_LOG"
+  fi
   draft_file="${run_dir}/unapproved_tickets.json"
   approved_file="${LUMBERHACK_DIR}/tests/fixtures/ai_responses/tickets-approved.json"
   needs_patch=0
@@ -440,7 +575,7 @@ create_run_fixture() {
   local run_id="$1"
   mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}"
   cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/meta.json" <<EOF
-{"run_id": "${run_id}", "timestamp": "2024-01-01T00:00:00Z", "llm_model": "test", "token_usage": {"prompt": 0, "completion": 0}}
+{"run_id": "${run_id}", "timestamp": "2024-01-01T00:00:00Z"}
 EOF
 }
 

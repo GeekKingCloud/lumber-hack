@@ -61,7 +61,7 @@ jobs:
             "bin/lh",
             "bin/lumber-hack",
             "funcs/helpers.sh",
-            "prompts/llm/ASSESS.md",
+            "prompts/commands/ASSESS.md",
             "adapters/coding_agents/codex/adapter.sh",
             ".lumber-hack.example/config.env",
             "README.md",

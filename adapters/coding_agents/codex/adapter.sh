@@ -24,15 +24,22 @@ output_file="$4"
 args=("$cmd" exec
   --skip-git-repo-check
   --ephemeral
+  --ignore-user-config
   --color never
   --output-last-message "$output_file"
   --cd "$cwd")
 
-if [[ "$mode" == "execute" ]]; then
-  args+=(--dangerously-bypass-approvals-and-sandbox)
-else
-  args+=(--sandbox read-only)
-fi
+case "$mode" in
+  execute)
+    args+=(--dangerously-bypass-approvals-and-sandbox)
+    ;;
+  artifact)
+    args+=(--sandbox workspace-write)
+    ;;
+  *)
+    args+=(--sandbox read-only)
+    ;;
+esac
 
 args+=(-)
 

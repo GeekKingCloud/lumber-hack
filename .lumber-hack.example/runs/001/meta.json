@@ -3,11 +3,6 @@
   "timestamp": "2026-04-08T06:26:36Z",
   "concept": "Build TrackShift, a Windows executable that lets a user open a video file, inspect its separate audio tracks, place control points on a timeline to adjust volume for selected portions of those tracks, preview the result, and export a corrected video.",
   "git_hash": "null",
-  "llm_model": "moonshot-v1-32k",
-  "token_usage": {
-    "prompt": 0,
-    "completion": 0
-  },
   "status": "adapter_apply_complete",
   "iteration": 1,
   "discipline_count": 3,

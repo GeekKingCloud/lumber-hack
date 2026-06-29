@@ -99,7 +99,7 @@ jobs:
               tests/unit/example_layout.bats
               tests/unit/execution_context.bats
               tests/unit/fixtures.bats
-              tests/unit/llm.bats
+              tests/unit/json_extract.bats
               tests/unit/prompt_context.bats
               tests/unit/prompts.bats
               tests/unit/scan.bats
@@ -127,6 +127,7 @@ jobs:
             command: >
               tests/bats/bin/bats --print-output-on-failure
               tests/unit/adapter_registry.bats
+              tests/unit/agent_tasks.bats
               tests/unit/apply.bats
               tests/unit/coding_agent.bats
               tests/unit/adapters/coding_agents/claude
@@ -212,7 +213,7 @@ jobs:
             and ($paths | index("bin/lh"))
             and ($paths | index("bin/lumber-hack"))
             and ($paths | index("funcs/helpers.sh"))
-            and ($paths | index("prompts/llm/ASSESS.md"))
+            and ($paths | index("prompts/commands/ASSESS.md"))
             and ($paths | index("adapters/coding_agents/codex/adapter.sh"))
             and ($paths | index(".lumber-hack.example/config.env"))
             and all($paths[]; startswith("tests/") | not)
@@ -277,7 +278,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $dryRun = $dryRunJson | ConvertFrom-Json
           $paths = @($dryRun[0].files | ForEach-Object { $_.path })
-          foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'prompts/llm/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
+          foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'prompts/commands/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
             if ($paths -notcontains $requiredPath) {
               throw "Package dry-run did not include $requiredPath."
             }

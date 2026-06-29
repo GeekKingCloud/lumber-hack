@@ -12,6 +12,22 @@ Your job is to take one delegated discipline brief and produce the smallest usef
 - If the user explicitly asked for stronger architecture, scaffolding, scalability, CI, testing, deployment, release automation, or other foundational work, include slices for that work.
 - Assessment-confirmed requirements outrank generic MVP bias.
 
+
+## Coding-Agent File Contract
+
+Read the request JSON named in the task prompt. Use the file paths and structured fields in that request as the source of truth instead of expecting the shell to paste all context into the prompt.
+
+Inputs include:
+- `project_context_file`
+- `development_plan_file`
+- `delivery_target_file`
+- `execution_memory_file`
+- `discipline`
+- `discipline_context`
+- `existing_slices`
+- optional `retry_feedback`
+
+Write exactly one JSON object to the task output file named by `output_file`. Do not edit canonical run files directly.
 **Input:**
 - Project context from `project_context.md`
 - Delivery target from `delivery-target.json` when present
@@ -41,7 +57,7 @@ Your job is to take one delegated discipline brief and produce the smallest usef
   - a missing counterpart you cannot safely add inside this discipline
 - Every flag must include:
   - `slice`: the exact slice name it applies to
-  - `kind`
+  - `kind`: one of `missing_counterpart`, `weak_ticket`, `overlap`, `scope_risk`, or `timing_risk`
   - `summary`
   - `details`
 

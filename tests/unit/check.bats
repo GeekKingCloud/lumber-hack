@@ -28,10 +28,6 @@ write_checked_run() {
     "reason": "invalid_ticket_contract",
     "error": "Realign produced an invalid tickets.json.",
     "blocked_ticket_ids": [2]
-  },
-  "token_usage": {
-    "prompt": 0,
-    "completion": 0
   }
 }
 JSON

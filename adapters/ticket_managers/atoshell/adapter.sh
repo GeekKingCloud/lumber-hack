@@ -103,7 +103,7 @@ case "$operation" in
     jq '.tickets' "$request_file" > "$tickets_file"
     imported_count="$(jq 'length' "$tickets_file")"
     if ! import_output="$(_atoshell_import_file "$project_root" "$tickets_file" 2>&1)"; then
-      if printf '%s' "$import_output" | grep -q 'DEP_NOT_FOUND'; then
+      if printf '%s' "$import_output" | grep -Eq 'DEP_NOT_FOUND|Argument list too long'; then
         _atoshell_import_sequential "$project_root" "$tickets_file" "$run_dir" || _fail "failed" "atoshell sequential import failed after dependency fallback" "$output_path"
       else
         _fail "failed" "atoshell import failed: $import_output" "$output_path"

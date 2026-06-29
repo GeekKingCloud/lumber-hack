@@ -106,6 +106,19 @@ write_adapter_request() {
   [ "$count" -eq 2 ]
 }
 
+@test "atoshell adapter: falls back to sequential import when batch hits Windows argv limit" {
+  create_test_tickets
+  ./atoshell init >/dev/null
+  request_file="$(write_adapter_request import_tickets "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json")"
+
+  run env ATOSHELL_IMPORT_ARG_TOO_LONG=1 ATOSHELL_IMPORT_EXISTING_ONLY=1 bash "$RUNNER" "$request_file"
+  [ "$status" -eq 0 ]
+
+  echo "$output" | jq -e '.ok == true and .status == "imported" and .imported_count == 2' >/dev/null
+  count=$(jq 'length' "$TEST_PROJECT_DIR/.atoshell/imported_tickets.json")
+  [ "$count" -eq 2 ]
+}
+
 @test "atoshell adapter: adds one canonical ticket" {
   create_test_tickets
   ./atoshell init >/dev/null

@@ -113,7 +113,8 @@ _build_assess_research_context_prompt() {
     printf 'Prepare named-reference research context for a lumberhack assessment round.\n\n'
     printf 'Requirements:\n'
     printf -- '- Read the request JSON exactly as written.\n'
-    printf -- '- Inspect the project context, requested future state, current development plan, existing source context, and existing research context named in the request.\n'
+    printf -- '- Inspect the project context and requested future state named in the request.\n'
+    printf -- '- Inspect existing development-plan, source-context, and research-context files only when the request names a non-null path that exists. Treat missing optional context files as absent context, not as a task failure.\n'
     printf -- '- Identify specific named external references that materially affect product interpretation or architecture, such as products, apps, games, companies, public events, protocols, APIs, libraries, standards, laws, or domain-specific terms.\n'
     printf -- '- When material named references exist, perform bounded research using the tools and sources available to the coding-agent adapter during this round.\n'
     printf -- '- Focus on facts that change interview questions, required decisions, implementation boundaries, non-goals, risks, proof obligations, or the first runnable user journey.\n'
@@ -134,7 +135,7 @@ _build_scan_agent_prompt() {
 
   {
     _coding_agent_prompt_header "scan"
-    cat "$LUMBERHACK_DIR/prompts/agent/SCAN.md"
+    cat "$LUMBERHACK_DIR/prompts/commands/SCAN.md"
     if [[ -n "$request_file" ]]; then
       printf '\n\n## Task Files\n\n'
       printf -- '- Request JSON: `%s`\n' "$request_file"
@@ -284,7 +285,7 @@ _build_ticket_user_prompt() {
   }
 }
 
-# Repair prompts are coding-agent prompts, not LLM prompts: they transform
+# Repair prompts are coding-agent prompts: they transform
 # malformed model output into a valid contract shape without adding new scope.
 _build_slice_repair_prompt() {
   local discipline="$1"
@@ -315,10 +316,12 @@ _build_realign_prompt() {
   local approval_findings="${2:-}"
   local retry_feedback="${3:-}"
   local draft_tickets_file=""
+  local final_tickets_file=""
   local flags_file=""
   local contract_failures_file=""
 
   draft_tickets_file="${run_dir}/unapproved_tickets.json"
+  final_tickets_file="${run_dir}/tickets.json"
   if [[ -f "${run_dir}/ticket-flags.json" ]]; then
     flags_file="${run_dir}/ticket-flags.json"
   elif [[ -f "${run_dir}/ticket-flags.md" ]]; then
@@ -330,7 +333,7 @@ _build_realign_prompt() {
 
   {
     _coding_agent_prompt_header "realign"
-    cat "$LUMBERHACK_DIR/prompts/agent/REPAIR.md"
+    cat "$LUMBERHACK_DIR/prompts/REPAIR.md"
     printf '\n## Run Directory\n\n`%s`\n\n' "$run_dir"
     printf '## Draft Queue File\n\n`%s`\n\n' "$draft_tickets_file"
     _prompt_execution_memory_section "$run_dir" 140 "## Execution Memory"
@@ -345,6 +348,8 @@ _build_realign_prompt() {
       printf '## Contract Corrections\n\n%s\n\n' "$retry_feedback"
     fi
     printf '## Output Contract\n\n'
-    printf 'Write the approved final queue to `tickets.json` in place. If the draft queue is already good enough, preserve it unchanged. Return only the final realign report. Do not wrap it in code fences.\n'
+    printf 'Write the approved final queue to exactly this file: `%s`.\n' "$final_tickets_file"
+    printf 'Do not create or edit a project-root `tickets.json`; the run-scoped final queue file above is the only mutable output for this task.\n'
+    printf 'If the draft queue is already good enough, preserve it unchanged in that final queue file. Return only the final realign report. Do not wrap it in code fences.\n'
   }
 }

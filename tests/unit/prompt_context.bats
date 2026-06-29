@@ -243,6 +243,8 @@ EOF
   [[ "$output" == *"## Ticket Flags"* ]]
   [[ "$output" == *"## Deterministic Approval Findings"* ]]
   [[ "$output" == *"Missing tickets to add: none"* ]]
+  [[ "$output" == *"Write the approved final queue to exactly this file: \`$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json\`."* ]]
+  [[ "$output" == *'Do not create or edit a project-root `tickets.json`'* ]]
   [[ "$output" == *'"title":"Stub"'* ]]
   [[ "$output" == *'`type`: one of `Task`, `Feature`, `Bug`'* ]]
   [[ "$output" == *'`size`: one of `XS`, `S`, `M`, `L`, `XL`'* ]]

@@ -20,13 +20,13 @@ teardown() {
   deps_config="${BATS_TEST_TMPDIR}/deps.env"
 
   cat > "$deps_config" <<'EOF'
-LUMBERHACK_DEP_LLM_CALL="_deps_phase2_llm_call"
+LUMBERHACK_DEP_CODING_AGENT_RUN="_deps_phase2_agent_run"
 LUMBERHACK_DEP_POLICY_ADAPTER_LIST="critical"
 EOF
 
   buildDeps "$deps_config" "phase2-mode"
 
-  [[ "${LH_DEP_FN_MAP[llm.call]}" == "_deps_default_llm_call" ]]
+  [[ "${LH_DEP_FN_MAP[coding_agent.run]}" == "_deps_default_coding_agent_run" ]]
   [[ "${LH_DEP_FN_MAP[adapter.list]}" == "_deps_default_adapter_list" ]]
 }
 

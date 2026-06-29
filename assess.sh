@@ -126,18 +126,50 @@ run_assess_generation() {
   prepare_future_sources_once
   prepare_round_research_context
 
-  SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/ASSESS.md")
   user_prompt=$(_build_assess_generation_prompt "$RUN_DIR" "$development_plan_file" "$iteration" "$concept")
+  task_dir="$(_agent_task_next_dir "$RUN_DIR" "assess-generation")"
+  request_file="${task_dir}/request.json"
+  output_file="${task_dir}/output.md"
+  prompt_file="${task_dir}/prompt.md"
+  response_file="${task_dir}/response.txt"
+  mkdir -p "$task_dir"
+  jq -n \
+    --arg task "assess_generation" \
+    --arg run_id "$RUN_ID" \
+    --arg run_dir "$RUN_DIR" \
+    --arg project_context_file "${RUN_DIR}/project_context.md" \
+    --arg development_plan_file "$development_plan_file" \
+    --arg source_context_file "${RUN_DIR}/spec/source_context.md" \
+    --arg research_context_file "${RUN_DIR}/spec/research_context.md" \
+    --arg concept "$concept" \
+    --arg iteration "$iteration" \
+    --arg round_budget "$assessment_round_budget" \
+    --arg prompt_context "$user_prompt" \
+    --arg output_file "$output_file" '{
+      task: $task,
+      run_id: $run_id,
+      run_dir: $run_dir,
+      project_context_file: $project_context_file,
+      development_plan_file: $development_plan_file,
+      source_context_file: $source_context_file,
+      research_context_file: $research_context_file,
+      concept: $concept,
+      iteration: ($iteration | tonumber),
+      round_budget: ($round_budget | tonumber),
+      prompt_context: $prompt_context,
+      output_file: $output_file
+    }' > "$request_file"
 
   if [[ "$quiet" == "1" ]]; then
     _spinner_start "Analyzing project..."
-    llm_response=$(_llm_call "$SYSTEM_PROMPT" "$user_prompt")
+    _agent_task_run_text "assess_generation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file"
     _spinner_stop
   else
-    llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
+    _agent_task_run_text "assess_generation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file"
   fi
+  agent_response="$(cat "$output_file")"
 
-  IFS=$'\t' read -r status new_questions <<< "$(_write_initial_assessment "$development_plan_file" "$RUN_ID" "$iteration" "$assessment_round_budget" "$llm_response" "${RUN_DIR}/project_context.md" "$concept")"
+  IFS=$'\t' read -r status new_questions <<< "$(_write_initial_assessment "$development_plan_file" "$RUN_ID" "$iteration" "$assessment_round_budget" "$agent_response" "${RUN_DIR}/project_context.md" "$concept")"
 
   tmp=$(mktemp)
   jq --arg iteration "$iteration" --arg status "$status" \
@@ -211,30 +243,64 @@ run_assess_answer_cycle() {
 
   next_iteration=$((iteration + 1))
   prepare_round_research_context
-  SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/ASSESS.md")
   user_prompt=$(_build_assess_validation_prompt "$RUN_DIR" "$development_plan_file" "$answers_file" "$iteration" "$assessment_round_budget")
+  task_dir="$(_agent_task_next_dir "$RUN_DIR" "assess-validation")"
+  request_file="${task_dir}/request.json"
+  output_file="${task_dir}/output.md"
+  prompt_file="${task_dir}/prompt.md"
+  response_file="${task_dir}/response.txt"
+  mkdir -p "$task_dir"
+  jq -n \
+    --arg task "assess_validation" \
+    --arg run_id "$RUN_ID" \
+    --arg run_dir "$RUN_DIR" \
+    --arg project_context_file "${RUN_DIR}/project_context.md" \
+    --arg development_plan_file "$development_plan_file" \
+    --arg answers_file "$answers_file" \
+    --arg source_context_file "${RUN_DIR}/spec/source_context.md" \
+    --arg research_context_file "${RUN_DIR}/spec/research_context.md" \
+    --arg concept "$concept" \
+    --arg iteration "$iteration" \
+    --arg round_budget "$assessment_round_budget" \
+    --arg prompt_context "$user_prompt" \
+    --arg output_file "$output_file" '{
+      task: $task,
+      run_id: $run_id,
+      run_dir: $run_dir,
+      project_context_file: $project_context_file,
+      development_plan_file: $development_plan_file,
+      answers_file: $answers_file,
+      source_context_file: $source_context_file,
+      research_context_file: $research_context_file,
+      concept: $concept,
+      iteration: ($iteration | tonumber),
+      round_budget: ($round_budget | tonumber),
+      prompt_context: $prompt_context,
+      output_file: $output_file
+    }' > "$request_file"
 
   if [[ "$quiet" == "1" ]]; then
     _spinner_start "Validating understanding..."
-    llm_response=$(_llm_call "$SYSTEM_PROMPT" "$user_prompt")
+    _agent_task_run_text "assess_validation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file"
     _spinner_stop
   else
-    llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
+    _agent_task_run_text "assess_validation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file"
   fi
+  agent_response="$(cat "$output_file")"
 
-  filtered_followup_questions=$(_assessment_filtered_question_blocks "$llm_response" "${RUN_DIR}/project_context.md")
+  filtered_followup_questions=$(_assessment_filtered_question_blocks "$agent_response" "${RUN_DIR}/project_context.md")
   followup_questions=$(printf '%s\n' "$filtered_followup_questions" | grep -c . || true)
   determined_status="validated"
   current_iteration="$iteration"
 
-  if ! _assessment_response_is_validated "$llm_response"; then
+  if ! _assessment_response_is_validated "$agent_response"; then
     if [[ "$followup_questions" -gt 0 ]]; then
       if [[ "$next_iteration" -le "$assessment_round_budget" ]]; then
-        _append_followup_questions "$development_plan_file" "$next_iteration" "$llm_response" "$questions_total" "${RUN_DIR}/project_context.md"
+        _append_followup_questions "$development_plan_file" "$next_iteration" "$agent_response" "$questions_total" "${RUN_DIR}/project_context.md"
         determined_status="questions_generated"
         current_iteration="$next_iteration"
       else
-        _append_followup_questions "$development_plan_file" "$iteration" "$llm_response" "$questions_total" "${RUN_DIR}/project_context.md" "Open Questions (Assessment Budget Reached)"
+        _append_followup_questions "$development_plan_file" "$iteration" "$agent_response" "$questions_total" "${RUN_DIR}/project_context.md" "Open Questions (Assessment Budget Reached)"
         determined_status="assessment_budget_reached"
         current_iteration="$iteration"
       fi

@@ -242,14 +242,14 @@ while (( attempt <= max_attempts )); do
       had_errexit=1
       set +e
     fi
-    realign_report=$(_coding_agent_run "execute" "$PWD" "$prompt" "$realign_timeout" "realign" 2>&1)
+    realign_report=$(_coding_agent_run "execute" "$RUN_DIR" "$prompt" "$realign_timeout" "realign" 2>&1)
     agent_status=$?
   else
     if [[ "$-" == *e* ]]; then
       had_errexit=1
       set +e
     fi
-    realign_report=$(_coding_agent_run "execute" "$PWD" "$prompt" "$realign_timeout" "realign" 2>&1)
+    realign_report=$(_coding_agent_run "execute" "$RUN_DIR" "$prompt" "$realign_timeout" "realign" 2>&1)
     agent_status=$?
   fi
   if [[ "$had_errexit" -eq 1 ]]; then
@@ -313,6 +313,7 @@ while (( attempt <= max_attempts )); do
 
   printf '%s\n' "$normalized_tickets_json" > "$tickets_file"
   _realign_apply_size_only_repairs "$RUN_DIR" "$tickets_file"
+  _tickets_prune_invalid_dependency_gates "$(cat "$tickets_file")" > "${tickets_file}.tmp" && mv "${tickets_file}.tmp" "$tickets_file"
 
   contract_issues=$(_tickets_queue_contract_issues "$(cat "$tickets_file")")
   if [[ -n "$contract_issues" ]]; then

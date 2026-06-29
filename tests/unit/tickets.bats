@@ -47,6 +47,12 @@ teardown() {
   [[ "$output" == *"non-canonical disciplines"* ]]
 }
 
+@test "_slice_result_contract_issues rejects empty discipline slice output" {
+  run _slice_result_contract_issues '{"slices":[],"flags":[]}' "Frontend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"at least one Frontend slice"* ]]
+}
+
 @test "_tickets_renumber_dependency_safe_order reorders forward dependencies and rewrites ids" {
   run _tickets_renumber_dependency_safe_order '[
     {
@@ -239,4 +245,22 @@ teardown() {
   }' Architecture 2
   [ "$status" -eq 0 ]
   [[ "$output" == *"Dependency Gates can only reference ticket dependencies already listed on the ticket"* ]]
+}
+
+@test "_tickets_prune_invalid_dependency_gates removes gate lines for non-dependencies" {
+  run _tickets_prune_invalid_dependency_gates '[
+    {
+      "id": 2,
+      "title": "Downstream",
+      "description": "## Project Context\nContext.\n\n## Ticket Context\nTicket.\n\n## Acceptance Criteria\n- Works.\n\n## Local Verification\n- Run tests.\n\n## Dependency Gates\n- 1: implementation_complete\n- 99: fully_complete",
+      "disciplines": ["Core"],
+      "type": "Task",
+      "size": "S",
+      "priority": "P1",
+      "dependencies": [1]
+    }
+  ]'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1: implementation_complete"* ]]
+  [[ "$output" != *"99: fully_complete"* ]]
 }

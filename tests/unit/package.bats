@@ -76,7 +76,7 @@ _node_bash_path() {
     and ($paths | index("bin/lh"))
     and ($paths | index("bin/lumber-hack"))
     and ($paths | index("funcs/helpers.sh"))
-    and ($paths | index("prompts/llm/ASSESS.md"))
+    and ($paths | index("prompts/commands/ASSESS.md"))
     and ($paths | index("adapters/coding_agents/codex/adapter.sh"))
     and ($paths | index(".lumber-hack.example/config.env"))
     and ($paths | index("README.md"))

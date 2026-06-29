@@ -17,9 +17,9 @@ usage() {
   cat <<'EOF'
 Usage: tests/fixtures/regenerate_fixtures.sh [--config <path>]
 
-Regenerates the checked-in fixture artifacts from a live coding-agent
-and LLM run. Tests consume the checked-in fixtures; this script is maintainer
-refresh tooling and requires real local project config.
+Regenerates the checked-in fixture artifacts from a live coding-agent run.
+Tests consume the checked-in fixtures; this script is maintainer refresh tooling
+and requires real local project config.
 EOF
 }
 
@@ -64,7 +64,7 @@ validate_regen_config() {
     # shellcheck source=../../funcs/config.sh
     source "$ROOT_DIR/funcs/config.sh"
     _load_config_file "$file"
-    for key in LLM_URL LLM_MODEL CODING_AGENT; do
+    for key in CODING_AGENT; do
       if [[ -z "${!key:-}" ]]; then
         printf 'Error: fixture regeneration config %s must set %s\n' "$file" "$key" >&2
         exit 1
@@ -82,10 +82,6 @@ mkdir -p "$TMP_DIR/.lumber-hack"
 cp "$config_source" "$TMP_DIR/.lumber-hack/config.env"
 
 source "$ROOT_DIR/funcs/config.sh"
-# Fixture regeneration is intentionally slower to avoid provider rate limits
-# during long end-to-end refreshes. Keep that control in config.env so the
-# script follows the same visible input contract as normal commands.
-_set_config_var "$TMP_DIR/.lumber-hack/config.env" "LUMBERHACK_LLM_DELAY" "2"
 
 run_lumberhack() {
   (
@@ -97,12 +93,11 @@ run_lumberhack() {
 capture_initial_assessment() {
   (
     cd "$TMP_DIR"
+    bash "$ROOT_DIR/assess.sh" --quiet "$concept" >/dev/null || true
     source "$ROOT_DIR/funcs/helpers.sh"
     _setup
     _use_run latest > /dev/null
-    SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/ASSESS.md")
-    user_prompt=$(_build_assess_generation_prompt "$RUN_DIR" "$RUN_DIR/development_plan.md" "1" "$concept")
-    _llm_call "$SYSTEM_PROMPT" "$user_prompt"
+    cat "$RUN_DIR/agent-tasks/assess-generation/001/output.md"
   )
 }
 

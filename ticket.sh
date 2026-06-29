@@ -63,7 +63,6 @@ _pipeline_require_ticket_inputs
 
 print_section "Generating tickets"
 
-SYSTEM_PROMPT=$(cat "$LUMBERHACK_DIR/prompts/llm/TICKET.md")
 slices_json=$(cat "${RUN_DIR}/slices.json")
 disciplines_json=$(cat "${RUN_DIR}/disciplines.json")
 slice_flag_groups="[]"
@@ -74,6 +73,7 @@ slices_to_process_json="$slices_json"
 flags_json_file="${RUN_DIR}/ticket-flags.json"
 flags_file="${RUN_DIR}/ticket-flags.md"
 contract_failures_file="${RUN_DIR}/ticket-contract-failures.json"
+ticket_sources_file="${RUN_DIR}/ticket-sources.json"
 _ticket_output_file="${RUN_DIR}/unapproved_tickets.json"
 if [[ -f "$_ticket_output_file" ]]; then
   tickets_array=$(cat "$_ticket_output_file")
@@ -89,6 +89,11 @@ if [[ -f "$contract_failures_file" ]]; then
   ticket_contract_failures=$(cat "$contract_failures_file")
 else
   ticket_contract_failures='[]'
+fi
+if [[ -f "$ticket_sources_file" ]]; then
+  ticket_sources=$(cat "$ticket_sources_file")
+else
+  ticket_sources='[]'
 fi
 
 if [[ -n "$discipline_filter" && -n "$slice_filter" ]]; then
@@ -123,8 +128,9 @@ while IFS= read -r slice_entry; do
   attempt=1
   max_attempts=2
   slice_result='{"ticket":{},"flags":[]}'
-  llm_response=""
+  agent_response=""
   contract_issues=""
+  current_failures_tmp=""
 
   if [[ "$quiet" != "1" ]]; then
     _outf '  Processing %s slice: %s (#%s)\n' "$discipline" "$slice_name" "$starting_id"
@@ -132,18 +138,50 @@ while IFS= read -r slice_entry; do
 
   while (( attempt <= max_attempts )); do
     _outf '    Attempt %s/%s for %s / %s\n' "$attempt" "$max_attempts" "$discipline" "$slice_name"
-    user_prompt=$(_build_ticket_user_prompt "$RUN_DIR" "$discipline_context" "$slice_entry" "$current_slice_flags" "$starting_id" "$tickets_array" "$retry_feedback")
+    task_dir="$(_agent_task_next_dir "$RUN_DIR" "ticket")"
+    request_file="${task_dir}/request.json"
+    output_file="${task_dir}/output.json"
+    prompt_file="${task_dir}/prompt.md"
+    response_file="${task_dir}/response.txt"
+    mkdir -p "$task_dir"
+    timeout_guidance_json="$(jq -nc --argjson xs "$TIMEOUT_XS" --argjson s "$TIMEOUT_S" --argjson m "$TIMEOUT_M" --argjson l "$TIMEOUT_L" --argjson xl "$TIMEOUT_XL" '{XS:$xs,S:$s,M:$m,L:$l,XL:$xl}')"
 
-    if [[ "$quiet" == "1" ]]; then
-      llm_response=$(_llm_call "$SYSTEM_PROMPT" "$user_prompt")
-    else
-      llm_response=$(_llm_stream "$SYSTEM_PROMPT" "$user_prompt")
-    fi
+    jq -n \
+      --arg run_id "$RUN_ID" \
+      --arg run_dir "$RUN_DIR" \
+      --arg project_context_file "${RUN_DIR}/project_context.md" \
+      --arg development_plan_file "${RUN_DIR}/development_plan.md" \
+      --arg delivery_target_file "${RUN_DIR}/delivery-target.json" \
+      --arg execution_memory_file "${RUN_DIR}/execution_memory.md" \
+      --arg discipline_context "$discipline_context" \
+      --arg retry_feedback "$retry_feedback" \
+      --arg output_file "$output_file" \
+      --argjson slice "$slice_entry" \
+      --argjson slice_flags "$current_slice_flags" \
+      --argjson starting_id "$starting_id" \
+      --argjson existing_tickets "$tickets_array" \
+      --argjson timeout_guidance "$timeout_guidance_json" '
+      {
+        task: "ticket",
+        run_id: $run_id,
+        run_dir: $run_dir,
+        project_context_file: $project_context_file,
+        development_plan_file: $development_plan_file,
+        delivery_target_file: $delivery_target_file,
+        execution_memory_file: $execution_memory_file,
+        discipline_context: $discipline_context,
+        slice: $slice,
+        slice_flags: $slice_flags,
+        starting_id: $starting_id,
+        existing_tickets: $existing_tickets,
+        timeout_guidance: $timeout_guidance,
+        retry_feedback: $retry_feedback,
+        output_file: $output_file
+      }' > "$request_file"
 
-    if ! slice_result=$(_llm_extract_json "$llm_response" 2>/dev/null); then
-      slice_result="$llm_response"
-    fi
-
+    _agent_task_run_json "ticket" "prompts/commands/TICKET.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds ticket)" "ticket" "$prompt_file" "$response_file"
+    agent_response="$(cat "$response_file")"
+    slice_result="$(cat "$output_file")"
     contract_issues=$(_ticket_result_contract_issues "$slice_result" "$discipline" "$starting_id")
     if [[ -z "$contract_issues" ]]; then
       break
@@ -188,15 +226,17 @@ while IFS= read -r slice_entry; do
         }]')
       flags_json=$(jq -nc --argjson existing "$flags_json" --argjson extra "$contract_failure_flag" '$existing + $extra')
 
+      current_failures_tmp=$(mktemp)
+      printf '%s\n' "$ticket_contract_failures" > "$current_failures_tmp"
       ticket_contract_failures=$(jq -nc \
-        --argjson current "$ticket_contract_failures" \
+        --slurpfile current "$current_failures_tmp" \
         --arg discipline "$discipline" \
         --arg slice "$slice_name" \
         --argjson expected_id "$starting_id" \
         --arg issues "$contract_issues" \
-        --arg response "$llm_response" \
-        --arg extracted "$slice_result" '
-        $current + [{
+        --rawfile response "$response_file" \
+        --rawfile extracted "$output_file" '
+        $current[0] + [{
           discipline: $discipline,
           slice: $slice,
           expected_id: $expected_id,
@@ -205,20 +245,23 @@ while IFS= read -r slice_entry; do
           extracted_result: $extracted,
           salvaged_to_draft: true
         }]')
+      rm -f "$current_failures_tmp"
 
       if [[ "$quiet" != "1" ]]; then
         _outf '         Preserved contract-violating draft ticket for realign repair\n'
       fi
     else
+      current_failures_tmp=$(mktemp)
+      printf '%s\n' "$ticket_contract_failures" > "$current_failures_tmp"
       ticket_contract_failures=$(jq -nc \
-        --argjson current "$ticket_contract_failures" \
+        --slurpfile current "$current_failures_tmp" \
         --arg discipline "$discipline" \
         --arg slice "$slice_name" \
         --argjson expected_id "$starting_id" \
         --arg issues "$contract_issues" \
-        --arg response "$llm_response" \
-        --arg extracted "$slice_result" '
-        $current + [{
+        --rawfile response "$response_file" \
+        --rawfile extracted "$output_file" '
+        $current[0] + [{
           discipline: $discipline,
           slice: $slice,
           expected_id: $expected_id,
@@ -227,6 +270,7 @@ while IFS= read -r slice_entry; do
           extracted_result: $extracted,
           salvaged_to_draft: false
         }]')
+      rm -f "$current_failures_tmp"
       printf '%s\n' "$ticket_contract_failures" > "${RUN_DIR}/ticket-contract-failures.json"
       _error "Ticket generation failed for ${discipline} / ${slice_name}: ${contract_issues//$'\n'/ }"
     fi
@@ -239,6 +283,14 @@ while IFS= read -r slice_entry; do
   flags_json=$(jq -nc --argjson existing "$flags_json" --argjson extra "$deterministic_timing_flags" '$existing + $extra')
 
   tickets_array=$(_tickets_merge_arrays "$tickets_array" "$(printf '%s' "$ticket_json" | jq -cs '.')")
+  ticket_sources=$(jq -nc \
+    --argjson current "$ticket_sources" \
+    --argjson id "$starting_id" \
+    --arg discipline "$discipline" \
+    --arg slice "$slice_name" '
+    $current + [{id: $id, discipline: $discipline, slice: $slice}]
+    | unique_by(.id)
+  ')
   ticket_group=$(jq -nc \
     --arg discipline "$discipline" \
     --arg slice "$slice_name" \
@@ -264,6 +316,7 @@ if [[ "$(printf '%s' "$ticket_contract_failures" | jq 'length')" -gt 0 ]]; then
 fi
 
 echo "$tickets_array" > "$_ticket_output_file"
+printf '%s\n' "$ticket_sources" > "$ticket_sources_file"
 ticket_count=$(_tickets_count "$tickets_array")
 slice_count=$(printf '%s' "$slices_to_process_json" | jq 'length')
 contract_failure_count=$(printf '%s' "$ticket_contract_failures" | jq 'length')

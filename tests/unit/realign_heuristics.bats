@@ -54,7 +54,7 @@ teardown() {
   jq -e '.realign.change_mode == "patched"' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
-@test "realign overrides a ready LLM verdict when a greenfield queue is missing executable groundwork" {
+@test "realign overrides a ready agent verdict when a greenfield queue is missing executable groundwork" {
   cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
   {
@@ -390,6 +390,93 @@ EOF
   [ "$status" -eq 0 ]
 
   [[ $(echo "$output" | jq '.tickets_to_tweak | length') -eq 0 ]]
+}
+
+@test "_realign_heuristic_recommendations does not require proof gates for ordinary local CLI verification" {
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
+[
+  {
+    "id": 1,
+    "title": "Bootstrap Python CLI Package Scaffold",
+    "description": "## Project Context\nNoteMeld is a greenfield local CLI MVP.\n\n## Ticket Context\nCreate the minimal Python project foundation and console entrypoint shell.\n\n## Acceptance Criteria\n- The package exposes a notemeld console script.\n\n## Local Verification\n- Run `notemeld --help` and confirm exit status 0.\n\n## Verification Contract\n- Completion Mode: target_runtime_required\n- Target Runtime: windows\n- Required Proof:\n  - The installed console script executes on the local Windows shell.\n- Disallowed Substitutions:\n  - Importing the module without executing the console script does not count as proof.\n\n## Execution Policy\n- Ticket Model: single_ticket_phased\n- Continue Policy: allow_non_proof_dependents\n- Proof Auto-Repair Attempts: 1",
+    "disciplines": ["Architecture"],
+    "type": "Task",
+    "size": "S",
+    "priority": "P0",
+    "dependencies": []
+  },
+  {
+    "id": 2,
+    "title": "Wire Scan Command Boundary",
+    "description": "## Project Context\nNoteMeld is a greenfield local CLI MVP.\n\n## Ticket Context\nAdd the argparse command boundary for the scan subcommand and a narrow handler seam.\n\n## Acceptance Criteria\n- `notemeld scan --help` documents the local notes directory and report path.\n- Invalid arguments fail with a clear stderr message and non-zero exit status.\n\n## Local Verification\n- Run `notemeld scan --help`.\n- Run an invalid command and confirm the usage error.\n\n## Verification Contract\n- Completion Mode: target_runtime_required\n- Target Runtime: windows\n- Required Proof:\n  - The installed scan command executes on the local Windows shell.\n- Disallowed Substitutions:\n  - Unit-calling the parser directly does not count as proof.\n\n## Execution Policy\n- Ticket Model: single_ticket_phased\n- Continue Policy: allow_non_proof_dependents\n- Proof Auto-Repair Attempts: 1",
+    "disciplines": ["Core"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": [1]
+  }
+]
+EOF
+
+  run bash -lc '
+    cd "'"$TEST_PROJECT_DIR"'"
+    source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
+  '
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq '.tickets_to_tweak | length') -eq 0 ]]
+  [[ $(echo "$output" | jq '.why | length') -eq 0 ]]
+}
+
+@test "_realign_heuristic_recommendations does not split focused extractor tickets because exclusions name later workflow" {
+  cat > .lumber-hack/runs/001/project_context.md <<'EOF'
+# Project Context
+
+Classification: mature existing system
+EOF
+  cat > .lumber-hack/runs/001/scan_metadata.json <<'EOF'
+{
+  "classification": "mature existing system",
+  "missing_foundations": []
+}
+EOF
+  cat > .lumber-hack/runs/001/tickets.json <<'EOF'
+[
+  {
+    "id": 1,
+    "title": "Implement Note File Discovery And Date Filtering",
+    "description": "## Project Context\nTinyLog is a local Python CLI.\n\n## Ticket Context\nDiscover accepted note files and derive dates from filenames.\n\n## Acceptance Criteria\n- Accepted files are discovered.\n- Dates are derived from filenames.\n\n## Local Verification\n- Run pytest.",
+    "disciplines": ["Core"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": []
+  },
+  {
+    "id": 2,
+    "title": "Extract MVP TODO Keyword Lines",
+    "description": "## Project Context\nTinyLog scans notes and writes a summary.\n\n## Ticket Context\nImplement keyword-based TODO extraction from accepted files. Keep filename discovery, Markdown checkbox handling, date grouping, Markdown summary rendering, output writing, and CLI end-to-end workflow wiring out of this ticket.\n\n## Acceptance Criteria\n- Lines containing TODO in any casing are extracted.\n- Multiline continuations are intentionally ignored.\n\n## Local Verification\n- Run `python -m pytest tests/test_todo_extraction.py`.",
+    "disciplines": ["Core"],
+    "type": "Feature",
+    "size": "S",
+    "priority": "P1",
+    "dependencies": [1]
+  }
+]
+EOF
+
+  run bash -lc '
+    cd "'"$TEST_PROJECT_DIR"'"
+    source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
+    tickets_json=$(cat "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001/tickets.json")
+    printf "%s" "$(_realign_heuristic_recommendations "'"$TEST_PROJECT_DIR"'/.lumber-hack/runs/001" "$tickets_json")"
+  '
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq '.tickets_to_tweak | length') -eq 0 ]]
+  [[ $(echo "$output" | jq '.why | length') -eq 0 ]]
 }
 
 @test "_realign_heuristic_recommendations does not treat uniform size and priority alone as a queue defect" {

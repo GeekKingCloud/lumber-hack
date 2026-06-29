@@ -99,8 +99,8 @@ teardown() {
   [ "$status" -eq 0 ]
   grep -q 'pull --ff-only$' "$git_log"
   [[ "$(cat "$git_rev_parse_count")" == "2" ]]
-  grep -q '^LLM_URL=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update records CLI changes when git pull advances HEAD" {
@@ -139,6 +139,7 @@ teardown() {
   [[ "$output" == *'Automatic update is available only for git checkout installs.'* ]]
   [[ "$output" == *'Re-run manually: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash'* ]]
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update detects package installs before legacy checkout paths" {
@@ -156,6 +157,7 @@ teardown() {
   [[ "$output" == *"package-manager install"* ]]
   [[ "$output" == *"npm update -g lumber-hack"* ]]
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update warning does not depend on curl availability" {
@@ -182,9 +184,6 @@ EOF
 
 @test "update syncs missing config keys into config.env" {
   cat > "$TEST_PROJECT_DIR/.lumber-hack/config.env" <<'EOF'
-LLM_URL="https://example.com/v1"
-LLM_MODEL="test-model"
-LLM_API_KEY="test-key"
 EOF
 
   run env \
@@ -193,21 +192,17 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
 
   [ "$status" -eq 0 ]
-  grep -q '^LUMBERHACK_LLM_TIMEOUT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
-  grep -q '^LUMBERHACK_LLM_DELAY=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^PIPELINE_TIMEOUT_GENERAL=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^ADAPTER=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update reruns idempotently without duplicating synced config keys" {
   cat > "$TEST_PROJECT_DIR/.lumber-hack/config.env" <<'EOF'
-LLM_URL="https://example.com/v1"
-LLM_MODEL="test-model"
-LLM_API_KEY="test-key"
 EOF
 
   run env \
@@ -216,7 +211,7 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  first_added_count=$(grep -c '^# ── Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env")
+  first_added_count=$(grep -c '^# ── Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env" || true)
 
   run env \
     HOME="$UPDATE_HOME" \
@@ -224,7 +219,7 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  second_added_count=$(grep -c '^# ── Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env")
+  second_added_count=$(grep -c '^# ── Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env" || true)
   [[ "$first_added_count" -eq "$second_added_count" ]]
   [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
   [[ "$(grep -c '^CODING_AGENT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]

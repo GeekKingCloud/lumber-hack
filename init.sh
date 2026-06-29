@@ -61,19 +61,6 @@ _outf '  [%s]  .lumber-hack/config.env\n' "$_cfg"
 # ── Interactive configuration ─────────────────────────────────────────────────
 if [[ -t 0 ]]; then
   _outf '\n'
-  if ask_yn "  Configure LLM connection now?" "y"; then
-    _outf '\n'
-    llm_url=$(ask "  LLM API URL" "$LLM_URL")
-    llm_model=$(ask "  LLM Model" "$LLM_MODEL")
-    _outf '  LLM API Key (leave empty for local models): '
-    IFS= read -rs llm_key </dev/tty; printf '\n'
-
-    _set_config_var "$CONFIG_FILE" "LLM_URL" "$llm_url"
-    _set_config_var "$CONFIG_FILE" "LLM_MODEL" "$llm_model"
-    _set_config_var "$CONFIG_FILE" "LLM_API_KEY" "$llm_key"
-    _outf '  [OK]  LLM config saved.\n'
-  fi
-
   _outf '\n'
   _init_configure_adapters "$CONFIG_FILE"
 fi

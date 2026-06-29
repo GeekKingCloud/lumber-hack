@@ -1,16 +1,38 @@
 #!/usr/bin/env bats
 # tests/unit/prompts.bats — prompt wiring tests
 
-@test "all prompt files are referenced by runtime scripts" {
-  expected=$(cd "$BATS_TEST_DIRNAME/../.." && find prompts -mindepth 2 -maxdepth 2 -type f -name '*.md' | sort)
-  referenced=$(grep -RhoE 'prompts/(agent|llm)/[A-Za-z0-9_-]+\.md' "$BATS_TEST_DIRNAME/../../"*.sh "$BATS_TEST_DIRNAME/../../funcs" \
-    | sort -u)
+@test "prompt files use the command layout" {
+  [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/SCAN.md" ]
+  [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/ASSESS.md" ]
+  [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/DELEGATE.md" ]
+  [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/SLICE.md" ]
+  [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/TICKET.md" ]
+  [ -f "$BATS_TEST_DIRNAME/../../prompts/REPAIR.md" ]
+  [ ! -d "$BATS_TEST_DIRNAME/../../prompts/agent" ]
+  [ ! -d "$BATS_TEST_DIRNAME/../../prompts/llm" ]
+}
 
-  [ "$referenced" = "$expected" ]
+@test "wired prompts use current paths" {
+  run bash -lc "cd '$BATS_TEST_DIRNAME/../..' && ! grep -RhoE 'prompts/(agent|llm)/[A-Za-z0-9_-]+\.md' *.sh funcs"
+  [ "$status" -eq 0 ]
+}
+
+@test "all prompt assets are referenced by runtime prompt wiring" {
+  run bash -lc '
+    set -euo pipefail
+    cd "$1"
+    find prompts -type f -name "*.md" | sort | while IFS= read -r prompt_file; do
+      grep -R -F -- "$prompt_file" *.sh funcs >/dev/null || {
+        printf "Unreferenced prompt asset: %s\n" "$prompt_file" >&2
+        exit 1
+      }
+    done
+  ' bash "$BATS_TEST_DIRNAME/../.."
+  [ "$status" -eq 0 ]
 }
 
 @test "ticket prompts share size and priority standards" {
-  prompt_file="$BATS_TEST_DIRNAME/../../prompts/llm/TICKET.md"
+  prompt_file="$BATS_TEST_DIRNAME/../../prompts/commands/TICKET.md"
 
   for expected_line in \
     '**Priority Standards:**' \

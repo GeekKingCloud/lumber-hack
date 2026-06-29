@@ -4,6 +4,7 @@
 
 ### Changes
 
+- Migrated assessment, delegation, slicing, and ticket generation to coding-agent task files; removed direct provider calls, endpoint/API-key config, and the old prompt caller split.
 - Made `run` the documented happy path, with interactive guidance for missing concepts, optional local scan/assess source prompts, and `--scan-from` / `--assess-from` pass-through flags.
 - Replaced the fixed three-round assessment cap with configurable `LUMBERHACK_ASSESS_MAX_ROUNDS` readiness budget. Budget-reached or unvalidated assessments now stop before delegation instead of being treated as ready.
 - Split command documentation into main commands (`run`, `check`, `cancel`) and advanced stage commands for recovery or deliberate manual control.

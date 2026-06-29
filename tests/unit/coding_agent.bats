@@ -59,7 +59,7 @@ EOF
   [[ "$(cat "$TEST_PROJECT_DIR/adapter-prompt.log")" == "inspect prompt" ]]
 }
 
-@test "_coding_agent_run accepts adapter output even if runner exits nonzero after writing it" {
+@test "_coding_agent_run fails when adapter exits nonzero even after writing output" {
   fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_coding_agent_adapter "$fake_root" "alpha"
   cat >> "$fake_root/adapters/coding_agents/alpha/adapter.sh" <<'EOF'
@@ -68,9 +68,11 @@ EOF
   LUMBERHACK_DIR="$fake_root"
   CODING_AGENT=alpha
 
-  result=$(_coding_agent_run "execute" "$TEST_PROJECT_DIR" "execute prompt")
+  run _coding_agent_run "execute" "$TEST_PROJECT_DIR" "execute prompt"
 
-  [[ "$result" == "ADAPTER FINAL RESPONSE" ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Coding agent adapter 'alpha' failed with exit code 1"* ]]
+  [[ "$output" != *"ADAPTER FINAL RESPONSE"* ]]
 }
 
 @test "_coding_agent_prompt_header tells agents to read AGENTS.md files" {
@@ -128,7 +130,7 @@ EOF
 
   prompt="$(_coding_agent_prompt_header "scan")Inspect the repository."
   run _coding_agent_run "inspect" "$TEST_PROJECT_DIR" "$prompt" "" "scan"
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 124 ]
   [[ "$output" == *"timed out after 1s."* ]]
   [[ "$output" == *"Timeout context:"* ]]
 

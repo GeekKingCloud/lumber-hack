@@ -10,7 +10,7 @@ fixtures consumed by unit tests.
 ## Live-Run Artifacts
 
 `tests/fixtures/regenerate_fixtures.sh` refreshes these files from a live
-coding-agent and LLM run:
+coding-agent run:
 
 - `project_context.md`
 - `scan_metadata.json`
@@ -56,7 +56,7 @@ mind. Do not imply it came from the current live regenerated run.
 ## Regeneration
 
 Use `tests/fixtures/regenerate_fixtures.sh --config <path>` to rebuild the
-live-run artifacts from a live coding-agent and LLM run, or create root
+live-run artifacts from a live coding-agent run, or create root
 `.lumber-hack/config.env` and run the script without arguments.
 
 Tests consume checked-in fixtures directly; regeneration is maintainer refresh

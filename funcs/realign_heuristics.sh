@@ -130,6 +130,11 @@ _realign_ids_for_ticket_filter() {
           ids=$(jq -nc --argjson current "$ids" --argjson id "$ticket_id" '$current + [$id]')
         fi
         ;;
+      requires_phased_proof_coordination)
+        if _ticket_promises_live_platform_behavior "$ticket_json"; then
+          ids=$(jq -nc --argjson current "$ids" --argjson id "$ticket_id" '$current + [$id]')
+        fi
+        ;;
       missing_verification_contract)
         if [[ "$(printf '%s' "$(_ticket_verification_contract_json "$ticket_json")" | jq -r '.required')" == 'true' ]] \
           && [[ "$(printf '%s' "$(_ticket_verification_contract_json "$ticket_json")" | jq -r '.section_present')" != 'true' ]]; then
@@ -337,8 +342,8 @@ _realign_timing_risk_recommendations() {
         else
           empty
         end,
-        if ($text | test("(async|progress|retry|cancel|status)")) then
-          "it includes async progress, retry, cancel, or status handling"
+        if ($text | test("(async|progress|retry|cancel|loading state|status (ui|updates?|messages?|screen|panel)|state while|background job)")) then
+          "it includes async progress, retry, cancel, or live status handling"
         else
           empty
         end,
@@ -361,8 +366,9 @@ _realign_timing_risk_recommendations() {
       | (size_rank($ticket.size)) as $current_rank
       | if (
           (($workflow_markers | length) >= 2)
-          and ($workflow_scope_text | test("(combines|both|multiple|shared|same screen|same view|end-to-end)"))
+          and ($workflow_scope_text | test("(combines|both|multiple (workflow|endpoints?|surfaces?|screens?|views?|commands?)|shared|same screen|same view|end-to-end)"))
           and ($workflow_scope_text | test("(\\bcontrols?\\b|\\bui\\b|\\bwindow\\b|\\bdialog\\b|\\bworkflow\\b|\\bscreen\\b|\\bview\\b|\\bwire\\b|\\bconnect\\b)"))
+          and (($workflow_scope_text | test("(do not|keep).*?(workflow|endpoints?|screens?|views?|wire|wiring|connect).*?out of this ticket")) | not)
         ) then
           {
             id: $ticket.id,
@@ -545,7 +551,7 @@ _realign_heuristic_recommendations() {
       "Deterministic check: tickets with timing-risk signals should be upsized by one or more tiers, while tickets spanning multiple workflow endpoints should be split instead of hidden behind a larger size.")
   fi
 
-  proof_sensitive_ids=$(_realign_ids_for_ticket_filter "$tickets_json" 'requires_verification_contract')
+  proof_sensitive_ids=$(_realign_ids_for_ticket_filter "$tickets_json" 'requires_phased_proof_coordination')
   if [[ "$(printf '%s' "$proof_sensitive_ids" | jq 'length')" -gt 0 ]]; then
     missing_contract_ids=$(_realign_ids_for_ticket_filter "$tickets_json" 'missing_verification_contract')
     missing_execution_policy_ids=$(_realign_ids_for_ticket_filter "$tickets_json" 'missing_execution_policy')

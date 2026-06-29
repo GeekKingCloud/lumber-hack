@@ -74,7 +74,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 
 ## Coverage
 
-- `tests/unit/` covers helpers, run management, the dispatcher, the pipeline scripts, and LLM utilities.
+- `tests/unit/` covers helpers, run management, the dispatcher, the pipeline scripts, coding-agent task helpers, and JSON extraction utilities.
 - Public commands should each have a dedicated unit test file.
 - `tests/unit/adapters/ticket_managers/<adapter>/` covers ticket-manager adapter contracts.
 - `tests/unit/adapters/coding_agents/<adapter>/` covers coding-agent adapter contracts.
@@ -87,6 +87,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 
 - `tests/unit/adapter_boundaries.bats` owns core/adapter separation and adapter fixture boundaries.
 - `tests/unit/adapter_registry.bats` owns adapter registry discovery and selection helpers.
+- `tests/unit/agent_tasks.bats` owns reusable coding-agent task prompt, output-file, fallback, and validation helpers.
 - `tests/unit/apply.bats` owns ticket import preflight, adapter invocation, and apply history behavior.
 - `tests/unit/assess.bats` owns assessment rounds, source ingestion, named-reference research, answers, and budget stopping.
 - `tests/unit/assessment_helpers.bats` owns development-plan parsing, metadata, answers, and assessment helper contracts.
@@ -102,7 +103,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/helpers.bats` owns bootstrap helpers, config loading, path resolution, and shared error handling.
 - `tests/unit/init.bats` owns project initialization, example config seeding, and `.gitignore` setup.
 - `tests/unit/install.bats` owns installer wrappers, command aliases, and install-path behavior.
-- `tests/unit/llm.bats` owns LLM config validation, request handling, JSON extraction, delay, and timeout config.
+- `tests/unit/json_extract.bats` owns neutral JSON extraction from coding-agent output.
 - `tests/unit/lumber-hack.bats` owns dispatcher help, aliases, version output, menu dispatch, and command routing.
 - `tests/unit/package.bats` owns package metadata, bin entries, tarball contents, and npm/Bun launcher smoke.
 - `tests/unit/pipeline.bats` owns stage prerequisites, pipeline sequencing, and timeout budget lookup.
@@ -130,15 +131,15 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 ## Conventions
 
 - Use `tests/helpers/setup.bash` to create isolated temp projects.
-- Stub `_llm_call` in sourced helper tests that exercise LLM-backed helpers.
+- Stub `_coding_agent_run` or use the test coding-agent adapter for sourced helper tests that exercise agent-backed helpers.
 - Use the test coding-agent adapter in tests that invoke `scan`, coding-agent repair/check paths, or full `run`; use a test ticket-manager adapter for `apply`.
-- Export `_llm_extract_json` when a subprocess needs it.
+- Source `funcs/json_extract.sh` or `funcs/helpers.sh` when a subprocess needs JSON extraction helpers.
 - `tests/fixtures/sample_project/` is the realistic TrackShift planning seed used to generate the captured AI fixtures.
 - `tests/fixtures/ai_responses/` contains captured live TrackShift run artifacts plus documented derived and scenario fixtures.
 - `tests/fixtures/assessment_iterations/` contains small synthetic fixtures used to exercise iterative assessment paths in unit tests.
 - `tests/fixtures/ai_responses/README.md` documents fixture ownership and regeneration scope.
 - `tests/fixtures/assessment_iterations/README.md` documents the purpose of the assessment-loop helpers.
-- `tests/fixtures/regenerate_fixtures.sh` is maintainer refresh tooling. It rebuilds the checked-in fixtures from a live coding-agent + AI run using either root `.lumber-hack/config.env` or `--config <path>`.
+- `tests/fixtures/regenerate_fixtures.sh` is maintainer refresh tooling. It rebuilds the checked-in fixtures from a live coding-agent run using either root `.lumber-hack/config.env` or `--config <path>`.
 
 ## Adding Tests
 

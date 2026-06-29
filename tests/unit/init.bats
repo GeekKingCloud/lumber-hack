@@ -59,15 +59,13 @@ teardown() {
   [[ -d ".lumber-hack" ]]
   [[ -d ".lumber-hack/runs" ]]
   [[ -f ".lumber-hack/config.env" ]]
-  grep -q '^LUMBERHACK_LLM_TIMEOUT=' .lumber-hack/config.env
-  grep -q '^LUMBERHACK_LLM_DELAY=' .lumber-hack/config.env
   grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=' .lumber-hack/config.env
   grep -q '^PIPELINE_TIMEOUT_SCAN=' .lumber-hack/config.env
   grep -q '^PIPELINE_TIMEOUT_GENERAL=' .lumber-hack/config.env
   grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' .lumber-hack/config.env
   grep -q '^ADAPTER=$' .lumber-hack/config.env
   grep -q '^CODING_AGENT=$' .lumber-hack/config.env
-  [[ "$(grep -n '^ADAPTER=' .lumber-hack/config.env | cut -d: -f1)" -lt "$(grep -n '^LLM_URL=' .lumber-hack/config.env | cut -d: -f1)" ]]
+  ! grep -q 'LLM' .lumber-hack/config.env
   grep -qF '.lumber-hack/config.env' .gitignore
 }
 
@@ -101,9 +99,6 @@ teardown() {
 
   mkdir -p .lumber-hack/runs/007 "$TEST_ROOT/home/lumber-hack/.git"
   cat > .lumber-hack/config.env <<'EOF'
-LLM_URL="https://example.com/custom"
-LLM_MODEL="custom-model"
-LLM_API_KEY="custom-key"
 ADAPTER="test_ticket_manager"
 EOF
   printf '.lumber-hack/config.env\n' > .gitignore
@@ -117,11 +112,9 @@ EOF
     bash "$LUMBERHACK_DIR/init.sh"
 
   [ "$status" -eq 0 ]
-  grep -q '^LLM_URL="https://example.com/custom"$' .lumber-hack/config.env
-  grep -q '^LLM_MODEL="custom-model"$' .lumber-hack/config.env
-  grep -q '^LLM_API_KEY="custom-key"$' .lumber-hack/config.env
   grep -q '^ADAPTER="test_ticket_manager"$' .lumber-hack/config.env
   grep -q '^CODING_AGENT=$' .lumber-hack/config.env
+  ! grep -q 'LLM' .lumber-hack/config.env
   [[ "$(grep -c '^\.lumber-hack/config\.env$' .gitignore)" == "1" ]]
   [[ -f ".lumber-hack/runs/007/marker.txt" ]]
   grep -q 'pull --ff-only$' "$git_log"

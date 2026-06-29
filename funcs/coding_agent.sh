@@ -243,16 +243,24 @@ _coding_agent_run_local() {
   if [[ "$status" -eq 124 ]]; then
     context_file=$(_coding_agent_record_timeout_context "$stage_label" "$mode" "$cwd" "$prompt" "$timeout_seconds" "$wrapup_seconds" "$stdout_file" "$stderr_file" "$output_file")
     rm -f "$prompt_file" "$stdout_file" "$stderr_file" "$output_file"
-    _error "Coding agent adapter '${adapter}' timed out after ${timeout_seconds}s. Timeout context: ${context_file}"
+    printf 'Error: Coding agent adapter '\''%s'\'' timed out after %ss. Timeout context: %s\n' "$adapter" "$timeout_seconds" "$context_file" >&2
+    return 124
   fi
 
-  if [[ "$status" -ne 0 && ! -s "$output_file" ]]; then
-    error_detail=$(_coding_agent_file_excerpt_tail "$stderr_file" 1)
+  if [[ "$status" -ne 0 ]]; then
+    error_detail=$(
+      {
+        _coding_agent_file_excerpt_tail "$stderr_file" 8
+        _coding_agent_file_excerpt_tail "$stdout_file" 4
+      } | awk 'NF' | tail -n 8
+    )
     rm -f "$prompt_file" "$stdout_file" "$stderr_file" "$output_file"
     if [[ -n "${error_detail//[[:space:]]/}" ]]; then
-      _error "Coding agent adapter '${adapter}' failed with exit code ${status}: ${error_detail}"
+      printf 'Error: Coding agent adapter '\''%s'\'' failed with exit code %s: %s\n' "$adapter" "$status" "${error_detail//$'\n'/ }" >&2
+    else
+      printf 'Error: Coding agent adapter '\''%s'\'' failed with exit code %s\n' "$adapter" "$status" >&2
     fi
-    _error "Coding agent adapter '${adapter}' failed with exit code ${status}"
+    return "$status"
   fi
 
   if [[ -s "$output_file" ]]; then
