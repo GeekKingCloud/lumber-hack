@@ -355,6 +355,20 @@ _run_assessment_has_answers_needed() {
   [[ "$(_assessment_unanswered_count "${RUN_DIR}/development_plan.md")" -gt 0 ]]
 }
 
+_run_answers_file() {
+  printf '%s/answers.json' "$RUN_DIR"
+}
+
+_run_apply_saved_assessment_answers() {
+  local answers_file="$(_run_answers_file)"
+  local development_plan_file="${RUN_DIR}/development_plan.md"
+
+  [[ -f "$answers_file" ]] || return 0
+  [[ -f "$development_plan_file" ]] || return 0
+  _assessment_is_delegatable "$development_plan_file" && return 0
+  _apply_answers_from_json "$development_plan_file" "$answers_file" > /dev/null
+}
+
 _run_out_wrapped() {
   local indent="$1"
   local text="$2"
@@ -455,13 +469,15 @@ _run_answer_assessment_interactive() {
       return 0
     fi
 
+    _run_apply_saved_assessment_answers
     unanswered=$(_assessment_unanswered_count "${RUN_DIR}/development_plan.md")
-    _outf '  Step 2C: Assessment question round\n'
-    _outf '    Assessment has %s unanswered question(s).\n\n' "$unanswered"
-
     before_answered=$(_answered_total "${RUN_DIR}/development_plan.md")
     before_unanswered=$unanswered
-    _run_prompt_for_assessment_answers
+    if [[ "$unanswered" -gt 0 ]]; then
+      _outf '  Step 2C: Assessment question round\n'
+      _outf '    Assessment has %s unanswered question(s).\n\n' "$unanswered"
+      _run_prompt_for_assessment_answers
+    fi
     set +e
     "${BASH:-bash}" "$LUMBERHACK_DIR/assess.sh" --run "$RUN_ID" --answer
     assess_status=$?
@@ -677,7 +693,8 @@ if _run_should_use_existing_stage assess; then
 else
   assess_args=(--run "$RUN_ID")
   [[ "$assume_mode" -eq 1 ]] && assess_args+=(--assume)
-  if [[ "$assume_mode" -eq 0 && -f "${RUN_DIR}/answers.json" ]] && ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
+  if [[ "$assume_mode" -eq 0 && "$run_is_interactive" != "1" && -f "${RUN_DIR}/answers.json" ]] && ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
+    _run_apply_saved_assessment_answers
     assess_args+=(--answer)
   fi
   for source_path in "${assess_source_inputs[@]}"; do

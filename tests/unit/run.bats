@@ -120,6 +120,19 @@ JSON
   [[ ! -f ".lumber-hack/runs/001/disciplines.json" ]]
 }
 
+@test "run latest fails loudly when saved assessment answers are malformed" {
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json "Build test app"
+  [ "$status" -eq 0 ]
+  [[ $(echo "$output" | jq -r '.status') == "assessment_needs_answers" ]]
+
+  printf '{not-json\n' > .lumber-hack/runs/001/answers.json
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json latest
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"answers.json is not valid assessment answer JSON"* ]]
+  [[ ! -f ".lumber-hack/runs/001/disciplines.json" ]]
+}
+
 @test "run json output escapes free-form concepts" {
   concept='Build "quoted" app \ path'
 
