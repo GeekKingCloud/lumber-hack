@@ -118,6 +118,7 @@ jobs:
               tests/unit/project_lock.bats
               tests/unit/realign.bats
               tests/unit/realign_heuristics.bats
+              tests/unit/retry.bats
               tests/unit/run.bats
               tests/unit/runs.bats
               tests/unit/tickets.bats

@@ -84,6 +84,28 @@ teardown() {
   [ "$status" -eq 0 ]
 }
 
+@test "_setup_greenfield_run creates scan-equivalent context artifacts" {
+  _setup_greenfield_run "Build a small game"
+
+  [[ "$RUN_ID" == "001" ]]
+  [[ -f "$RUN_DIR/project_context.md" ]]
+  [[ -f "$RUN_DIR/scan_metadata.json" ]]
+  [[ -f "$RUN_DIR/project-context/analysis.md" ]]
+  [[ -f "$RUN_DIR/project-context/metadata.json" ]]
+  [[ -f "$RUN_DIR/project-context/references.json" ]]
+  [[ -f "$RUN_DIR/execution_memory.md" ]]
+  [[ ! -f "$RUN_DIR/.lock/owner" ]]
+
+  grep -q "Classification\\*\\*: greenfield" "$RUN_DIR/project_context.md"
+  grep -q "without an existing project/source path" "$RUN_DIR/project_context.md"
+  jq -e '.status == "scan_complete"
+    and .concept == "Build a small game"
+    and .scan.status == "greenfield"
+    and .scan.skipped_existing_project_scan == true' "$RUN_DIR/meta.json" > /dev/null
+  jq -e '.classification == "greenfield"
+    and (.evidence | length > 0)
+    and (.missing_foundations | length > 0)' "$RUN_DIR/scan_metadata.json" > /dev/null
+}
 
 @test "_get_run_dir returns run path by ID" {
   # Setup a run first

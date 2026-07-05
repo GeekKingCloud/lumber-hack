@@ -7,9 +7,19 @@
   [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/DELEGATE.md" ]
   [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/SLICE.md" ]
   [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/TICKET.md" ]
+  [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/SOURCE_RESOLVE.md" ]
   [ -f "$BATS_TEST_DIRNAME/../../prompts/REPAIR.md" ]
   [ ! -d "$BATS_TEST_DIRNAME/../../prompts/agent" ]
   [ ! -d "$BATS_TEST_DIRNAME/../../prompts/llm" ]
+}
+
+@test "source resolver prompt preserves narrow path-only contract" {
+  prompt_file="$BATS_TEST_DIRNAME/../../prompts/commands/SOURCE_RESOLVE.md"
+
+  grep -q 'map the user' "$prompt_file"
+  grep -q 'resolved_paths' "$prompt_file"
+  grep -q 'must contain only existing local files or folders' "$prompt_file"
+  grep -q 'Do not assess the product idea' "$prompt_file"
 }
 
 @test "wired prompts use current paths" {

@@ -113,14 +113,21 @@ jq -n \
 
 scan_prompt=$(_build_scan_agent_prompt "$request_file")
 
-if [[ "$quiet" == "1" ]]; then
-  _spinner_start "Inspecting repository with ${CODING_AGENT}..."
-  scan_response=$(_coding_agent_run "inspect" "$PWD" "$scan_prompt" "$scan_timeout" "scan")
-  _spinner_stop
+if _spinner_enabled; then
+  had_errexit=0
+  if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
+  scan_response=$(_spinner_run "Inspecting repository with ${CODING_AGENT}..." _coding_agent_run "inspect" "$PWD" "$scan_prompt" "$scan_timeout" "scan")
+  scan_status=$?
+  if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
 else
-  _outf "  Coding agent: %s\n" "${CODING_AGENT}"
+  [[ "$quiet" == "1" ]] || _outf "  Coding agent: %s\n" "${CODING_AGENT}"
+  had_errexit=0
+  if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   scan_response=$(_coding_agent_run "inspect" "$PWD" "$scan_prompt" "$scan_timeout" "scan")
+  scan_status=$?
+  if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
 fi
+[[ "${scan_status:-0}" -eq 0 ]] || _error "Coding agent scan failed"
 
 if [[ -z "${scan_response//[[:space:]]/}" ]]; then
   _error "Coding agent returned empty scan findings"

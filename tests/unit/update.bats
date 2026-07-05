@@ -198,6 +198,7 @@ EOF
   grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^ADAPTER=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^VERBOSE_OUTPUT=false$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
@@ -223,6 +224,7 @@ EOF
   [[ "$first_added_count" -eq "$second_added_count" ]]
   [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
   [[ "$(grep -c '^CODING_AGENT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
+  [[ "$(grep -c '^VERBOSE_OUTPUT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
 }
 
 @test "update skips project sync when not inside a lumber-hack project" {

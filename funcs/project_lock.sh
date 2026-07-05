@@ -71,7 +71,7 @@ _project_lock_is_owned_by_ancestor() {
   return 1
 }
 
-# Nested stage invocations are allowed when they belong to the same process
+# Nested run/retry invocations are allowed when they belong to the same process
 # family; independent commands get a clear holder message instead.
 _project_lock_is_owned_by_related_process() {
   local lock_file="$1"
@@ -81,7 +81,7 @@ _project_lock_is_owned_by_related_process() {
   local current_pgid=""
 
   owner_command="$(_project_lock_owner_field "$lock_file" command)"
-  [[ "$owner_command" == "run" ]] || return 1
+  [[ "$owner_command" == "run" || "$owner_command" == "retry" ]] || return 1
 
   _project_lock_is_owned_by_ancestor "$lock_file" && return 0
 
@@ -141,6 +141,19 @@ _project_lock_holder_message() {
   printf '). Wait for it to finish before starting another lumber-hack command.'
 }
 
+_project_lock_record_owner() {
+  local lock_dir="$1"
+  local lock_file="$2"
+  local command_name="$3"
+
+  printf 'pid=%s command=%s started=%s cwd=%s\n' "$$" "$command_name" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PWD" > "$lock_file"
+  LH_PROJECT_LOCK_DIR="$lock_dir"
+  LH_PROJECT_LOCK_FILE="$lock_file"
+  LH_PROJECT_LOCK_OWNER_PID="$$"
+  LH_PROJECT_LOCK_COMMAND="$command_name"
+  trap _release_project_command_lock EXIT
+}
+
 _acquire_project_command_lock() {
   local command_name="${1:-unknown}"
   local lock_dir=""
@@ -154,6 +167,10 @@ _acquire_project_command_lock() {
   mkdir -p "$(dirname "$lock_dir")"
 
   if [[ -f "$lock_file" ]] && _project_lock_is_owned_by_related_process "$lock_file"; then
+    if [[ "$(_project_lock_owner_pid "$lock_file")" == "$$" ]]; then
+      _project_lock_record_owner "$lock_dir" "$lock_file" "$command_name"
+      return 0
+    fi
     LH_PROJECT_LOCK_DIR="$lock_dir"
     LH_PROJECT_LOCK_FILE="$lock_file"
     LH_PROJECT_LOCK_OWNER_PID="$(_project_lock_owner_pid "$lock_file")"
@@ -184,10 +201,5 @@ _acquire_project_command_lock() {
     _error "$(_project_lock_holder_message "$lock_file")"
   fi
 
-  printf 'pid=%s command=%s started=%s cwd=%s\n' "$$" "$command_name" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PWD" > "$lock_file"
-  LH_PROJECT_LOCK_DIR="$lock_dir"
-  LH_PROJECT_LOCK_FILE="$lock_file"
-  LH_PROJECT_LOCK_OWNER_PID="$$"
-  LH_PROJECT_LOCK_COMMAND="$command_name"
-  trap _release_project_command_lock EXIT
+  _project_lock_record_owner "$lock_dir" "$lock_file" "$command_name"
 }

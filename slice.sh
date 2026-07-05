@@ -146,12 +146,10 @@ while IFS= read -r discipline_entry; do
   discipline_result='{"slices":[],"flags":[]}'
   _SLICE_LAST_REPAIR_ISSUES=""
 
-  if [[ "$quiet" != "1" ]]; then
-    _outf '  Processing %s slices\n' "$discipline"
-  fi
+  _verbose_logf 'Processing %s slices' "$discipline"
 
   while (( attempt <= max_attempts )); do
-    _outf '    Attempt %s/%s for %s\n' "$attempt" "$max_attempts" "$discipline"
+    _verbose_logf 'Attempt %s/%s for %s' "$attempt" "$max_attempts" "$discipline"
     discipline_slug=$(_discipline_slug "$discipline")
     task_dir="$(_agent_task_next_dir "$RUN_DIR" "slice-${discipline_slug}")"
     request_file="${task_dir}/request.json"

@@ -24,6 +24,27 @@ teardown() {
   [[ "$(echo "$output" | jq 'length')" -eq 2 ]]
 }
 
+@test "_tickets_prune_invalid_dependency_gates handles large ticket queues" {
+  queue_file="$(mktemp)"
+  {
+    printf '['
+    for i in {1..12}; do
+      [[ "$i" -gt 1 ]] && printf ','
+      printf '{"id":%s,"title":"Ticket %s","description":"## Project Context\\n' "$i" "$i"
+      printf '%*s' 3500 '' | tr ' ' A
+      printf '\\n\\n## Dependency Gates\\n- 1: implementation_complete\\n- 99: implementation_complete","disciplines":["Architecture"],"type":"Task","size":"S","priority":"P2","dependencies":[1]}'
+    done
+    printf ']'
+  } > "$queue_file"
+  queue_json="$(cat "$queue_file")"
+  rm -f "$queue_file"
+
+  run _tickets_prune_invalid_dependency_gates "$queue_json"
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s\n' "$output" | jq 'length')" -eq 12 ]]
+  [[ "$(printf '%s\n' "$output" | jq -r '.[0].description')" != *"99: implementation_complete"* ]]
+}
+
 @test "_tickets_max_id returns the highest id" {
   run _tickets_max_id '[{"id":2},{"id":9}]'
   [ "$status" -eq 0 ]

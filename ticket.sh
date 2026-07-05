@@ -132,12 +132,11 @@ while IFS= read -r slice_entry; do
   contract_issues=""
   current_failures_tmp=""
 
-  if [[ "$quiet" != "1" ]]; then
-    _outf '  Processing %s slice: %s (#%s)\n' "$discipline" "$slice_name" "$starting_id"
-  fi
+  _verbose_logf 'Processing slice: %s / %s' "$discipline" "$slice_name"
+  _verbose_logf 'Next draft ticket id: #%s' "$starting_id"
 
   while (( attempt <= max_attempts )); do
-    _outf '    Attempt %s/%s for %s / %s\n' "$attempt" "$max_attempts" "$discipline" "$slice_name"
+    _verbose_logf 'Attempt %s/%s for %s / %s' "$attempt" "$max_attempts" "$discipline" "$slice_name"
     task_dir="$(_agent_task_next_dir "$RUN_DIR" "ticket")"
     request_file="${task_dir}/request.json"
     output_file="${task_dir}/output.json"
@@ -145,7 +144,21 @@ while IFS= read -r slice_entry; do
     response_file="${task_dir}/response.txt"
     mkdir -p "$task_dir"
     timeout_guidance_json="$(jq -nc --argjson xs "$TIMEOUT_XS" --argjson s "$TIMEOUT_S" --argjson m "$TIMEOUT_M" --argjson l "$TIMEOUT_L" --argjson xl "$TIMEOUT_XL" '{XS:$xs,S:$s,M:$m,L:$l,XL:$xl}')"
+    slice_entry_file="${task_dir}/slice.json"
+    slice_flags_file="${task_dir}/slice-flags.json"
+    existing_tickets_file="${task_dir}/existing-tickets.json"
+    timeout_guidance_file="${task_dir}/timeout-guidance.json"
+    discipline_context_file="${task_dir}/discipline-context.txt"
+    retry_feedback_file="${task_dir}/retry-feedback.txt"
+    printf '%s\n' "$slice_entry" > "$slice_entry_file"
+    printf '%s\n' "$current_slice_flags" > "$slice_flags_file"
+    printf '%s\n' "$tickets_array" > "$existing_tickets_file"
+    printf '%s\n' "$timeout_guidance_json" > "$timeout_guidance_file"
+    printf '%s' "$discipline_context" > "$discipline_context_file"
+    printf '%s' "$retry_feedback" > "$retry_feedback_file"
 
+    # Large draft queues can exceed Windows/MSYS argument limits when passed as
+    # --argjson. Keep bulky JSON on disk and let jq slurp it into the request.
     jq -n \
       --arg run_id "$RUN_ID" \
       --arg run_dir "$RUN_DIR" \
@@ -153,14 +166,14 @@ while IFS= read -r slice_entry; do
       --arg development_plan_file "${RUN_DIR}/development_plan.md" \
       --arg delivery_target_file "${RUN_DIR}/delivery-target.json" \
       --arg execution_memory_file "${RUN_DIR}/execution_memory.md" \
-      --arg discipline_context "$discipline_context" \
-      --arg retry_feedback "$retry_feedback" \
       --arg output_file "$output_file" \
-      --argjson slice "$slice_entry" \
-      --argjson slice_flags "$current_slice_flags" \
       --argjson starting_id "$starting_id" \
-      --argjson existing_tickets "$tickets_array" \
-      --argjson timeout_guidance "$timeout_guidance_json" '
+      --rawfile discipline_context "$discipline_context_file" \
+      --rawfile retry_feedback "$retry_feedback_file" \
+      --slurpfile slice "$slice_entry_file" \
+      --slurpfile slice_flags "$slice_flags_file" \
+      --slurpfile existing_tickets "$existing_tickets_file" \
+      --slurpfile timeout_guidance "$timeout_guidance_file" '
       {
         task: "ticket",
         run_id: $run_id,
@@ -170,11 +183,11 @@ while IFS= read -r slice_entry; do
         delivery_target_file: $delivery_target_file,
         execution_memory_file: $execution_memory_file,
         discipline_context: $discipline_context,
-        slice: $slice,
-        slice_flags: $slice_flags,
+        slice: $slice[0],
+        slice_flags: $slice_flags[0],
         starting_id: $starting_id,
-        existing_tickets: $existing_tickets,
-        timeout_guidance: $timeout_guidance,
+        existing_tickets: $existing_tickets[0],
+        timeout_guidance: $timeout_guidance[0],
         retry_feedback: $retry_feedback,
         output_file: $output_file
       }' > "$request_file"
@@ -350,7 +363,7 @@ else
   print_section "Ticket generation complete"
   _outf '  Run ID: %s\n' "$RUN_ID"
   _outf '  Slices processed: %s\n' "$slice_count"
-  _outf '  Total tickets: %s\n\n' "$ticket_count"
+  _outf '  Draft tickets so far: %s\n\n' "$ticket_count"
   _outf '  Draft queue: %s/unapproved_tickets.json\n\n' "$RUN_DIR"
   _outf '  Flags JSON: %s/ticket-flags.json\n\n' "$RUN_DIR"
   _outf '  Flags: %s/ticket-flags.md\n\n' "$RUN_DIR"

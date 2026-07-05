@@ -60,6 +60,37 @@ teardown() {
   [[ "$output" == "reentered" ]]
 }
 
+@test "_acquire_project_command_lock permits retry child reentry without claiming run ownership" {
+  run bash -lc '
+    set -euo pipefail
+    source "$1/funcs/helpers.sh"
+    cd "$2"
+    _setup
+    _acquire_project_command_lock retry
+    grep -q "command=retry" "$2/.lumber-hack/.lock/command/owner"
+    bash -lc '"'"'source "$1/funcs/helpers.sh"; cd "$2"; _setup; _acquire_project_command_lock check; printf reentered'"'"' _ "$1" "$2"
+  ' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "reentered" ]]
+}
+
+@test "_acquire_project_command_lock hands retry ownership to run in the same process" {
+  run bash -lc '
+    set -euo pipefail
+    source "$1/funcs/helpers.sh"
+    cd "$2"
+    _setup
+    _acquire_project_command_lock retry
+    _acquire_project_command_lock run
+    grep -q "command=run" "$2/.lumber-hack/.lock/command/owner"
+    _release_project_command_lock
+    [[ ! -e "$2/.lumber-hack/.lock/command/owner" ]]
+    printf handed-off
+  ' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "handed-off" ]]
+}
+
 @test "project lock blocks a different run command in the same project" {
   create_run_fixture 001
   create_run_fixture 002

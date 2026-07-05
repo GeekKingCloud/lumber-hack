@@ -153,6 +153,12 @@ EOF
   [[ "$output" == *"pipeline_stage_test_ok.sh"* ]]
 }
 
+@test "_pipeline_stage_progress_message names long-running stages clearly" {
+  [[ "$(_pipeline_stage_progress_message assess)" == "Assessing run 001..." ]]
+  [[ "$(_pipeline_stage_progress_message ticket)" == "Drafting tickets for run 001..." ]]
+  [[ "$(_pipeline_stage_progress_message custom_stage)" == "Running custom_stage for run 001..." ]]
+}
+
 @test "_pipeline_stage_cmd propagates failing stage status for downstream gating" {
   cat > "$LUMBERHACK_DIR/pipeline_stage_test_fail.sh" <<'EOF'
 #!/usr/bin/env bash

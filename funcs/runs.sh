@@ -307,6 +307,52 @@ EOF
   
 }
 
+# ── Greenfield Run Setup ──────────────────────────────────────────────────────
+# Interactive greenfield runs still need scan-equivalent artifacts so downstream
+# assessment and planning stages can consume one stable run directory.
+_setup_greenfield_run() {
+  local concept="${1:-}"
+  local findings=""
+  local tmp=""
+
+  _setup_run
+
+  findings='### Repo Classification
+
+- **Classification**: greenfield
+- **Evidence**: Interactive run was started without an existing project/source path to scan.
+- **Planning Implication**: Treat this as a new project with no current implementation to preserve.
+
+### Repository Snapshot
+
+- **Files scanned**: none; the user left the current project/source path blank.
+
+### Missing Foundations
+
+- **Foundation gap**: No existing codebase was provided for scan.'
+
+  _write_project_context "$findings" "${RUN_DIR}/project_context.md"
+  _write_scan_metadata "$findings" "${RUN_DIR}/scan_metadata.json"
+  _write_project_context_bundle "$RUN_DIR"
+
+  tmp="$(mktemp)"
+  jq \
+    --arg concept "$concept" \
+    --arg run_id "$RUN_ID" \
+    '.run_id = $run_id
+      | .status = "scan_complete"
+      | .concept = $concept
+      | .scan = {
+          status: "greenfield",
+          skipped_existing_project_scan: true,
+          reason: "Interactive run was started without an existing project/source path."
+        }' \
+    "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
+
+  _write_execution_memory "$RUN_DIR"
+  _release_run_lock
+}
+
 # ── Use Latest Run ────────────────────────────────────────────────────────────
 # Find and use the latest run directory
 # Sets RUN_ID and RUN_DIR to the latest run

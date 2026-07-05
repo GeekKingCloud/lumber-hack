@@ -91,7 +91,7 @@ jq -n \
 
 # ── Execute adapter ───────────────────────────────────────────────────────────
 print_section "Applying tickets"
-if [[ "$quiet" == "1" ]]; then
+if _spinner_enabled; then
   _spinner_start "Applying tickets through ${adapter_name}..."
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
@@ -100,8 +100,7 @@ if [[ "$quiet" == "1" ]]; then
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
   _spinner_stop
 else
-  _outf '  Adapter: %s
-' "$adapter_name"
+  [[ "$quiet" == "1" ]] || _outf '  Adapter: %s\n' "$adapter_name"
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
     env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$adapter_request_file"
@@ -164,13 +163,8 @@ if [[ "$json" == "1" ]]; then
     '{run_id:$run_id,adapter:$adapter,status:$status,adapter_result:$adapter_result[0],startup_checkpoints:$startup_checkpoints}'
 else
   print_section "Adapter apply complete"
-  _outf '  Run ID: %s
-' "$RUN_ID"
-  _outf '  Adapter: %s
-' "$adapter_name"
-  _outf '  Imported: %s
-' "$(printf '%s' "$apply_result" | jq -r '.imported_count // 0')"
-  _outf '  Apply history recorded in meta.json
-
-'
+  _outf '  Run ID: %s\n' "$RUN_ID"
+  _outf '  Adapter: %s\n' "$adapter_name"
+  _outf '  Imported: %s\n' "$(printf '%s' "$apply_result" | jq -r '.imported_count // 0')"
+  _outf '  Apply history recorded in meta.json\n\n'
 fi

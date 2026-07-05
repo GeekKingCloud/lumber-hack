@@ -2,7 +2,7 @@
 
 lumber-hack turns a repository and a product concept into a durable plan and an adapter-ready ticket queue.
 
-`run` is the intended path. It guides the project through scan, assessment, planning, ticket generation, review, and adapter import. `check` and `cancel` are the normal support commands. The stage commands are advanced entrypoints for debugging, recovery, reruns, or deliberate manual control. They assume earlier artifacts already exist; if those prerequisites are missing, they fail clearly rather than recreating the whole pipeline implicitly.
+`run` is the intended path. It guides the project through scan, assessment, planning, ticket generation, review, and adapter import. `retry`/`continue`, `check`, and `cancel` are the normal support commands. The stage commands are advanced entrypoints for debugging, recovery, reruns, or deliberate manual control. They assume earlier artifacts already exist; if those prerequisites are missing, they fail clearly rather than recreating the whole pipeline implicitly.
 
 lumber-hack stores artifacts under `.lumber-hack/runs/<id>/`. Fresh run IDs are monotonic across active runs and `.lumber-hack/aborted-runs/<id>-.../` archives, so archived logs keep their original number and are not overwritten by later runs.
 
@@ -20,8 +20,9 @@ lumberhack init
 lumberhack run "Build a mobile appointment booking app"
 ```
 
-After setup, the normal operator loop is `lumberhack run`, `lumberhack check`,
-and `lumberhack cancel` when live work needs to stop.
+After setup, the normal operator loop is `lumberhack run`, `lumberhack retry`
+or `lumberhack continue` after a partial/failing run, `lumberhack check`, and
+`lumberhack cancel` when live work needs to stop.
 
 ## Install
 
@@ -70,6 +71,7 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 | Command | When to use it | Requires | Result |
 |---|---|---|---|
 | `run` | Start or resume the normal guided workflow | Current project folder and a concept, or interactive answers | Scans, assesses, plans, generates, reviews, and applies tickets |
+| `retry` / `continue` | Resume a previous run after a stop or failure | Existing run artifacts | Optionally repairs clear artifact corruption, then resumes the selected run |
 | `check` | Inspect the latest/current run or ask for repair guidance | Existing run artifacts | Writes a numbered report and can attempt fixes with `--fix` |
 | `cancel` | Stop an active or mistaken run | Active project/run process records | Stops recorded processes and clears stale runtime lock state |
 
@@ -97,6 +99,8 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 
 For package-manager installs, update with `npm update -g lumber-hack` or `bun update -g lumber-hack`. `lumberhack update` still syncs project files, but it does not self-update a package-managed CLI.
 
+Normal output stays focused on guided prompts, stage changes, warnings, errors, and final summaries. Set `VERBOSE_OUTPUT=true` in `.lumber-hack/config.env` when debugging detailed pipeline attempts or per-slice/per-ticket loop chatter. Interactive terminals show lightweight wait indicators while coding-agent tasks are thinking; colors are auto-detected and disabled for non-TTY output.
+
 ## Command Aliases
 
 | Simple       | Lumber alias  | Cyberpunk alias |
@@ -113,6 +117,7 @@ For package-manager installs, update with `npm update -g lumber-hack` or `bun up
 | `realign`    | `stack`       | `sync`          |
 | `apply`      | `haul`        | `load`          |
 | `run`        | `hew`         | `execute`       |
+| `retry`      | `continue`    |                 |
 | `check`      | `inspect`     | `ping`          |
 | `cancel`     | `stump`       | `terminate`     |
 | `version`    |               |                 |
@@ -125,6 +130,7 @@ For package-manager installs, update with `npm update -g lumber-hack` or `bun up
 - `--json` is command-local and only belongs after JSON-capable workflow commands.
 - Leading `lumberhack --json scan` is not supported.
 - `-j` is not supported anywhere.
+- `lumberhack retry [ID|latest] [--fix|--no-fix] [--assume] [--json] [--quiet|-q]` defaults to the latest run, performs a deterministic corruption preflight, auto-runs `check --fix` only for clear invalid metadata/JSON corruption, and then resumes through `run <id>`. `lumberhack continue` is the same command.
 - `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run when no selector is provided. Without `--fix`, it only writes a numbered coding-agent report under the selected run. With `--fix`, it may make changes while attempting the report's recommended repair.
 - Non-JSON lifecycle commands reject `--json`.
 - Hidden lumber-hack env knobs are not supported. Behavior comes from CLI args, `.lumber-hack/config.env`, or standard OS/runtime environment such as `HOME`, `PATH`, and temp directories.
@@ -137,15 +143,52 @@ For package-manager installs, update with `npm update -g lumber-hack` or `bun up
 ```bash
 lumberhack run "Build a Node.js API with a React frontend"
 lumberhack run --scan-from docs/current-architecture.md --assess-from designs "Build a Node.js API with a React frontend"
-lumberhack run --run latest --json
-lumberhack run --skip scan,assess delegate --run latest --json
+lumberhack run latest --json
+lumberhack run latest --skip scan,assess delegate --json
 ```
 
-Interactive `lumberhack run` without a concept asks for the future-state idea, confirms the project root that will be scanned, and offers optional local current-state and future-state source paths before the pipeline starts.
+Interactive `lumberhack run` starts by asking whether there is an existing project/source path to scan. Enter `.`
+to scan the current folder, enter another path to scan source material, describe nearby source material for the
+coding agent to resolve, or leave it blank for a greenfield project with no existing codebase. When a scan path is
+provided, it offers additional current-state source paths. It then asks for the concept or idea, offers optional
+future-state source paths such as design notes or diagrams, and walks assessment questions one at a time. Press
+Enter on an assessment question to accept its recommended default, or type `skip` to mark that question explicitly
+skipped without inventing an answer.
 
 `run --skip` accepts comma-separated and space-separated stage names after a single `--skip`. Repeated `--skip` is not supported.
 
-Without `--run`, `run` creates the next fresh run id after the highest active run or aborted-run archive. `--run latest` selects only active runs under `.lumber-hack/runs/`.
+Without a run id, `run` creates the next fresh run id after the highest active run or aborted-run archive. Passing `latest` or a numeric run id as the first positional argument resumes an existing run; unknown positionals are treated as the assessment concept.
+
+## Retry / Continue
+
+```bash
+lumberhack retry
+lumberhack retry latest --json
+lumberhack retry 12 --assume
+lumberhack retry --fix
+lumberhack continue latest
+```
+
+`retry` is the recovery-shaped spelling for resuming an existing run. `continue`
+is an alias for the same behavior. With no selector, it uses the latest run.
+Before handing control to `run`, it runs the same recorded-work cancellation
+preflight as `cancel` and saves the summary at `runs/<id>/retry-cancel.json`.
+This clears stale locks from interrupted terminal sessions without requiring a
+separate manual command. It then checks for clear corruption such as invalid
+`meta.json` or invalid JSON artifacts. If that corruption is present, it runs
+the existing `check --fix` coding-agent repair path and saves the repair JSON at
+`runs/<id>/retry-check-fix.json`; `--fix` forces that repair path and `--no-fix`
+skips it.
+
+Use `run latest` when you intentionally want the plain pipeline resume. Use
+`retry` or `continue` when you are recovering from an interrupted or failed
+operator session and want the preflight repair guard first.
+If a run stopped for assessment answers, `continue` resumes the latest run by
+default and drops back into the next unanswered question in an interactive
+terminal. Use `continue --assume` when you want the configured coding agent to
+apply recommended defaults and proceed. Answered and skipped questions are saved
+inside `development_plan.md`, so an interrupted terminal interview resumes from
+the first unresolved question instead of replaying the whole question round.
 
 ## Advanced Stage Usage
 
@@ -173,13 +216,13 @@ lumberhack assess --assume
 lumberhack assess --run latest --json "Build a mobile appointment app"
 ```
 
-`assess` writes `development_plan.md`, `delivery-target.json`, and the future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment coding-agent task uses that research during the same round so follow-up questions can depend on what was just learned. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, marks blocking questions as `Scope impact: Must` so interactive users cannot skip them with a blank answer, and avoids asking questions that can be answered from the repo, supplied sources, named-reference research, or existing artifacts.
+`assess` writes `development_plan.md`, `delivery-target.json`, and the future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment coding-agent task uses that research during the same round so follow-up questions can depend on what was just learned. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, allows interactive users to press Enter for that default, and avoids asking questions that can be answered from the repo, supplied sources, named-reference research, or existing artifacts.
 
 `delivery-target.json` is emitted only after the assessment is validated. It is the hard target-boundary artifact for downstream LumberHack planning: product type, target platform(s), target runtime(s), execution model, primary toolchain, required tools, proof environment, first runnable workflow, deployment target, explicit non-goals, assumptions, and open questions. Ambiguous product surfaces such as "make a game" must be resolved before validation, for example browser game versus Godot, Unreal Engine, Unity, or a local Python runtime.
 
-Use repeated `--from PATH` or `--form PATH` flags to add explicit future-state source material such as Figma notes, concept art, whiteboard exports, architecture diagrams, schemas, proof requirements, or product docs. Files and folders are both accepted. `--from A --from B` is supported; `--from A B` is not. lumber-hack asks the configured coding agent to summarize these sources into `spec/source_context.md` before the assessment coding-agent task runs, then preserves inspectable references under `spec/references/` with `spec/references.json`. The shell validates and copies paths; the agent owns interpretation.
+Use repeated `--from PATH` or `--form PATH` flags to add explicit future-state source material such as Figma notes, concept art, whiteboard exports, architecture diagrams, schemas, proof requirements, or product docs. Files and folders are both accepted. `--from A --from B` is supported; `--from A B` is not. During the interactive `run` setup, natural-language source hints are handed to the configured coding agent to resolve against the working tree; unresolved hints warn and continue instead of crashing the run. lumber-hack asks the configured coding agent to summarize accepted sources into `spec/source_context.md` before the assessment coding-agent task runs, then preserves inspectable references under `spec/references/` with `spec/references.json`. The shell validates and copies paths; the agent owns interpretation.
 
-`answers.json` is the transient input for `assess --answer`; the durable planning state lives in `development_plan.md`.
+`answers.json` is an optional transient input for non-interactive `assess --answer`; the durable planning state lives in `development_plan.md`. Partial `answers.json` files are applied safely, but validation waits until all current questions are answered or explicitly skipped. Manual answer files should bind each answer to the current question text, for example `{"answers":{"1":{"question":"...","answer":"..."}}}`; ordinal-only answer files are reserved for LumberHack's internal `--assume` path so stale files cannot silently answer a different question set. In an interactive terminal, `assess --answer` and `continue` resume at the next unanswered question and save progress after each answer or skip.
 
 ### Delegate, Slice, Ticket
 
@@ -238,7 +281,7 @@ The command asks the selected coding agent to turn the run artifacts into a huma
 
 ### `lumberhack cancel`
 
-Stop live lumber-hack work recorded for the current project and clean stale runtime records.
+Stop live lumber-hack work recorded for the current project and clean stale runtime records. This is mainly for intentionally stopping work before leaving a project or machine; normal recovery should use `retry` or `continue`, which run the recorded-work cancellation preflight automatically before resuming.
 
 ```bash
 lumberhack cancel

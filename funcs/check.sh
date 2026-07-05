@@ -207,10 +207,10 @@ _check_next_step_for_status() {
       printf 'lumberhack assess --answer --run %s' "$run_id"
       ;;
     scan_complete|validated|assess_complete)
-      printf 'lumberhack run --run %s --skip scan,assess' "$run_id"
+      printf 'lumberhack run %s --skip scan,assess' "$run_id"
       ;;
     delegate_complete)
-      printf 'lumberhack run --run %s --skip scan,assess,delegate' "$run_id"
+      printf 'lumberhack run %s --skip scan,assess,delegate' "$run_id"
       ;;
     slice_complete)
       printf 'lumberhack ticket --run %s' "$run_id"
@@ -234,7 +234,7 @@ _check_next_step_for_status() {
       if [[ -f "${run_dir}/tickets.json" ]]; then
         printf 'Review tickets in %s/tickets.json' "$run_dir"
       else
-        printf 'lumberhack run --run %s' "$run_id"
+        printf 'lumberhack run %s' "$run_id"
       fi
       ;;
   esac

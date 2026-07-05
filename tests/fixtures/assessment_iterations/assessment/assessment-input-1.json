@@ -1,14 +1,16 @@
 {
   "answers": {
-    "1": "Use the simplest Windows-local desktop runtime that can launch a renderer and call local FFmpeg commands reliably. The MVP flow is open video, inspect tracks, edit gain, preview, and export.",
-    "2": "Use FFmpeg for MVP media probing and rendering. Wrap it behind a local core boundary so the UI does not know command details.",
-    "3": "Support per-track volume control points only in the first release. Cutting, trimming, effects, project libraries, and multi-file batch workflows are out of scope.",
-    "4": "The editor should prioritize open-file, track rows, timeline position, control point editing, preview controls, export action, and clear success or failure state.",
-    "5": "Use local project/session data structures only. No database is required for the first pass.",
-    "6": "There are no user accounts in the MVP. The app runs locally for one user at a time.",
-    "7": "No notifications are needed in the first release.",
-    "8": "The application should work well on Windows desktop first. Tablet, mobile, and browser-first layouts are out of scope.",
-    "9": "Meet normal desktop accessibility expectations: keyboard reachable controls, visible focus, clear labels, and sufficient contrast.",
-    "10": "Assume local packaging for Windows rather than cloud deployment. The exact packaging tool can be chosen later."
+    "1": {
+      "question": "Which desktop runtime path should the MVP optimize first for the TrackShift editing flow?",
+      "answer": "Use the simplest Windows-local desktop runtime that can launch a renderer and call local FFmpeg commands reliably. The MVP flow is open video, inspect tracks, edit gain, preview, and export."
+    },
+    "2": {
+      "question": "Which media-processing boundary should the MVP implement first?",
+      "answer": "Use FFmpeg for MVP media probing and rendering. Wrap it behind a local core boundary so the UI does not know command details."
+    },
+    "3": {
+      "question": "What editing boundary belongs in the first release?",
+      "answer": "Support per-track volume control points only in the first release. Cutting, trimming, effects, project libraries, and multi-file batch workflows are out of scope."
+    }
   }
 }

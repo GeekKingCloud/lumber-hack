@@ -65,6 +65,7 @@ teardown() {
   grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' .lumber-hack/config.env
   grep -q '^ADAPTER=$' .lumber-hack/config.env
   grep -q '^CODING_AGENT=$' .lumber-hack/config.env
+  grep -q '^VERBOSE_OUTPUT=false$' .lumber-hack/config.env
   ! grep -q 'LLM' .lumber-hack/config.env
   grep -qF '.lumber-hack/config.env' .gitignore
 }

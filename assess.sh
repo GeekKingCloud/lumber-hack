@@ -12,7 +12,7 @@
 # Options:
 #   --from <path>      Use a file or folder as future-state/spec source material; repeat for multiple sources
 #   --form <path>      Alias for --from
-#   --answer           Provide answers (reads from answers.json or prompts interactively)
+#   --answer           Provide answers (applies answers.json, then prompts for anything still unanswered)
 #   --assume           Have a coding agent answer unanswered questions automatically
 #   --run <id|latest>  Use a specific run instead of the latest run
 #
@@ -121,7 +121,7 @@ prepare_round_research_context() {
 }
 
 run_assess_generation() {
-  print_section "Generating assessment (round $iteration/$assessment_round_budget)"
+  print_section "Generating assessment (interview round $iteration)"
 
   prepare_future_sources_once
   prepare_round_research_context
@@ -160,10 +160,9 @@ run_assess_generation() {
       output_file: $output_file
     }' > "$request_file"
 
-  if [[ "$quiet" == "1" ]]; then
-    _spinner_start "Analyzing project..."
-    _agent_task_run_text "assess_generation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file"
-    _spinner_stop
+  if _spinner_enabled; then
+    _spinner_run "Analyzing project..." _agent_task_run_text "assess_generation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file" ||
+      _error "Assessment coding-agent task failed"
   else
     _agent_task_run_text "assess_generation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file"
   fi
@@ -183,58 +182,87 @@ run_assess_generation() {
 
 run_assess_answer_cycle() {
   local answer_strategy="${1:-manual}"
+  local answer=""
   local new_answers_count=0
   local next_iteration=0
   local followup_questions=0
   local determined_status="validated"
   local current_iteration="$iteration"
+  local prompt=""
+  local question_line=""
+  local question_lines=()
+  local question_num=""
+  local question_text=""
+  local question_why=""
+  local question_recommended=""
+  local question_scope=""
 
   _require_run_file "development_plan.md" "lumberhack assess --run ${RUN_ID}" > /dev/null
-  print_section "Processing answers (round $iteration/$assessment_round_budget)"
+  print_section "Processing answers (interview round $iteration)"
   prepare_future_sources_once
 
   if [[ "$answer_strategy" == "assume" ]]; then
     prepare_round_research_context
-    if [[ "$quiet" == "1" ]]; then
-      _spinner_start "Assuming answers..."
-      new_answers_count=$(_assume_answers_with_coding_agent "$RUN_DIR" "$development_plan_file" "$answers_file")
-      _spinner_stop
+    if _spinner_enabled; then
+      new_answers_count=$(_spinner_run "Assuming answers..." _assume_answers_with_coding_agent "$RUN_DIR" "$development_plan_file" "$answers_file") ||
+        _error "Assessment answer assumption failed"
     else
       _outf '  Generating assumed answers with coding agent\n' >&2
       new_answers_count=$(_assume_answers_with_coding_agent "$RUN_DIR" "$development_plan_file" "$answers_file")
     fi
-  elif [[ -f "$answers_file" ]]; then
-    _outf '  Reading answers from answers.json\n' >&2
-    new_answers_count=$(_apply_answers_from_json "$development_plan_file" "$answers_file")
-  elif [[ -t 0 ]]; then
-    _outf '  Please answer unanswered questions in %s:\n\n' "$development_plan_file" >&2
-    while IFS=$'\t' read -r question_num question_text question_why question_recommended question_scope; do
-      [[ -z "$question_num" || -z "$question_text" ]] && continue
-      prompt="Q${question_num}: ${question_text}"
-      if [[ -n "$question_recommended" ]]; then
-        prompt+=" [Recommended default: ${question_recommended}]"
-      fi
-      if [[ "${question_scope,,}" == must* ]]; then
-        prompt+=" [Required]"
-        while true; do
-          answer=$(ask "$prompt")
-          if [[ -n "${answer//[[:space:]]/}" ]]; then
-            break
+  else
+    if [[ -f "$answers_file" ]]; then
+      _outf '  Reading answers from answers.json\n' >&2
+      new_answers_count=$(_apply_answers_from_json "$development_plan_file" "$answers_file")
+    fi
+
+    if [[ "$(_assessment_unanswered_count "$development_plan_file")" -gt 0 ]]; then
+      if [[ -t 0 ]]; then
+        mapfile -t question_lines < <(_list_unanswered_questions "$development_plan_file")
+        _outf '  Answer each question, press Enter to use the displayed default, or type /skip.\n' >&2
+        _outf '  Progress is saved after each answer.\n\n' >&2
+        for question_line in "${question_lines[@]}"; do
+          IFS=$'\t' read -r question_num question_text question_why question_recommended question_scope <<< "$question_line"
+          [[ -z "$question_num" || -z "$question_text" ]] && continue
+          _outf '  Q%s\n' "$question_num" >&2
+          _outf '    %s\n' "$question_text" >&2
+          if [[ -n "$question_scope" ]]; then
+            _outf '    Answer guidance: %s\n' "$(_assessment_question_scope_guidance "$question_scope")" >&2
           fi
-          _outf '  Q%s is marked Must; enter an answer or explicitly type the assumption to use.\n' "$question_num" >&2
+          if [[ -n "$question_why" ]]; then
+            _outf '    Why: %s\n' "$question_why" >&2
+          fi
+          prompt="Q${question_num}: ${question_text}"
+          if [[ -n "$question_recommended" ]]; then
+            prompt+=" [Recommended default: ${question_recommended}]"
+          fi
+          answer=$(ask "$prompt")
+          case "${answer,,}" in
+            skip|/skip)
+              _skip_question "$development_plan_file" "$question_num" "Skipped by user during assessment interview."
+              new_answers_count=$((new_answers_count + 1))
+              _outf '  Q%s skipped. You can revisit it later by editing %s.\n\n' "$question_num" "$development_plan_file" >&2
+              continue
+              ;;
+          esac
+          if [[ -z "${answer//[[:space:]]/}" && -n "$question_recommended" ]]; then
+            answer="Assumed default: ${question_recommended}"
+          fi
+          _apply_answer_to_question "$development_plan_file" "$question_num" "$answer"
+          new_answers_count=$((new_answers_count + 1))
+          _outf '\n' >&2
         done
       else
-        answer=$(ask "$prompt")
-        if [[ -z "${answer//[[:space:]]/}" && -n "$question_recommended" ]]; then
-          answer="Assumed default: ${question_recommended}"
-        fi
+        questions_total=$(_question_total "$development_plan_file")
+        questions_answered=$(_answered_total "$development_plan_file")
+        _sync_assessment_metadata "$development_plan_file" "$iteration" "$assessment_round_budget" "$status" "$questions_total" "$questions_answered"
+        _write_assessment_spec_bundle "$RUN_DIR"
+        _delivery_target_sync_for_assessment "$RUN_DIR"
+        _write_execution_memory "$RUN_DIR"
+        printf 'Hint: run lumberhack continue in an interactive terminal, add the remaining answers to answers.json, or use --assume to let the coding agent apply recommended defaults\n' >&2
+        _error "Cannot continue assessment: unanswered questions remain"
       fi
-      _apply_answer_to_question "$development_plan_file" "$question_num" "$answer"
-      new_answers_count=$((new_answers_count + 1))
-    done < <(_list_unanswered_questions "$development_plan_file")
-  else
-    printf 'Hint: create answers.json with responses, run in interactive mode, or use --assume to let the coding agent apply recommended defaults\n' >&2
-    _error "Cannot answer: no answers.json found and not in interactive terminal"
+    fi
   fi
 
   questions_total=$(_question_total "$development_plan_file")
@@ -279,10 +307,9 @@ run_assess_answer_cycle() {
       output_file: $output_file
     }' > "$request_file"
 
-  if [[ "$quiet" == "1" ]]; then
-    _spinner_start "Validating understanding..."
-    _agent_task_run_text "assess_validation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file"
-    _spinner_stop
+  if _spinner_enabled; then
+    _spinner_run "Validating understanding..." _agent_task_run_text "assess_validation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file" ||
+      _error "Assessment validation task failed"
   else
     _agent_task_run_text "assess_validation" "prompts/commands/ASSESS.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds assess)" "assess" "$prompt_file" "$response_file"
   fi
@@ -375,7 +402,7 @@ if [[ "$json" == "1" ]]; then
   elif [[ "$status" == "assessment_needs_decision" ]]; then
     next_action="review development_plan.md and rerun assessment"
   else
-    next_action="provide answers"
+    next_action="continue interactively or use --assume"
   fi
 
   cat <<EOF
@@ -396,7 +423,7 @@ EOF
 else
   print_section "Assessment: $status"
   _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Round: %s/%s\n' "$iteration" "$assessment_round_budget"
+  _outf '  Interview round: %s\n' "$iteration"
   _outf '  Status: %s\n' "$status"
 
   if [[ "$status" == "validated" ]]; then
@@ -404,9 +431,11 @@ else
     _outf '  Next: lumberhack delegate --run %s\n\n' "$RUN_ID"
   elif [[ "$status" == "assessment_budget_reached" ]]; then
     _outf '\n  Assessment reached its interview budget before validation.\n'
+    _outf '  Configured budget: %s round(s)\n' "$assessment_round_budget"
     _outf '  Questions remaining: %s\n' "$unanswered"
     _outf '\n  Next steps:\n'
-    _outf '    lumberhack assess --answer --run %s    # Provide answers\n' "$RUN_ID"
+    _outf '    lumberhack continue                    # Resume guided answering if interactive\n'
+    _outf '    lumberhack assess --answer --run %s    # Direct stage command\n' "$RUN_ID"
     _outf '    Increase LUMBERHACK_ASSESS_MAX_ROUNDS in .lumber-hack/config.env if more automatic interview rounds are needed.\n'
   elif [[ "$status" == "assessment_needs_decision" ]]; then
     _outf '\n  Assessment did not validate and did not return parseable follow-up questions.\n'
@@ -414,8 +443,9 @@ else
   else
     _outf '\n  Questions remaining: %s\n' "$unanswered"
     _outf '\n  Next steps:\n'
-    _outf '    lumberhack assess --answer --run %s    # Provide answers\n' "$RUN_ID"
-    _outf '    lumberhack assess --assume --run %s    # Let a coding agent answer\n' "$RUN_ID"
+    _outf '    lumberhack continue                    # Resume guided answering if interactive\n'
+    _outf '    lumberhack continue --assume           # Let a coding agent answer\n'
+    _outf '    lumberhack assess --answer --run %s    # Direct stage command\n' "$RUN_ID"
   fi
 
   _outf '  Development plan: %s\n' "$development_plan_file"

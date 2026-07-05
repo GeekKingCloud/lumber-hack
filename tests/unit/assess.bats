@@ -205,6 +205,16 @@ teardown() {
   echo "$output" | jq -e '.round_budget == 8 and (has("max_iterations") | not)' > /dev/null
 }
 
+@test "assess human output does not imply a fixed interview round count" {
+  run bash "$LUMBERHACK_DIR/assess.sh" "Build test app"
+  [ "$status" -eq 1 ]
+
+  [[ "$output" == *"Generating assessment (interview round 1)"* ]]
+  [[ "$output" == *"Interview round: 1"* ]]
+  [[ "$output" != *"round 1/8"* ]]
+  [[ "$output" != *"Round: 1/8"* ]]
+}
+
 @test "assess exits nonzero when initial output needs a decision" {
   run env ASSESS_INITIAL_NEEDS_DECISION=1 bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build unclear app"
   [ "$status" -eq 1 ]
@@ -231,6 +241,77 @@ teardown() {
   run grep -q '## Clarifying Questions1\.' .lumber-hack/runs/001/development_plan.md
   [ "$status" -eq 1 ]
   jq -e '.iteration == 2' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
+@test "assess --answer applies partial answers without validating unanswered questions" {
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build test app"
+  [ "$status" -eq 1 ]
+
+  cat > .lumber-hack/runs/001/answers.json <<'JSON'
+{
+  "answers": {
+    "1": {
+      "question": "Which desktop runtime path should the MVP optimize first for the TrackShift editing flow?",
+      "answer": "Use the simplest Windows desktop runtime first."
+    }
+  }
+}
+JSON
+
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet --answer
+  [ "$status" -eq 1 ]
+
+  [[ "$output" == *"unanswered questions remain"* ]]
+  grep -q '^\*\*Answer\*\*: Use the simplest Windows desktop runtime first\.$' .lumber-hack/runs/001/development_plan.md
+  grep -q '^### Q2$' .lumber-hack/runs/001/development_plan.md
+  awk '/^### Q2$/{flag=1; next} /^### Q3$/{flag=0} flag' .lumber-hack/runs/001/development_plan.md |
+    grep -q '^\*\*Status\*\*: unanswered$'
+  [[ ! -d ".lumber-hack/runs/001/agent-tasks/assess-validation" ]]
+  jq -e '.status == "questions_generated"' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
+@test "assess --answer rejects stale complete answers for a different question set" {
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build test app"
+  [ "$status" -eq 1 ]
+
+  cat > .lumber-hack/runs/001/answers.json <<'JSON'
+{
+  "answers": {
+    "1": {
+      "question": "Which native mobile platform should ship first?",
+      "answer": "Ship iOS first."
+    },
+    "2": {
+      "question": "Which hosted database should store accounts?",
+      "answer": "Use Postgres."
+    },
+    "3": {
+      "question": "Which cloud notification provider should send reminders?",
+      "answer": "Use email."
+    }
+  }
+}
+JSON
+
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet --answer
+  [ "$status" -eq 1 ]
+
+  [[ "$output" == *"unanswered questions remain"* ]]
+  [[ ! -d ".lumber-hack/runs/001/agent-tasks/assess-validation" ]]
+  grep -q '^\*\*Status\*\*: unanswered$' .lumber-hack/runs/001/development_plan.md
+}
+
+@test "assess --answer rejects malformed answers before validation" {
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet "Build test app"
+  [ "$status" -eq 1 ]
+
+  printf '{not-json\n' > .lumber-hack/runs/001/answers.json
+
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet --answer
+  [ "$status" -eq 1 ]
+
+  [[ "$output" == *"answers.json is not valid assessment answer JSON"* ]]
+  [[ ! -d ".lumber-hack/runs/001/agent-tasks/assess-validation" ]]
 }
 
 @test "assess --assume auto-answers follow-up questions until the plan validates" {

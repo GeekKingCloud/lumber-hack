@@ -178,6 +178,11 @@ ADAPTER=${ADAPTER}
 # Available: ${coding_agent_adapters:-none found}
 CODING_AGENT=${CODING_AGENT}
 
+# ── Output ───────────────────────────────────────────────────────────────────
+# false keeps normal runs focused on stage changes, prompts, warnings, errors,
+# and final summaries. Set true when debugging detailed pipeline behavior.
+VERBOSE_OUTPUT=${VERBOSE_OUTPUT}
+
 # Maximum assessment interview rounds before lumber-hack stops for a human
 # decision instead of continuing automatically.
 LUMBERHACK_ASSESS_MAX_ROUNDS=${LUMBERHACK_ASSESS_MAX_ROUNDS}

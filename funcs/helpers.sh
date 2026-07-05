@@ -196,7 +196,11 @@ _ensure_dirs() {
 
 # ── Error handling helpers ────────────────────────────────────────────────────
 _error() {
-  printf 'Error: %s\n' "$1" >&2
+  if declare -f _color_output_enabled >/dev/null 2>&1 && _color_output_enabled; then
+    printf '%sError:%s %s\n' "$(_color_code error)" "$(_color_code reset)" "$1" >&2
+  else
+    printf 'Error: %s\n' "$1" >&2
+  fi
   exit 1
 }
 
@@ -213,6 +217,7 @@ source "$_helpers_dir/project_lock.sh"
 source "$_helpers_dir/runs.sh"
 source "$_helpers_dir/process_registry.sh"
 source "$_helpers_dir/scan_context.sh"
+source "$_helpers_dir/source_resolver.sh"
 source "$_helpers_dir/assessment.sh"
 source "$_helpers_dir/delivery_target.sh"
 source "$_helpers_dir/execution_context.sh"

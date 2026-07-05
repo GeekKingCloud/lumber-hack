@@ -134,6 +134,8 @@ done
 
 - Prefer `_outf` for non-error human output so quiet mode works everywhere.
 - Keep machine-readable output behind `--json`.
+- Keep normal output concise: guided prompts, stage changes, warnings, errors, and summaries. Put attempt chatter and other developer diagnostics behind `VERBOSE_OUTPUT=true`.
+- Spinners and colors must be TTY-only, quiet-aware, and never written to machine-readable JSON stdout.
 - When a command supports `--json`, keep the human output path and JSON output path both tested.
 - Do not read hidden lumber-hack behavior from ambient env. CLI behavior comes from explicit args, `.lumber-hack/config.env`, or standard OS runtime environment.
 
@@ -156,7 +158,7 @@ done
 - Keep project resolution behavior consistent:
   - `update --walk` enables parent-directory walking
 - Repo-local `bin/` wrappers are not part of the tracked public contract. Tests must create their own wrappers or use install-generated ones.
-- `--run <id|latest>` is the stage-targeting contract for `assess`, `delegate`, `slice`, `ticket`, `realign`, `apply`, and `run`.
+- `--run <id|latest>` is the stage-targeting contract for `assess`, `delegate`, `slice`, `ticket`, `realign`, and `apply`; full pipeline `run`, `retry`, and `continue` use a positional `latest` or run id selector.
 
 ## Pipeline Expectations
 
@@ -167,9 +169,11 @@ done
 - `assess` refreshes `spec/research_context.md` with the configured coding agent before each assessment generation or validation round so named-reference research can shape the same-round question set.
 - `assess` writes `delivery-target.json` only for validated assessments and mirrors it under `spec/delivery-target.json`.
 - `run` must operate on one run directory for the whole invocation.
-- `run --run latest` resumes an existing run instead of creating a new one.
-- `run` may stop after assessment with a partial status when answers are still needed.
+- `run latest` or `run RUN_ID` resumes an existing run instead of creating a new one.
+- `retry` and `continue` resume an existing run through the normal `run` command after corruption preflight; do not duplicate pipeline scheduling there.
+- `run` may stop after assessment with a partial status when answers are still needed, and `retry`/`continue` must resume that interview from the next unanswered question.
 - `development_plan.md` is the canonical planning artifact for assessment findings, questions, answers, and iteration history.
+- `answers.json` is only transient input for non-interactive answering. Partial files must never trigger validation while unanswered questions remain.
 - `spec/spec.md` is a compatibility copy of the current development plan for downstream tools that ingest future-state/spec bundles. Do not make downstream lumber-hack stages depend on it while `development_plan.md` remains canonical.
 - `run --skip` is artifact-aware and accepts comma-separated and space-separated stage names after a single `--skip`.
 - `ticket` writes the provisional queue to `unapproved_tickets.json`.

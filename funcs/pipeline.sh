@@ -14,6 +14,33 @@ _timeout_is_positive_integer() {
   [[ "${1:-}" =~ ^[0-9]+$ ]] && [[ "$1" -gt 0 ]]
 }
 
+_pipeline_stage_progress_message() {
+  local stage="$1"
+  local run_id="${RUN_ID:-unknown}"
+
+  case "$stage" in
+    scan)     printf 'Scanning project for run %s...' "$run_id" ;;
+    assess)   printf 'Assessing run %s...' "$run_id" ;;
+    delegate) printf 'Delegating disciplines for run %s...' "$run_id" ;;
+    slice)    printf 'Slicing work for run %s...' "$run_id" ;;
+    ticket)   printf 'Drafting tickets for run %s...' "$run_id" ;;
+    realign)  printf 'Reviewing ticket queue for run %s...' "$run_id" ;;
+    apply)    printf 'Applying tickets for run %s...' "$run_id" ;;
+    *)        printf 'Running %s for run %s...' "$stage" "$run_id" ;;
+  esac
+}
+
+_pipeline_stage_progress_enabled() {
+  [[ "${LUMBERHACK_OUTPUT_QUIET:-0}" != "1" ]] && [[ -t 2 ]]
+}
+
+_pipeline_stage_progress_stop() {
+  if [[ "${_PIPELINE_STAGE_SHOW_PROGRESS:-0}" == "1" ]]; then
+    _spinner_stop
+    _PIPELINE_STAGE_SHOW_PROGRESS=0
+  fi
+}
+
 _wait_for_pid_until() {
   local pid="$1"
   local deadline_epoch="$2"
@@ -208,9 +235,17 @@ _pipeline_stage_cmd() {
   fi
 
   set +e
+  if _pipeline_stage_progress_enabled; then
+    _PIPELINE_STAGE_SHOW_PROGRESS=1
+    trap '_pipeline_stage_progress_stop; trap - INT TERM; kill -s INT $$' INT
+    trap '_pipeline_stage_progress_stop; trap - INT TERM; kill -s TERM $$' TERM
+    _spinner_start "$(_pipeline_stage_progress_message "$stage")"
+  fi
   LUMBERHACK_WATCHDOG_STAGE="$stage" _watchdog_run_to_log "$command_timeout_seconds" "$wrapup_seconds" "$log_file" \
-    bash "$LUMBERHACK_DIR/${stage}.sh" "${stage_args[@]}"
+    "${BASH:-bash}" "$LUMBERHACK_DIR/${stage}.sh" "${stage_args[@]}"
   stage_status=$?
+  _pipeline_stage_progress_stop
+  trap - INT TERM
   set -e
 
   printf '%s\n' "" "[stage=${stage}] finished with status ${stage_status} at $(date -u +%Y-%m-%dT%H:%M:%SZ)" "${separator}" >> "$log_file"
@@ -415,7 +450,7 @@ _pipeline_require_delegate_inputs() {
     local unanswered
     unanswered=$(_assessment_unanswered_count "$assessment_file")
     if [[ "$unanswered" -gt 0 ]]; then
-      printf 'Hint: run "lumberhack assess --answer --run %s"\n' "$RUN_ID" >&2
+      printf 'Hint: run "lumberhack continue" interactively or "lumberhack continue --assume"\n' >&2
       _error "Cannot delegate: $unanswered questions unanswered in development_plan.md"
     fi
     _error "Assessment is not ready for delegation. Run: lumberhack assess --run ${RUN_ID}"
@@ -475,9 +510,9 @@ _pipeline_next_steps() {
   local run_dir="$2"
 
   if [[ "$pipeline_status" == "assessment_needs_answers" ]]; then
-    printf 'Answer questions with lumberhack assess --answer --run %s' "${RUN_ID}"
+    printf 'Answer questions with lumberhack continue, or use lumberhack continue --assume'
   elif [[ "$pipeline_status" == "assessment_budget_reached" ]]; then
-    printf 'Answer saved questions with lumberhack assess --answer --run %s or raise LUMBERHACK_ASSESS_MAX_ROUNDS' "${RUN_ID}"
+    printf 'Review saved questions with lumberhack assess --answer --run %s or raise LUMBERHACK_ASSESS_MAX_ROUNDS' "${RUN_ID}"
   elif [[ "$pipeline_status" == "assessment_not_ready" ]]; then
     printf 'Continue assessment with lumberhack assess --run %s' "${RUN_ID}"
   elif [[ "$pipeline_status" == "assessment_needs_decision" ]]; then

@@ -30,6 +30,23 @@ seed_ready_run() {
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines-minimal.json" .lumber-hack/runs/001/disciplines.json
+  jq '.status = "delegation_complete" | .discipline_count = 1' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
+  mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
+}
+
+seed_ticket_complete_run() {
+  seed_ready_run
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slice-flags.json" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slice-flags.md" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/unapproved_tickets.json" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-flags.json" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-flags.md" .lumber-hack/runs/001/
+  jq -n --slurpfile slices .lumber-hack/runs/001/slices.json \
+    '$slices[0] | to_entries | map({id:(.key + 1), discipline:.value.discipline, slice:.value.slice})' \
+    > .lumber-hack/runs/001/ticket-sources.json
+  jq '.status = "ticket_complete" | .ticket_count = 10' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
+  mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
 }
 
 @test "run --assume completes the full visible pipeline" {
@@ -75,6 +92,46 @@ seed_ready_run() {
   [[ -z "$(find .lumber-hack/runs -mindepth 1 -maxdepth 1 -type d 2>/dev/null)" ]]
 }
 
+@test "run interactive prompts distinguish concept from current project scan" {
+  grep -q 'Current project/source' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'Concept or idea' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'Idea/source material' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'leave blank for a greenfield project' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'describe nearby source material' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'Give a path or describe the source' "$LUMBERHACK_DIR/run.sh"
+  ! grep -q 'What should lumber-hack build or plan?' "$LUMBERHACK_DIR/run.sh"
+  ! grep -q 'Run cancelled before scan' "$LUMBERHACK_DIR/run.sh"
+}
+
+@test "run interactive setup asks scan before concept and resumes source material after run selection" {
+  scan_prompt_line="$(grep -n 'source_path="$(ask "Current project/source")"' "$LUMBERHACK_DIR/run.sh" | head -n 1 | cut -d: -f1)"
+  concept_prompt_line="$(grep -n 'concept="$(ask "Concept or idea")"' "$LUMBERHACK_DIR/run.sh" | head -n 1 | cut -d: -f1)"
+  collect_call_line="$(grep -n '_run_collect_assess_sources_interactive$' "$LUMBERHACK_DIR/run.sh" | head -n 1 | cut -d: -f1)"
+  select_run_line="$(grep -n '_select_run "$run_selector"' "$LUMBERHACK_DIR/run.sh" | head -n 1 | cut -d: -f1)"
+
+  [[ "$scan_prompt_line" -lt "$concept_prompt_line" ]]
+  [[ "$select_run_line" -lt "$collect_call_line" ]]
+}
+
+@test "run assessment answering loop only repeats after saved progress" {
+  grep -q '_run_prompt_for_assessment_answers' "$LUMBERHACK_DIR/run.sh"
+  grep -q '_apply_answer_to_question' "$LUMBERHACK_DIR/run.sh"
+  grep -q '_skip_question' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'Answer guidance:' "$LUMBERHACK_DIR/run.sh"
+  ! grep -q 'Impact:' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'Assessment complete: no blocking questions remain. Continuing to delegate.' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'before_answered=' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'after_answered=' "$LUMBERHACK_DIR/run.sh"
+  grep -q 'after_answered.*-gt.*before_answered' "$LUMBERHACK_DIR/run.sh"
+  ! grep -q 'assess.sh.*--answer </dev/tty' "$LUMBERHACK_DIR/run.sh"
+  run awk '
+    /answers.json/ { seen=NR }
+    seen && NR <= seen + 4 && /continue/ { found=1 }
+    END { exit(found ? 0 : 1) }
+  ' "$LUMBERHACK_DIR/run.sh"
+  [ "$status" -ne 0 ]
+}
+
 @test "run json output escapes free-form concepts" {
   concept='Build "quoted" app \ path'
 
@@ -102,10 +159,30 @@ seed_ready_run() {
   grep -q "Future-State Source Material" .lumber-hack/runs/001/spec/source_context.md
 }
 
+@test "run latest resumes a scan-complete run with assessment source material" {
+  create_run_fixture 001
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
+  jq '.status = "scan_complete" | .concept = "Build sourced app"' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
+  mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
+  mkdir -p designs
+  printf '# Target UX\n\nUse a source-driven review queue.\n' > designs/target.md
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json latest --assess-from designs
+  if [[ "$status" -ne 0 ]]; then
+    find .lumber-hack/runs/001/logs -maxdepth 1 -type f -print -exec tail -80 {} \; 2>/dev/null || true
+  fi
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.status') == "assessment_needs_answers" ]]
+  jq -e '.assessment.source_material.status == "complete" and .assessment.source_material.count == 1' .lumber-hack/runs/001/meta.json > /dev/null
+  grep -q "Future-State Source Material" .lumber-hack/runs/001/spec/source_context.md
+  jq -e 'map(select(.summary == "Test future-state material")) | length == 1' .lumber-hack/runs/001/spec/references.json > /dev/null
+}
+
 @test "run rejects scan sources when scan will not execute" {
   seed_ready_run
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run --run latest --scan-from docs "Build test app"
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run latest --scan-from docs "Build test app"
   [ "$status" -eq 1 ]
   [[ "$output" == *"--scan-from can only be used when run will execute scan"* ]]
 }
@@ -113,9 +190,28 @@ seed_ready_run() {
 @test "run rejects assess sources when assess is skipped" {
   seed_ready_run
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run --run latest --skip scan,assess --assess-from designs
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run latest --skip scan,assess --assess-from designs
   [ "$status" -eq 1 ]
   [[ "$output" == *"--assess-from can only be used when run will execute assess"* ]]
+}
+
+@test "run rejects the removed run flag" {
+  seed_ready_run
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run --run latest
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unknown option for run: --run"* ]]
+  [[ "$output" == *"lumberhack run latest"* ]]
+}
+
+@test "run numeric positional selector resumes the normalized run id" {
+  seed_ready_run
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json 1
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.run_id') == "001" ]]
+  [[ $(echo "$output" | jq -r '.status') == "pipeline_complete" ]]
 }
 
 @test "run stops after assess when the assessment budget is reached" {
@@ -144,7 +240,7 @@ seed_ready_run() {
 @test "run --skip accepts comma and space separated stages after one flag" {
   seed_ready_run
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json --run latest --skip scan,assess delegate
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json latest --skip scan,assess delegate
   if [[ "$status" -ne 0 ]]; then
     find .lumber-hack/runs/001/logs -type f -maxdepth 1 -print -exec tail -80 {} \; 2>/dev/null || true
   fi
@@ -164,7 +260,7 @@ seed_ready_run() {
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slice-flags.json" .lumber-hack/runs/001/
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run --run latest --skip scan,assess,delegate,slice,ticket --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run latest --skip scan,assess,delegate,slice,ticket --json
   [ "$status" -eq 1 ]
   [[ "$output" == *"Missing unapproved_tickets.json"* ]]
   [[ "$output" == *"Run: lumberhack ticket"* ]]
@@ -174,7 +270,7 @@ seed_ready_run() {
 @test "run rejects repeated --skip" {
   seed_ready_run
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run --run latest --skip scan --skip assess
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run latest --skip scan --skip assess
   [ "$status" -eq 1 ]
   [[ "$output" == *"--skip may only be provided once"* ]]
 }
@@ -183,17 +279,17 @@ seed_ready_run() {
   create_run_fixture 001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run --run latest --skip scan,assess
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" run latest --skip scan,assess
   [ "$status" -eq 1 ]
   [[ "$output" == *"Missing development_plan.md"* ]]
   [[ "$output" == *"lumberhack assess --run 001"* ]]
 }
 
-@test "run --run latest resumes from existing validated artifacts without regenerating assessment" {
+@test "run latest resumes from existing validated artifacts without regenerating assessment" {
   seed_ready_run
   original_plan_checksum=$(sha256sum .lumber-hack/runs/001/development_plan.md | awk '{print $1}')
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json --run latest
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json latest
   if [[ "$status" -ne 0 ]]; then
     find .lumber-hack/runs/001/logs -type f -maxdepth 1 -print -exec tail -80 {} \; 2>/dev/null || true
   fi
@@ -205,7 +301,77 @@ seed_ready_run() {
   [[ "$(sha256sum .lumber-hack/runs/001/development_plan.md | awk '{print $1}')" == "$original_plan_checksum" ]]
 }
 
-@test "run --run latest resumes partial slicing without duplicating covered disciplines" {
+@test "run latest reruns delegate when disciplines exist without completion metadata" {
+  create_run_fixture 001
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
+  cat > .lumber-hack/runs/001/disciplines.json <<'JSON'
+[
+  {
+    "discipline": "Architecture",
+    "context": "Stale valid delegate output that was not marked complete."
+  }
+]
+JSON
+  jq '.status = "validated" | .discipline_count = 1' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
+  mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json latest
+  if [[ "$status" -ne 0 ]]; then
+    find .lumber-hack/runs/001/logs -type f -maxdepth 1 -print -exec tail -80 {} \; 2>/dev/null || true
+  fi
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.executed_steps | join(",")') == "delegate,slice,ticket,realign,apply" ]]
+  [[ $(echo "$output" | jq -r '.skipped_steps | join(",")') == "scan,assess" ]]
+  jq -e '.status == "adapter_apply_complete" and .discipline_count == 1' .lumber-hack/runs/001/meta.json > /dev/null
+  ! grep -q 'Stale valid delegate output' .lumber-hack/runs/001/disciplines.json
+}
+
+@test "run latest reruns realign when final tickets exist without completion metadata" {
+  seed_ticket_complete_run
+  cat > .lumber-hack/runs/001/tickets.json <<'JSON'
+[
+  {
+    "id": 99,
+    "title": "Stale Final Ticket",
+    "description": "## Project Context\nStale artifact.\n\n## Ticket Context\nThis ticket should be replaced because realign never completed.\n\n## Acceptance Criteria\n- This stale artifact is not reused.\n\n## Local Verification\n- Confirm the stale artifact is gone.",
+    "disciplines": ["Architecture"],
+    "type": "Feature",
+    "size": "S",
+    "priority": "P1",
+    "dependencies": []
+  }
+]
+JSON
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json latest
+  if [[ "$status" -ne 0 ]]; then
+    find .lumber-hack/runs/001/logs -type f -maxdepth 1 -print -exec tail -80 {} \; 2>/dev/null || true
+  fi
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.executed_steps | join(",")') == "realign,apply" ]]
+  [[ $(echo "$output" | jq -r '.skipped_steps | join(",")') == "scan,assess,delegate,slice,ticket" ]]
+  jq -e '.status == "adapter_apply_complete"' .lumber-hack/runs/001/meta.json > /dev/null
+  ! grep -q 'Stale Final Ticket' .lumber-hack/runs/001/tickets.json
+}
+
+@test "run latest reruns apply when final tickets exist without apply metadata" {
+  seed_ticket_complete_run
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" .lumber-hack/runs/001/tickets.json
+  jq '.status = "realign_complete" | .realign = {status:"completed"} | del(.apply)' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
+  mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json latest
+  [ "$status" -eq 0 ]
+
+  [[ $(echo "$output" | jq -r '.executed_steps | join(",")') == "apply" ]]
+  [[ $(echo "$output" | jq -r '.skipped_steps | join(",")') == "scan,assess,delegate,slice,ticket,realign" ]]
+  jq -e '.status == "adapter_apply_complete" and .apply.status == "completed"' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
+@test "run latest resumes partial slicing without duplicating covered disciplines" {
   seed_ready_run
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumber-hack/runs/001/disciplines.json
   cat > .lumber-hack/runs/001/slices.json <<'EOF'
@@ -228,7 +394,7 @@ EOF
 EOF
   printf '# Slice Flags\n' > .lumber-hack/runs/001/slice-flags.md
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json --run latest
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json latest
   if [[ "$status" -ne 0 ]]; then
     find .lumber-hack/runs/001/logs -type f -maxdepth 1 -print -exec tail -80 {} \; 2>/dev/null || true
   fi

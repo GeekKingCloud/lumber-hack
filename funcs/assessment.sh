@@ -24,6 +24,29 @@ _assessment_question_is_low_signal() {
   return 1
 }
 
+_assessment_question_scope_guidance() {
+  local scope="${1:-}"
+  local scope_lc="${scope,,}"
+
+  case "$scope_lc" in
+    must)
+      printf 'Required decision; answer directly if you can.'
+      ;;
+    should)
+      printf 'Useful decision; press Enter if the displayed default matches your intent.'
+      ;;
+    could)
+      printf 'Optional refinement; press Enter to keep planning moving.'
+      ;;
+    "won't"|wont)
+      printf 'Out of scope by default; answer only if you want this included.'
+      ;;
+    *)
+      printf '%s' "$scope"
+      ;;
+  esac
+}
+
 # Parse coding-agent-produced question blocks, drop malformed questions without a
 # recommended default, then apply the local low-signal filter.
 _assessment_filtered_question_blocks() {
@@ -171,7 +194,7 @@ _question_total() {
 
 _answered_total() {
   local file="$1"
-  grep -c '^\*\*Status\*\*: answered$' "$file" 2>/dev/null || true
+  grep -Ec '^\*\*Status\*\*: (answered|skipped)$' "$file" 2>/dev/null || true
 }
 
 _assessment_status() {
@@ -397,7 +420,8 @@ _assessment_questions_json() {
         gsub(/\t/, " ", scope)
         gsub(/\t/, " ", status)
         gsub(/\t/, " ", answer)
-        printf "%s\t%s\t%s\t%s\t%s\t%s\n", q, question, recommended, scope, status, answer
+        gsub(/\t/, " ", skip_reason)
+        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", q, question, recommended, scope, status, answer, skip_reason
       }
     }
     /^### Q[0-9]+$/ {
@@ -409,6 +433,7 @@ _assessment_questions_json() {
       scope=""
       status=""
       answer=""
+      skip_reason=""
       next
     }
     /^\*\*Question\*\*: / { question=$0; sub(/^\*\*Question\*\*: /, "", question); next }
@@ -416,6 +441,7 @@ _assessment_questions_json() {
     /^\*\*Scope Impact\*\*: / { scope=$0; sub(/^\*\*Scope Impact\*\*: /, "", scope); next }
     /^\*\*Status\*\*: / { status=$0; sub(/^\*\*Status\*\*: /, "", status); next }
     /^\*\*Answer\*\*: / { answer=$0; sub(/^\*\*Answer\*\*: /, "", answer); next }
+    /^\*\*Skip Reason\*\*: / { skip_reason=$0; sub(/^\*\*Skip Reason\*\*: /, "", skip_reason); next }
     END { emit() }
   ' "$file" | jq -Rsc '
     split("\n")
@@ -427,7 +453,8 @@ _assessment_questions_json() {
         recommended_default: .[2],
         scope_impact: .[3],
         status: .[4],
-        answer: .[5]
+        answer: .[5],
+        skip_reason: .[6]
       })
   '
 }
@@ -474,22 +501,45 @@ _sync_assessment_metadata() {
   ' "$file" > "$tmp" && mv "$tmp" "$file"
 }
 
+_question_text_for_number() {
+  local file="$1"
+  local question_num="$2"
+
+  _assessment_questions_json "$file" | jq -r --arg id "$question_num" '
+    map(select(.id == $id))[0].question // empty
+  '
+}
+
 _lookup_answer_from_json() {
   local answers_file="$1"
   local question_num="$2"
+  local question_text="$3"
+  local allow_ordinal="${4:-0}"
 
-  jq -r --arg key "$question_num" '
+  jq -r --arg key "$question_num" --arg question "$question_text" --arg allow_ordinal "$allow_ordinal" '
     def root_answers:
       if type == "object" and has("answers") then .answers else . end;
+    def accepted_answer($entry):
+      if ($entry | type) == "object" then
+        if (($entry.question // $entry.question_text // "") == $question) then
+          ($entry.answer // $entry.value // empty)
+        else
+          empty
+        end
+      elif $allow_ordinal == "1" and ($entry | type) == "string" then
+        $entry
+      else
+        empty
+      end;
     root_answers as $answers
     | if ($answers | type) == "object" then
-        ($answers[$key]
-         // $answers[("Q" + $key)]
-         // $answers[($key | tonumber | tostring)]
-         // $answers[("Q" + ($key | tonumber | tostring))]
+        (accepted_answer($answers[$key])
+         // accepted_answer($answers[("Q" + $key)])
+         // accepted_answer($answers[($key | tonumber | tostring)])
+         // accepted_answer($answers[("Q" + ($key | tonumber | tostring))])
          // empty)
       elif ($answers | type) == "array" then
-        ($answers[($key | tonumber) - 1] // empty)
+        (accepted_answer($answers[($key | tonumber) - 1]) // empty)
       else
         empty
       end
@@ -519,19 +569,53 @@ _apply_answer_to_question() {
   ' "$file" > "$tmp" && mv "$tmp" "$file"
 }
 
+_skip_question() {
+  local file="$1"
+  local question_num="$2"
+  local reason="${3:-Skipped by user.}"
+  local tmp
+
+  tmp=$(mktemp)
+  awk -v target="$question_num" -v reason="$reason" '
+    /^### Q[0-9]+$/ {
+      current=$0
+      sub(/^### Q/, "", current)
+      print
+      next
+    }
+    current == target && /^\*\*Status\*\*: unanswered$/ {
+      print "**Status**: skipped"
+      print "**Skip Reason**: " reason
+      next
+    }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file"
+}
+
 _apply_answers_from_json() {
   local file="$1"
   local answers_file="$2"
+  local allow_ordinal="${3:-0}"
   local total_questions
   local applied=0
   local question_num
+  local question_text
   local answer
   local before_answered
   local after_answered
 
+  jq -e '
+    if type == "object" and has("answers") then
+      (.answers | type == "object" or type == "array")
+    else
+      (type == "object" or type == "array")
+    end
+  ' "$answers_file" > /dev/null 2>&1 || _error "answers.json is not valid assessment answer JSON"
+
   total_questions=$(_question_total "$file")
   for question_num in $(seq 1 "$total_questions"); do
-    answer=$(_lookup_answer_from_json "$answers_file" "$question_num")
+    question_text="$(_question_text_for_number "$file" "$question_num")"
+    answer=$(_lookup_answer_from_json "$answers_file" "$question_num" "$question_text" "$allow_ordinal")
     [[ -z "$answer" ]] && continue
     before_answered=$(_answered_total "$file")
     _apply_answer_to_question "$file" "$question_num" "$answer"
@@ -546,8 +630,9 @@ _apply_answers_from_json() {
 
 # ── Answer assumption ─────────────────────────────────────────────────────────
 # Non-interactive runs can ask the configured coding agent to fill unanswered
-# assessment questions. The result is normalized to the same answers.json shape
-# used by manual answer files so the rest of the cycle has one path.
+# assessment questions. Assumed answers may use ordinal keys because they are
+# generated from the current prompt; external manual files must bind answers to
+# question text before this helper accepts them.
 _assume_answers_with_coding_agent() {
   local run_dir="$1"
   local development_plan_file="$2"
@@ -590,7 +675,7 @@ _assume_answers_with_coding_agent() {
   ')
   printf '%s\n' "$normalized_json" > "$answers_file"
 
-  applied=$(_apply_answers_from_json "$development_plan_file" "$answers_file")
+  applied=$(_apply_answers_from_json "$development_plan_file" "$answers_file" "1")
   if [[ "$applied" -lt "$unanswered_count" ]]; then
     _error "Coding agent answered only ${applied} of ${unanswered_count} unanswered assessment questions"
   fi

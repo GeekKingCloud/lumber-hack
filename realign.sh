@@ -220,6 +220,7 @@ last_failure_blocked_ticket_ids='[]'
 last_failure_remaining_dep_ids='[]'
 realign_report=""
 realign_timeout="$(_pipeline_stage_timeout_seconds realign)"
+final_findings_json=""
 
 print_section "Approving ticket queue"
 if [[ "$quiet" != "1" ]]; then
@@ -229,8 +230,8 @@ fi
 while (( attempt <= max_attempts )); do
   if [[ "$attempt" -gt 1 ]]; then
     _outf '  Retrying realign (attempt %s)\n' "$attempt"
-  elif [[ "$quiet" != "1" ]]; then
-    _outf '  Reviewing draft queue and approving final tickets...\n'
+  else
+    _verbose_logf 'Realign attempt %s/%s started' "$attempt" "$max_attempts"
   fi
 
   prompt=$(_build_realign_prompt "$RUN_DIR" "$approval_findings_md" "$retry_feedback")
@@ -354,6 +355,10 @@ if [[ -z "$normalized_tickets_json" ]]; then
   _error "Realign failed after ${max_attempts} attempts: ${last_failure_reason:-failed}"
 fi
 
+if [[ -n "$final_findings_json" && "$(_realign_findings_issue_count "$final_findings_json")" -eq 0 ]]; then
+  rm -f "${RUN_DIR}/realign-flags.json" "${RUN_DIR}/realign-flags.md"
+fi
+
 ticket_count=$(_tickets_count "$final_tickets_json")
 final_tickets_normalized=$(printf '%s' "$final_tickets_json" | jq -c .)
 if [[ "$final_tickets_normalized" == "$draft_tickets_normalized" ]]; then
@@ -414,7 +419,7 @@ else
   _outf '  Draft queue: %s\n' "$draft_tickets_file"
   _outf '  Final tickets: %s\n' "$tickets_file"
   _outf '  Mode: %s\n\n' "$change_mode"
-  if [[ -f "${RUN_DIR}/realign-flags.md" ]]; then
+  if [[ -f "${RUN_DIR}/realign-flags.json" && "$(jq 'length' "${RUN_DIR}/realign-flags.json")" -gt 0 ]]; then
     _outf '  WARNING: Review realign warnings: %s/realign-flags.md\n\n' "$RUN_DIR"
   fi
 fi

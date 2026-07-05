@@ -66,7 +66,7 @@ disciplines_json=""
 agent_timeout="$(_pipeline_stage_timeout_seconds delegate)"
 
 while (( attempt <= max_attempts )); do
-  _outf '  Attempt %s/%s: requesting discipline breakdown\n' "$attempt" "$max_attempts"
+  _verbose_logf 'Attempt %s/%s: requesting discipline breakdown' "$attempt" "$max_attempts"
   task_dir="$(_agent_task_next_dir "$RUN_DIR" "delegate")"
   request_file="${task_dir}/request.json"
   output_file="${task_dir}/output.json"
@@ -95,10 +95,9 @@ while (( attempt <= max_attempts )); do
       output_file: $output_file
     }' > "$request_file"
 
-  if [[ "$quiet" == "1" ]]; then
-    _spinner_start "Analyzing disciplines..."
-    _agent_task_run_json "delegate" "prompts/commands/DELEGATE.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$agent_timeout" "delegate" "$prompt_file" "$response_file"
-    _spinner_stop
+  if _spinner_enabled; then
+    _spinner_run "Analyzing disciplines..." _agent_task_run_json "delegate" "prompts/commands/DELEGATE.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$agent_timeout" "delegate" "$prompt_file" "$response_file" ||
+      _error "Delegation coding-agent task failed"
   else
     _agent_task_run_json "delegate" "prompts/commands/DELEGATE.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$agent_timeout" "delegate" "$prompt_file" "$response_file"
   fi
@@ -109,7 +108,7 @@ while (( attempt <= max_attempts )); do
   elif ! _disciplines_validate_json "$disciplines_json"; then
     retry_feedback="Return a JSON array of objects using this exact shape: [{\"discipline\":\"Architecture\",\"context\":\"Concise discipline-specific epic brief here.\"}]. Do not return an array of strings. Every item must include discipline and context."
   else
-    _outf '  Attempt %s/%s: discipline breakdown accepted\n' "$attempt" "$max_attempts"
+    _verbose_logf 'Attempt %s/%s: discipline breakdown accepted' "$attempt" "$max_attempts"
     break
   fi
 
@@ -152,7 +151,7 @@ else
   print_section "Delegation complete"
   _outf '  Run ID: %s\n' "$RUN_ID"
   _outf '  Disciplines identified: %s\n' "$discipline_count"
-  _outf '\n  Assessment state "validated" is required before delegation.\n\n'
+  _outf '\n  Assessment state: validated\n\n'
   _outf '  File: %s/disciplines.json\n\n' "$RUN_DIR"
   _outf '  Next step: lumberhack slice\n\n'
 fi

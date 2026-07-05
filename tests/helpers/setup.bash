@@ -158,6 +158,33 @@ SCAN
   exit 0
 fi
 
+if [[ "$prompt" == *"Task kind: source_resolve"* ]]; then
+  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  resolved_path=""
+  if [[ -n "$request_file" && -f "$request_file" ]]; then
+    resolved_path=$(jq -r '
+      .candidate_paths[]
+      | select(test("concept|design|asset|current|architecture"; "i"))
+    ' "$request_file" | head -n 1)
+  fi
+  if [[ -n "$resolved_path" ]]; then
+    jq -n --arg path "$resolved_path" '{
+      ok: true,
+      resolved_paths: [$path],
+      ignored_hints: [],
+      message: "Resolved by the test coding-agent adapter."
+    }' > "$output_file"
+  else
+    jq -n '{
+      ok: true,
+      resolved_paths: [],
+      ignored_hints: ["unresolved"],
+      message: "No matching test fixture path."
+    }' > "$output_file"
+  fi
+  exit 0
+fi
+
 if [[ "$prompt" == *"Task kind: delegate"* ]]; then
   count_file="${DELEGATE_CALL_COUNT_FILE:-}"
   if [[ -n "$count_file" ]]; then

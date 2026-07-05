@@ -12,7 +12,7 @@ setup() {
   cp "$LUMBERHACK_DIR/VERSION" "$DISPATCHER_DIR/VERSION"
   chmod +x "$DISPATCHER_DIR/lumber-hack.sh"
 
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run retry check cancel; do
     cat > "$DISPATCHER_DIR/${command_name}.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
@@ -106,11 +106,12 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"init       | plant     | boot"* ]]
   [[ "$output" == *"ticket     | tag       | map"* ]]
+  [[ "$output" == *"retry      | continue"* ]]
   [[ "$output" == *"cancel     | stump     | terminate"* ]]
 }
 
 @test "dispatcher routes every public command to its matching script" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run retry check cancel; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -148,6 +149,7 @@ haul:apply
 load:apply
 hew:run
 execute:run
+continue:retry
 inspect:check
 ping:check
 stump:cancel
@@ -156,7 +158,7 @@ CASES
 }
 
 @test "dispatcher forwards --quiet explicitly for every public command" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run retry check cancel; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" --quiet "$command_name" alpha -q beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -168,7 +170,7 @@ CASES
 }
 
 @test "dispatcher leaves json as a command-local argument" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run retry check cancel; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha --json beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -179,7 +181,7 @@ CASES
 }
 
 @test "dispatcher leaves -j as a command-local argument" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run retry check cancel; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha -j beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]

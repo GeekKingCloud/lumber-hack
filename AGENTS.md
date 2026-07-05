@@ -29,6 +29,7 @@ Public command surface:
 - `realign`
 - `apply`
 - `run`
+- `retry`
 - `check`
 - `cancel`
 - `version`
@@ -41,13 +42,14 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 
 ## Intended User Path
 
-`run` is the intended happy path. Coding agents should default to `lumberhack run` when the user wants the full workflow, then use `check` to inspect or repair run state and `cancel` to stop mistaken or stuck live work. The stage commands are advanced entrypoints for recovery, debugging, reruns, or deliberate manual control; they expect their upstream artifacts to already exist and should fail clearly when prerequisites are missing.
+`run` is the intended happy path. Coding agents should default to `lumberhack run` when the user wants the full workflow, then use `retry`/`continue` to resume interrupted or failed work, `check` to inspect or repair run state, and `cancel` to stop mistaken or stuck live work. The stage commands are advanced entrypoints for recovery, debugging, reruns, or deliberate manual control; they expect their upstream artifacts to already exist and should fail clearly when prerequisites are missing.
 
 ### Main Commands
 
 | Command | When to use it | Requires | Result |
 |---|---|---|---|
 | `run` | Start or resume the guided workflow | Current project folder and a concept, or interactive answers | Scans, assesses, plans, generates, reviews, and applies tickets |
+| `retry` / `continue` | Resume after an interrupted or failed workflow | Existing run artifacts | Corruption preflight, optional check-fix repair, then pipeline resume |
 | `check` | Inspect latest/current run state or ask for repair guidance | Existing run artifacts | Numbered report and optional `--fix` attempt |
 | `cancel` | Stop an active or mistaken run | Active process or lock records | Stops registered work and clears stale runtime records |
 
@@ -70,7 +72,8 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 - Leading `lumberhack --json scan` is not supported.
 - `-j` is not supported anywhere.
 - `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run when no selector is provided. Without `--fix`, it only writes a numbered coding-agent report under the selected run. With `--fix`, it may make changes while attempting the report's recommended repair.
-- `lumberhack run` is the primary guided command. In an interactive terminal, running it without a concept asks for the future-state idea, confirms the project root to scan, and offers optional local source paths for scan and assess before the pipeline starts.
+- `lumberhack retry [ID|latest] [--fix|--no-fix] [--assume] [--json] [--quiet|-q]` defaults to the latest run, runs the same recorded-work cancellation preflight as `cancel`, auto-runs `check --fix` only for clear invalid metadata/JSON corruption, and then resumes the selected run. `lumberhack continue` is the same command.
+- `lumberhack run` is the primary guided command. In an interactive terminal, it asks for existing project/source material before the concept. Enter `.` to scan the current folder, enter another path, describe nearby source material for the coding agent to resolve, or leave it blank for a greenfield project with no existing codebase. When scan context is available, it offers additional current-state sources; after the concept, it offers optional future-state/design sources and then walks assessment questions one at a time. Press Enter to accept a recommended default, or type `skip` to save an explicit skipped state for that question.
 - `lumberhack run --scan-from PATH` passes local current-state source material to `scan --from`; repeat for multiple paths.
 - `lumberhack run --assess-from PATH` passes local future-state source material to `assess --from`; repeat for multiple paths.
 - `--scan-from` is invalid when `run` skips or resumes past scan. `--assess-from` is invalid when `run` skips assess.
@@ -78,7 +81,7 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 - Hidden lumber-hack env knobs are not supported. Do not rely on `LH_*`, `LUMBERHACK_RUN_ID`, `LUMBERHACK_DEP_*`, or similar ambient env values to change behavior.
 - Configurable lumber-hack behavior belongs in `.lumber-hack/config.env`.
 - Project-scoped workflow commands acquire `.lumber-hack/.lock/command/owner` as runtime state. Do not make this a config option or add a bypass flag.
-- `cancel` is project-scoped and does not acquire the normal command lock. It stops live processes recorded under `.lumber-hack/runtime/processes/`, the project command lock owner, and active run lock owners, then clears stale runtime records. It does not mutate ticket queues or archive runs.
+- `cancel` is project-scoped and does not acquire the normal command lock. It stops live processes recorded under `.lumber-hack/runtime/processes/`, the project command lock owner, and active run lock owners, then clears stale runtime records. It does not mutate ticket queues or archive runs. Treat it as the manual emergency stop; normal interrupted-run recovery should use `retry` or `continue`, which perform this preflight automatically.
 - lumber-hack-launched coding agents must read every applicable project-owned `AGENTS.md`, including nested files and pointer/shared instruction files, before doing task work.
 
 ## Recommended Flow
@@ -86,6 +89,8 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 ```bash
 lumberhack init
 lumberhack run
+lumberhack retry
+lumberhack continue latest
 lumberhack check
 lumberhack cancel --json
 ```
@@ -94,13 +99,15 @@ lumberhack cancel --json
 
 `scan --from PATH` and `scan --form PATH` accept files or folders as explicit current-state source material. Repeat the flag for multiple sources; no variadic `--from A B C` form exists. Re-running `scan --from PATH` updates the latest run by default so new current-state material is merged into the existing project context rather than replacing unrelated useful context. Source references are copied under `project-context/references/` and summarized in `project-context/references.json`. Future-state concept, design targets, and product requirements still belong to `assess`.
 
-Without `--run`, `run` creates the next fresh run id after the highest active run or `.lumber-hack/aborted-runs/<id>-.../` archive. `--run latest` selects only active runs under `.lumber-hack/runs/`.
+Without a run id, `run` creates the next fresh run id after the highest active run or `.lumber-hack/aborted-runs/<id>-.../` archive. Passing `latest` or a numeric run id as the first positional argument resumes an existing run.
 
-`assess` owns the future-state concept and writes `development_plan.md`, `delivery-target.json`, plus a future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment coding-agent task uses that research during the same round so follow-up questions can depend on what was just learned. It asks high-leverage planning questions until the assessment validates or reaches the configured `LUMBERHACK_ASSESS_MAX_ROUNDS` interview budget. Every question includes a recommended default; `Scope impact: Must` marks a blocking question that interactive users cannot skip with a blank answer, while `Should` and `Could` questions can proceed through the recommended default. Budget-reached assessments are not ready for downstream delegation.
+`assess` owns the future-state concept and writes `development_plan.md`, `delivery-target.json`, plus a future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment coding-agent task uses that research during the same round so follow-up questions can depend on what was just learned. It asks high-leverage planning questions until the assessment validates or reaches the configured `LUMBERHACK_ASSESS_MAX_ROUNDS` interview budget. Every question includes a recommended default; interactive users can press Enter to accept that default. Budget-reached assessments are not ready for downstream delegation.
+
+`continue` and `retry` must first run the recorded-work cancellation preflight, then resume unanswered assessment questions as part of the normal run flow. If a partial `answers.json` exists, apply those answers first, then prompt for the remaining questions in an interactive terminal or fail clearly before validation in non-interactive mode. Answered and skipped question state is durable in `development_plan.md`; do not replay resolved questions or require users to hand-edit JSON when a terminal answer loop is available.
 
 `delivery-target.json` is the validated platform/runtime boundary artifact. It must be present and valid before `delegate`, `slice`, `ticket`, `realign`, or `apply` can proceed. Keep it LumberHack-owned and generic: product type, target platforms/runtimes, execution model, primary toolchain, required tools, proof environment, first runnable workflow, deployment target, explicit non-goals, assumptions, and open questions. Do not encode sibling-tool state or require another Autodev tool to consume it.
 
-`assess --from PATH` and `assess --form PATH` accept files or folders as explicit future-state source material. Repeat the flag for multiple sources; no variadic `--from A B C` form exists. Source material is summarized by the configured coding agent into `spec/source_context.md` before the assessment coding-agent task runs. Inspectable references are copied under `spec/references/` and summarized in `spec/references.json`. Current-state repository context still belongs to `scan`.
+`assess --from PATH` and `assess --form PATH` accept files or folders as explicit future-state source material. Repeat the flag for multiple sources; no variadic `--from A B C` form exists. Interactive `run` may accept natural-language source hints and ask the configured coding agent to resolve them against the working tree; unresolved hints should warn and continue rather than abort. Source material is summarized by the configured coding agent into `spec/source_context.md` before the assessment coding-agent task runs. Inspectable references are copied under `spec/references/` and summarized in `spec/references.json`. Current-state repository context still belongs to `scan`.
 
 `delegate`, `slice`, and `ticket` consume `project_context.md`, `development_plan.md`, and generated support context.
 
@@ -112,8 +119,8 @@ Without `--run`, `run` creates the next fresh run id after the highest active ru
 
 ```bash
 lumberhack run "Build a CLI password manager"
-lumberhack run --run latest --json
-lumberhack run --skip scan,assess delegate --run latest --json
+lumberhack run latest --json
+lumberhack run latest --skip scan,assess delegate --json
 lumberhack check
 lumberhack check latest --fix
 lumberhack check latest --json
@@ -193,7 +200,8 @@ PIPELINE_WRAPUP_TIMEOUT_SECONDS=120
 
 - Prefer `--json` when another tool or agent needs structured output.
 - Put `--json` after the command that supports it.
-- Use `--run <id|latest>` to target an existing run explicitly.
+- Keep normal human output concise. Use `VERBOSE_OUTPUT=true` only for debug-level pipeline attempt logs, adapter detail, and per-slice or per-ticket loop chatter.
+- Use `run <id|latest>` for a plain full-pipeline resume. Use `retry <id|latest>` or `continue <id|latest>` when recovering from an interrupted or failed run and you want corruption preflight first. Stage commands still use `--run <id|latest>`.
 - Use `update --walk` from nested directories when you want to sync the nearest project root.
 - Keep only one project-scoped lumber-hack command active per project. A second command should fail fast with the active pid, command, cwd, and start time.
 - Edit `project_context.md` before `assess` when current-state notes or constraints matter.

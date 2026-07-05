@@ -562,22 +562,24 @@ _ticket_prune_invalid_dependency_gate_lines() {
 
 _tickets_prune_invalid_dependency_gates() {
   local tickets_json="$1"
-  local patched_json='[]'
+  local patched_json_file=""
   local ticket_json=""
   local dependencies_json=""
   local description=""
   local pruned_description=""
 
+  patched_json_file=$(mktemp)
   while IFS= read -r ticket_json; do
     [[ -n "$ticket_json" ]] || continue
     dependencies_json=$(printf '%s\n' "$ticket_json" | jq -c '.dependencies // []')
     description=$(printf '%s\n' "$ticket_json" | jq -r '.description // ""')
     pruned_description=$(_ticket_prune_invalid_dependency_gate_lines "$description" "$dependencies_json")
     ticket_json=$(printf '%s\n' "$ticket_json" | jq --arg description "$pruned_description" '.description = $description')
-    patched_json=$(jq -nc --argjson current "$patched_json" --argjson ticket "$ticket_json" '$current + [$ticket]')
+    printf '%s\n' "$ticket_json" >> "$patched_json_file"
   done < <(printf '%s\n' "$tickets_json" | jq -c '.[]')
 
-  printf '%s\n' "$patched_json"
+  jq -s '.' "$patched_json_file"
+  rm -f "$patched_json_file"
 }
 
 _ticket_verification_contract_issues() {

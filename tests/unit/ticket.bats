@@ -197,3 +197,31 @@ EOF
   jq -e '.[] | select(.discipline == "Architecture" and .slice == "Bootstrap Windows Desktop Shell" and any(.flags[]; .summary == "Existing checkpoint"))' .lumber-hack/runs/001/ticket-flags.json > /dev/null
   jq -e '.[] | select(.discipline == "Architecture" and .slice == "Bootstrap Windows Desktop Shell" and (.flags | any(.summary == "Existing checkpoint")))' .lumber-hack/runs/001/ticket-flags.json > /dev/null
 }
+
+@test "ticket request builder handles large existing draft queues" {
+  {
+    printf '['
+    for i in {1..12}; do
+      [[ "$i" -gt 1 ]] && printf ','
+      printf '{"id":%s,"title":"Existing Ticket %s","description":"' "$i" "$i"
+      printf '%*s' 6000 '' | tr ' ' A
+      printf '","disciplines":["Architecture"],"size":"S","priority":"P2","dependencies":[]}'
+    done
+    printf ']'
+  } > .lumber-hack/runs/001/unapproved_tickets.json
+
+  run bash "$LUMBERHACK_DIR/ticket.sh" --quiet --run 001 --discipline Frontend --slice "Wire Preview and Export Controls"
+  [ "$status" -eq 0 ]
+
+  jq -e 'length == 13 and .[12].id == 13' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  request_file=$(find .lumber-hack/runs/001/agent-tasks/ticket -name request.json -print \
+    | while IFS= read -r file; do
+        if jq -e '.slice.slice == "Wire Preview and Export Controls"' "$file" >/dev/null 2>&1; then
+          printf '%s\n' "$file"
+          break
+        fi
+      done)
+
+  [[ -n "$request_file" ]]
+  jq -e '.existing_tickets | length == 12' "$request_file" > /dev/null
+}

@@ -202,6 +202,7 @@ EOF
   [[ "$PIPELINE_TIMEOUT_GENERAL" == "900" ]]
   [[ "$PIPELINE_WRAPUP_TIMEOUT_SECONDS" == "120" ]]
   [[ "$LUMBERHACK_ASSESS_MAX_ROUNDS" == "8" ]]
+  [[ "$VERBOSE_OUTPUT" == "false" ]]
 }
 
 @test "_config_template: renders designed config from config vars" {
@@ -213,6 +214,7 @@ EOF
   [[ "$result" == *"ADAPTER="* ]]
   [[ "$result" == *"Available: claude, codex"* ]]
   [[ "$result" == *"CODING_AGENT="* ]]
+  [[ "$result" == *"VERBOSE_OUTPUT=false"* ]]
   [[ "$result" == *"LUMBERHACK_ASSESS_MAX_ROUNDS=8"* ]]
   [[ "$result" == *"PIPELINE_WRAPUP_TIMEOUT_SECONDS=120"* ]]
   [[ "$result" != *"LLM"* ]]
@@ -241,6 +243,7 @@ EOF
   [ "$status" -eq 0 ]
   grep -q '^# .lumber-hack/config.env - lumber-hack project configuration$' "$target"
   grep -q '^CODING_AGENT=$' "$target"
+  grep -q '^VERBOSE_OUTPUT=false$' "$target"
   grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=8$' "$target"
   ! grep -q 'LLM' "$target"
 }
@@ -274,6 +277,7 @@ EOF
   [[ "$(grep -c '^[#]*PIPELINE_TIMEOUT_SCAN=' "$CONFIG_FILE")" == "1" ]]
   [[ "$(grep -c '^CODING_AGENT=' "$CONFIG_FILE")" == "1" ]]
   [[ "$(grep -c '^PIPELINE_TIMEOUT_GENERAL=' "$CONFIG_FILE")" == "1" ]]
+  [[ "$(grep -c '^VERBOSE_OUTPUT=' "$CONFIG_FILE")" == "1" ]]
 }
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────

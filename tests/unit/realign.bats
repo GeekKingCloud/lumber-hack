@@ -49,6 +49,19 @@ json_output() {
   [ -z "$output" ]
 }
 
+@test "realign removes stale warning artifacts after a clean approval" {
+  printf '[{"kind":"stale","summary":"old warning","details":"obsolete"}]\n' > .lumber-hack/runs/001/realign-flags.json
+  printf '# Realign Flags\n\n- stale warning\n' > .lumber-hack/runs/001/realign-flags.md
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  [ "$status" -eq 0 ]
+
+  [[ "$(json_output | jq -r '.realign_flags_json')" == "null" ]]
+  [[ "$(json_output | jq -r '.realign_flags')" == "null" ]]
+  [[ ! -e .lumber-hack/runs/001/realign-flags.json ]]
+  [[ ! -e .lumber-hack/runs/001/realign-flags.md ]]
+}
+
 @test "realign records large coding-agent reports without hitting argv limits" {
   run env REALIGN_REPORT_BYTES=3000000 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
   [ "$status" -eq 0 ]
