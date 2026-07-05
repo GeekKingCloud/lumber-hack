@@ -10,6 +10,7 @@ setup() {
 
   cp "$LUMBERHACK_DIR/lumber-hack.sh" "$DISPATCHER_DIR/lumber-hack.sh"
   cp "$LUMBERHACK_DIR/VERSION" "$DISPATCHER_DIR/VERSION"
+  EXPECTED_VERSION="$(cat "$LUMBERHACK_DIR/VERSION")"
   chmod +x "$DISPATCHER_DIR/lumber-hack.sh"
 
   for command_name in install uninstall init update scan assess delegate slice ticket realign apply run retry check cancel; do
@@ -44,19 +45,19 @@ teardown() {
 @test "version command prints repo version" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" version
   [ "$status" -eq 0 ]
-  [ "$output" = "lumber-hack 0.9.0" ]
+  [ "$output" = "lumber-hack $EXPECTED_VERSION" ]
 }
 
 @test "--version flag prints repo version" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" --version
   [ "$status" -eq 0 ]
-  [ "$output" = "lumber-hack 0.9.0" ]
+  [ "$output" = "lumber-hack $EXPECTED_VERSION" ]
 }
 
 @test "-v flag prints repo version" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" -v
   [ "$status" -eq 0 ]
-  [ "$output" = "lumber-hack 0.9.0" ]
+  [ "$output" = "lumber-hack $EXPECTED_VERSION" ]
 }
 
 @test "repo bin/lumberhack wrapper routes to dispatcher" {
