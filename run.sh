@@ -266,10 +266,17 @@ _run_stage_meta_complete() {
       return 0
       ;;
     delegate)
-      # A validated disciplines.json is sufficient resume state. Older fixtures
-      # and interrupted recovery paths may have useful discipline artifacts
-      # without a later meta status, and slice performs its own input checks.
-      return 0
+      case "$status" in
+        '')
+          # Legacy fixtures and older interrupted runs may have valid discipline
+          # artifacts without stage metadata. Trust the artifact validator there,
+          # but do not treat an explicit pre-delegate status as complete.
+          return 0 ;;
+        delegation_complete|slice_complete|ticket_complete|realign_complete|adapter_apply_complete)
+          return 0 ;;
+        *)
+          return 1 ;;
+      esac
       ;;
     slice)
       case "$status" in
