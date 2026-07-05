@@ -266,10 +266,10 @@ _run_stage_meta_complete() {
       return 0
       ;;
     delegate)
-      case "$status" in
-        delegation_complete|slice_complete|ticket_complete|realign_complete|adapter_apply_complete) return 0 ;;
-        *) return 1 ;;
-      esac
+      # A validated disciplines.json is sufficient resume state. Older fixtures
+      # and interrupted recovery paths may have useful discipline artifacts
+      # without a later meta status, and slice performs its own input checks.
+      return 0
       ;;
     slice)
       case "$status" in

@@ -25,7 +25,7 @@ _source_hint_candidate_paths_json() {
   (
     cd "$root" || exit 1
     find . -maxdepth 5 \
-      \( -path './.git' -o -path './.lumber-hack' -o -path './.atoshell' -o -path './node_modules' \) -prune \
+      \( \( -type d ! -path . -name '.*' \) -o -path './node_modules' \) -prune \
       -o \( -type f -o -type d \) -print 2>/dev/null \
       | sed 's#^\./##' \
       | awk 'NF && $0 != "."' \

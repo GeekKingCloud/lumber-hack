@@ -104,6 +104,7 @@ jobs:
               tests/unit/prompts.bats
               tests/unit/scan.bats
               tests/unit/scan_context.bats
+              tests/unit/source_resolver.bats
               tests/unit/slice.bats
               tests/unit/ticket.bats
           - group: pipeline-state
