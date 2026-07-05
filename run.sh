@@ -313,8 +313,10 @@ _run_should_use_existing_stage() {
   fi
 
   [[ -n "$run_selector" ]] || return 1
-  if [[ "$stage" == "assess" && "$assume_mode" -eq 1 ]] && ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
-    return 1
+  if [[ "$stage" == "assess" ]] && ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
+    if [[ "$assume_mode" -eq 1 || -f "${RUN_DIR}/answers.json" ]]; then
+      return 1
+    fi
   fi
 
   _run_stage_artifact_complete "$stage" && _run_stage_meta_complete "$stage"
@@ -675,6 +677,9 @@ if _run_should_use_existing_stage assess; then
 else
   assess_args=(--run "$RUN_ID")
   [[ "$assume_mode" -eq 1 ]] && assess_args+=(--assume)
+  if [[ "$assume_mode" -eq 0 && -f "${RUN_DIR}/answers.json" ]] && ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
+    assess_args+=(--answer)
+  fi
   for source_path in "${assess_source_inputs[@]}"; do
     assess_args+=(--from "$source_path")
   done

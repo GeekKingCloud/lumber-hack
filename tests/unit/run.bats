@@ -92,44 +92,32 @@ seed_ticket_complete_run() {
   [[ -z "$(find .lumber-hack/runs -mindepth 1 -maxdepth 1 -type d 2>/dev/null)" ]]
 }
 
-@test "run interactive prompts distinguish concept from current project scan" {
-  grep -q 'Current project/source' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'Concept or idea' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'Idea/source material' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'leave blank for a greenfield project' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'describe nearby source material' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'Give a path or describe the source' "$LUMBERHACK_DIR/run.sh"
-  ! grep -q 'What should lumber-hack build or plan?' "$LUMBERHACK_DIR/run.sh"
-  ! grep -q 'Run cancelled before scan' "$LUMBERHACK_DIR/run.sh"
+@test "run latest applies saved assessment answers without planning past unanswered questions" {
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json "Build test app"
+  [ "$status" -eq 0 ]
+  [[ $(echo "$output" | jq -r '.status') == "assessment_needs_answers" ]]
+
+  cat > .lumber-hack/runs/001/answers.json <<'JSON'
+{
+  "answers": {
+    "1": {
+      "question": "Which desktop runtime path should the MVP optimize first for the TrackShift editing flow?",
+      "answer": "Use the simplest Windows-local desktop runtime first."
+    }
+  }
 }
+JSON
 
-@test "run interactive setup asks scan before concept and resumes source material after run selection" {
-  scan_prompt_line="$(grep -n 'source_path="$(ask "Current project/source")"' "$LUMBERHACK_DIR/run.sh" | head -n 1 | cut -d: -f1)"
-  concept_prompt_line="$(grep -n 'concept="$(ask "Concept or idea")"' "$LUMBERHACK_DIR/run.sh" | head -n 1 | cut -d: -f1)"
-  collect_call_line="$(grep -n '_run_collect_assess_sources_interactive$' "$LUMBERHACK_DIR/run.sh" | head -n 1 | cut -d: -f1)"
-  select_run_line="$(grep -n '_select_run "$run_selector"' "$LUMBERHACK_DIR/run.sh" | head -n 1 | cut -d: -f1)"
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json latest
+  [ "$status" -eq 0 ]
 
-  [[ "$scan_prompt_line" -lt "$concept_prompt_line" ]]
-  [[ "$select_run_line" -lt "$collect_call_line" ]]
-}
-
-@test "run assessment answering loop only repeats after saved progress" {
-  grep -q '_run_prompt_for_assessment_answers' "$LUMBERHACK_DIR/run.sh"
-  grep -q '_apply_answer_to_question' "$LUMBERHACK_DIR/run.sh"
-  grep -q '_skip_question' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'Answer guidance:' "$LUMBERHACK_DIR/run.sh"
-  ! grep -q 'Impact:' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'Assessment complete: no blocking questions remain. Continuing to delegate.' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'before_answered=' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'after_answered=' "$LUMBERHACK_DIR/run.sh"
-  grep -q 'after_answered.*-gt.*before_answered' "$LUMBERHACK_DIR/run.sh"
-  ! grep -q 'assess.sh.*--answer </dev/tty' "$LUMBERHACK_DIR/run.sh"
-  run awk '
-    /answers.json/ { seen=NR }
-    seen && NR <= seen + 4 && /continue/ { found=1 }
-    END { exit(found ? 0 : 1) }
-  ' "$LUMBERHACK_DIR/run.sh"
-  [ "$status" -ne 0 ]
+  [[ $(echo "$output" | jq -r '.status') == "assessment_needs_answers" ]]
+  [[ $(echo "$output" | jq -r '.executed_steps | join(",")') == "assess" ]]
+  [[ $(echo "$output" | jq -r '.skipped_steps | join(",")') == "scan,delegate,slice,ticket,realign,apply" ]]
+  grep -q '^\*\*Answer\*\*: Use the simplest Windows-local desktop runtime first\.$' .lumber-hack/runs/001/development_plan.md
+  awk '/^### Q2$/{flag=1; next} /^### Q3$/{flag=0} flag' .lumber-hack/runs/001/development_plan.md |
+    grep -q '^\*\*Status\*\*: unanswered$'
+  [[ ! -f ".lumber-hack/runs/001/disciplines.json" ]]
 }
 
 @test "run json output escapes free-form concepts" {
