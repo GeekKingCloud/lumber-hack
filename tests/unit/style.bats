@@ -86,12 +86,19 @@ load '../helpers/setup.bash'
   [ "$output" = "" ]
 }
 
-@test "README lifecycle command table stays well-formed" {
+@test "README command sections use Atoshell-style flag tables" {
   run bash -lc '
     set -euo pipefail
     cd "$1"
-    grep -F "| Command | Aliases | Flags | Purpose |" README.md >/dev/null
-    grep -F "|---|---|---|---|" README.md >/dev/null
+    for command in run resume scan assess delegate slice ticket realign apply check cancel init install update uninstall version; do
+      grep -F "### \`$command" README.md >/dev/null || {
+        printf "%s: missing command section\n" "$command"
+        exit 1
+      }
+    done
+    grep -F "| Flag" README.md | grep -F "| Aliases" | grep -F "| Values" | grep -F "| Description" >/dev/null
+    ! grep -F "| Command | Aliases | Flags | Purpose |" README.md >/dev/null
+    ! grep -F "### \`lumberhack " README.md >/dev/null
   ' _ "$LUMBERHACK_DIR"
   [ "$status" -eq 0 ]
 }
