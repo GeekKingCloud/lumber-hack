@@ -48,13 +48,14 @@ _spinner_start() {
     "    ==  "
     "   [==] "
   )
+  printf '\033[?25l' >&2
   (
     local i=0
     while true; do
       if declare -f _color_output_enabled >/dev/null 2>&1 && _color_output_enabled; then
-        printf '\r  %s%s%s  %s ' "$(_color_code active)" "${frames[$i]}" "$(_color_code reset)" "$msg" >&2
+        printf '\r\033[K  %s%s%s  %s ' "$(_color_code active)" "${frames[$i]}" "$(_color_code reset)" "$msg" >&2
       else
-        printf '\r  %s  %s ' "${frames[$i]}" "$msg" >&2
+        printf '\r\033[K  %s  %s ' "${frames[$i]}" "$msg" >&2
       fi
       i=$(( (i + 1) % ${#frames[@]} ))
       sleep 0.2
@@ -68,7 +69,7 @@ _spinner_stop() {
   kill "$_SPINNER_PID" 2>/dev/null || true
   wait "$_SPINNER_PID" 2>/dev/null || true
   _SPINNER_PID=0
-  printf '\r\033[K' >&2
+  printf '\r\033[K\033[?25h' >&2
 }
 
 _spinner_run() {
