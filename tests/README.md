@@ -122,7 +122,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/scan_context.bats` owns scan source context preservation, reference indexing, and scan prompt inputs.
 - `tests/unit/scan.bats` owns scan command behavior, project context updates, metadata, and JSON output.
 - `tests/unit/slice.bats` owns slice generation, discipline filters, repair loops, and slice flags.
-- `tests/unit/style.bats` owns shell section-header attachment, common banner casing, dispatcher alias alignment, and stale docs/changelog wording checks.
+- `tests/unit/style.bats` owns shell section-header attachment, common banner casing, and dispatcher alias alignment.
 - `tests/unit/ticket.bats` owns draft ticket generation, filters, repair loops, and ticket contract failures.
 - `tests/unit/tickets.bats` owns ticket schema validation, canonicalization, and merge helpers.
 - `tests/unit/uninstall.bats` owns uninstall cleanup and wrapper removal.

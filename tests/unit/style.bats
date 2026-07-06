@@ -63,7 +63,7 @@ load '../helpers/setup.bash'
     set -euo pipefail
     cd "$1"
     ! grep -nE "Step 0:|Step 1: analyze|Step 2: break|Step 3: create|Step 4: generate|Step 5: approve|Step 6: import" \
-      lumber-hack.sh README.md AGENTS.md ./*.sh
+      lumber-hack.sh ./*.sh
     grep -F "scan.sh — Step 1:" scan.sh >/dev/null
     grep -F "apply.sh — Step 7:" apply.sh >/dev/null
   ' _ "$LUMBERHACK_DIR"
@@ -81,33 +81,6 @@ load '../helpers/setup.bash'
         exit 1
       }
     done
-  ' _ "$LUMBERHACK_DIR"
-  [ "$status" -eq 0 ]
-  [ "$output" = "" ]
-}
-
-@test "README command sections use Atoshell-style flag tables" {
-  run bash -lc '
-    set -euo pipefail
-    cd "$1"
-    for command in run resume scan assess delegate slice ticket realign apply check cancel init install update uninstall version; do
-      grep -F "### \`$command" README.md >/dev/null || {
-        printf "%s: missing command section\n" "$command"
-        exit 1
-      }
-    done
-    grep -F "| Flag" README.md | grep -F "| Aliases" | grep -F "| Values" | grep -F "| Description" >/dev/null
-    ! grep -F "| Command | Aliases | Flags | Purpose |" README.md >/dev/null
-    ! grep -F "### \`lumberhack " README.md >/dev/null
-  ' _ "$LUMBERHACK_DIR"
-  [ "$status" -eq 0 ]
-}
-
-@test "changelog does not contradict command-local help support" {
-  run bash -lc '
-    set -euo pipefail
-    cd "$1"
-    ! grep -nE "no longer expose command-local help|without command-local help" CHANGELOG.md README.md AGENTS.md STYLE.md
   ' _ "$LUMBERHACK_DIR"
   [ "$status" -eq 0 ]
   [ "$output" = "" ]

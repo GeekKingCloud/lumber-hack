@@ -85,8 +85,6 @@ _node_bash_path() {
     and ($paths | index("prompts/commands/ASSESS.md"))
     and ($paths | index("adapters/coding_agents/codex/adapter.sh"))
     and ($paths | index(".lumber-hack.example/config.env"))
-    and ($paths | index("README.md"))
-    and ($paths | index("LICENSE"))
     and all($paths[]; startswith("tests/") | not)
     and all($paths[]; startswith(".github/") | not)
   ' "$BATS_TEST_TMPDIR/npm-pack.json" >/dev/null

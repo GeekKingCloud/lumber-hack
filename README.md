@@ -18,13 +18,40 @@ bun install -g lumber-hack
 # or: npm install -g lumber-hack
 
 cd my-project
-lumberhack init
-lumberhack run "Build a mobile appointment booking app"
+lumberhack init                                      # set up .lumber-hack/ in the current directory
+lumberhack run "Build a mobile appointment app"     # guided scan, assessment, planning, tickets, review, and apply
+lumberhack resume                                   # continue an interrupted or partial run
+lumberhack check                                    # inspect run status and next steps
+```
+
+Run `lumberhack` with no arguments for an interactive menu:
+
+```text
++--------------------------------------------------+
+|  lumber-hack — Menu                               |
++--------------------------------------------------+
+
+  0) init       | plant    | boot       — Initialise .lumber-hack/ in current directory
+  1) run        | hew      | execute    — Guided full pipeline (through apply)
+  2) resume     | redouble  | unpause    — Repair clear corruption, then resume a run
+  3) check      | inspect   | ping       — Report run status, issues, and next steps
+  4) cancel     | stump     | terminate  — Stop live lumber-hack work for this project
+  5) scan       | survey    | probe      — Step 1: scan codebase and gather requirements
+  6) assess     | size      | eval       — Step 2: analyze scope, questions, and requirements
+  7) delegate   | man       | bounce     — Step 3: break project into disciplines
+  8) slice      | chop      | seg        — Step 4: create dependency-ordered ticket slices
+  9) ticket     | tag       | map        — Step 5: generate a draft queue from slices
+ 10) realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue
+ 11) apply      | haul      | load       — Step 7: import tickets through the selected adapter
+ 12) update     | whet      | patch      — Update lumber-hack to the latest version
+ 13) install                            — Install lumber-hack on this machine
+ 14) uninstall  | leave     | purge      — Remove lumber-hack
+ 15) version                            — Print the lumber-hack version
 ```
 
 After setup, the normal operator loop is `lumberhack run`, `lumberhack resume`
-after a partial/failing run, `lumberhack check`, and
-`lumberhack cancel` when live work needs to stop.
+after a partial or failing run, `lumberhack check`, and `lumberhack cancel` when
+live work needs to stop.
 
 ## Install
 
@@ -66,44 +93,41 @@ Package-manager launchers use `bash` from `PATH`, use Git Bash automatically on 
 
 On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do not use WSL for this repo.
 
-## Commands
-
-Normal output stays focused on guided prompts, stage changes, warnings, errors, and final summaries. Set `VERBOSE_OUTPUT=true` in `.lumber-hack/config.env` when debugging detailed pipeline attempts or per-slice/per-ticket loop chatter. Interactive terminals show lightweight wait indicators while coding-agent tasks are thinking; colors are auto-detected and disabled for non-TTY output.
-
-### Command Aliases
-
-| Simple       | Lumber alias  | Cyberpunk alias |
-|--------------|---------------|-----------------|
-| `install`    |               |                 |
-| `init`       | `plant`       | `boot`          |
-| `update`     | `whet`        | `patch`         |
-| `uninstall`  | `leave`       | `purge`         |
-| `scan`       | `survey`      | `probe`         |
-| `assess`     | `size`        | `eval`          |
-| `delegate`   | `man`         | `bounce`        |
-| `slice`      | `chop`        | `seg`           |
-| `ticket`     | `tag`         | `map`           |
-| `realign`    | `stack`       | `sync`          |
-| `apply`      | `haul`        | `load`          |
-| `run`        | `hew`         | `execute`       |
-| `resume`     | `redouble`     | `unpause`       |
-| `check`      | `inspect`     | `ping`          |
-| `cancel`     | `stump`       | `terminate`     |
-| `version`    |               |                 |
-
-`ticket` is the canonical ticket-generation command.
-
-### CLI Contract
+## CLI Contract
 
 - `--quiet|-q` is the only global flag.
 - `--json` is command-local and only belongs after JSON-capable workflow commands.
 - Leading `lumberhack --json scan` is not supported.
 - `-j` is not supported anywhere.
 - Non-JSON lifecycle commands reject `--json`.
+- Run `lumberhack help`, `lumberhack --help`, or `lumberhack -h` for the command menu.
+- Run `lumberhack version`, `lumberhack --version`, or `lumberhack -v` for the installed CLI version.
+- Run `lumberhack` with no arguments for the interactive menu.
 - Hidden lumber-hack env knobs are not supported. Behavior comes from CLI args, `.lumber-hack/config.env`, or standard OS/runtime environment such as `HOME`, `PATH`, and temp directories.
 - Config values are loaded from `.lumber-hack/config.env`; ambient `LUMBERHACK_*` or `LH_*` variables do not override production behavior.
 - The project command lock at `.lumber-hack/.lock/command/owner` is diagnostic runtime state, not user configuration.
 - `cancel` is project-scoped. It stops only registered lumber-hack process trees and lock owners for the current project, removes stale records, and does not scan arbitrary OS processes by name.
+- Normal output stays focused on guided prompts, stage changes, warnings, errors, and final summaries. Set `VERBOSE_OUTPUT=true` in `.lumber-hack/config.env` when debugging detailed pipeline attempts or per-slice/per-ticket loop chatter.
+- Interactive terminals show lightweight wait indicators while coding-agent tasks are thinking. Colors are auto-detected and disabled for non-TTY output.
+
+---
+
+## Commands
+
+`ticket` is the canonical ticket-generation command.
+
+### `init`
+Aliases: `plant`, `boot`
+
+Initialize `.lumber-hack/` in the current project.
+
+```bash
+lumberhack init
+```
+
+| Flag      | Aliases  | Values  | Description                    |
+|-----------|----------|---------|--------------------------------|
+| `--quiet` | `-q`     |         | Suppress human-readable output |
 
 ---
 
@@ -223,6 +247,63 @@ the first unresolved question instead of replaying the whole question round.
 | Resume a specific run                     | `lumberhack resume 012`           |
 | Resume and accept assessment defaults     | `lumberhack resume --assume`      |
 | Force a bounded repair before resuming    | `lumberhack resume --fix`         |
+
+---
+
+### `check [ID|latest]`
+Aliases: `inspect`, `ping`
+
+Inspect run state and write a numbered report. Without `--fix`, this is diagnostic.
+
+```bash
+lumberhack check
+lumberhack check latest
+lumberhack check 12
+lumberhack check 12 --fix
+lumberhack check --json
+```
+
+| Argument      | Values                  | Description                                      |
+|---------------|-------------------------|--------------------------------------------------|
+| `[ID|latest]` | run id, `latest`, empty | Run to inspect; empty means latest active run    |
+
+| Flag      | Aliases  | Values  | Description                                                       |
+|-----------|----------|---------|-------------------------------------------------------------------|
+| `--fix`   |          |         | Let the coding agent attempt the safest concrete repair           |
+| `--json`  |          |         | Emit the check summary as JSON                                    |
+| `--quiet` | `-q`     |         | Suppress human-readable output                                    |
+
+The command asks the selected coding agent to turn the run artifacts into a human-readable report under `.lumber-hack/runs/<id>/check_reports/<report-number>/report.md`. It also includes run status, completed pipeline steps, artifact errors, ticket-level contract issues, planning warnings from slice/ticket/realign flag files, and recommended next commands.
+
+`--fix` reuses the latest existing check report for that run when one exists, then asks the coding agent to attempt the safest concrete repair and write its fix summary to the same report folder as `fix.md`.
+
+**Use cases:**
+
+| Goal                         | Command                    |
+|------------------------------|----------------------------|
+| Inspect the latest run       | `lumberhack check`         |
+| Inspect a specific run       | `lumberhack check 012`     |
+| Ask for a bounded repair     | `lumberhack check --fix`   |
+| Inspect with structured JSON | `lumberhack check --json`  |
+
+---
+
+### `cancel`
+Aliases: `stump`, `terminate`
+
+Stop live lumber-hack work recorded for the current project and clean stale runtime records. This is mainly for intentionally stopping work before leaving a project or machine; normal recovery should use `resume`, which runs the recorded-work cancellation preflight automatically before resuming.
+
+```bash
+lumberhack cancel
+lumberhack cancel --json
+```
+
+| Flag      | Aliases  | Values  | Description                              |
+|-----------|----------|---------|------------------------------------------|
+| `--json`  |          |         | Emit one machine-readable summary object |
+| `--quiet` | `-q`     |         | Suppress human-readable output           |
+
+`cancel` reports registry records, project locks, and run locks with the pid, stage or command, run id when known, action, and log path when available. It sends TERM, waits briefly, then sends KILL to survivors.
 
 ---
 
@@ -398,79 +479,6 @@ lumberhack apply --json
 
 ---
 
-### `check [ID|latest]`
-Aliases: `inspect`, `ping`
-
-Inspect run state and write a numbered report. Without `--fix`, this is diagnostic.
-
-
-```bash
-lumberhack check
-lumberhack check latest
-lumberhack check 12
-lumberhack check 12 --fix
-lumberhack check --json
-```
-
-| Argument      | Values                  | Description                                      |
-|---------------|-------------------------|--------------------------------------------------|
-| `[ID|latest]` | run id, `latest`, empty | Run to inspect; empty means latest active run    |
-
-| Flag      | Aliases  | Values  | Description                                                       |
-|-----------|----------|---------|-------------------------------------------------------------------|
-| `--fix`   |          |         | Let the coding agent attempt the safest concrete repair           |
-| `--json`  |          |         | Emit the check summary as JSON                                    |
-| `--quiet` | `-q`     |         | Suppress human-readable output                                    |
-
-The command asks the selected coding agent to turn the run artifacts into a human-readable report under `.lumber-hack/runs/<id>/check_reports/<report-number>/report.md`. It also includes run status, completed pipeline steps, artifact errors, ticket-level contract issues, planning warnings from slice/ticket/realign flag files, and recommended next commands.
-
-`--fix` reuses the latest existing check report for that run when one exists, then asks the coding agent to attempt the safest concrete repair and write its fix summary to the same report folder as `fix.md`.
-
-**Use cases:**
-
-| Goal                         | Command                    |
-|------------------------------|----------------------------|
-| Inspect the latest run       | `lumberhack check`         |
-| Inspect a specific run       | `lumberhack check 012`     |
-| Ask for a bounded repair     | `lumberhack check --fix`   |
-| Inspect with structured JSON | `lumberhack check --json`  |
-
----
-
-### `cancel`
-Aliases: `stump`, `terminate`
-
-Stop live lumber-hack work recorded for the current project and clean stale runtime records. This is mainly for intentionally stopping work before leaving a project or machine; normal recovery should use `resume`, which runs the recorded-work cancellation preflight automatically before resuming.
-
-```bash
-lumberhack cancel
-lumberhack cancel --json
-```
-
-| Flag      | Aliases  | Values  | Description                              |
-|-----------|----------|---------|------------------------------------------|
-| `--json`  |          |         | Emit one machine-readable summary object |
-| `--quiet` | `-q`     |         | Suppress human-readable output           |
-
-`cancel` reports registry records, project locks, and run locks with the pid, stage or command, run id when known, action, and log path when available. It sends TERM, waits briefly, then sends KILL to survivors.
-
----
-
-### `init`
-Aliases: `plant`, `boot`
-
-Initialize `.lumber-hack/` in the current project.
-
-```bash
-lumberhack init
-```
-
-| Flag      | Aliases  | Values  | Description                    |
-|-----------|----------|---------|--------------------------------|
-| `--quiet` | `-q`     |         | Suppress human-readable output |
-
----
-
 ### `install`
 
 Install the CLI locally. `install` has no subcommand aliases.
@@ -505,6 +513,40 @@ For package-manager installs, update with `npm update -g lumber-hack` or `bun up
 
 ---
 
+### `help`
+Aliases: `--help`, `-h`
+
+Print the command menu and global flag summary.
+
+```bash
+lumberhack help
+lumberhack --help
+lumberhack -h
+```
+
+| Flag  | Aliases  | Values  | Description      |
+|-------|----------|---------|------------------|
+|       |          |         | No command flags |
+
+---
+
+### `version`
+Aliases: `--version`, `-v`
+
+Print the CLI version.
+
+```bash
+lumberhack version
+lumberhack --version
+lumberhack -v
+```
+
+| Flag  | Aliases  | Values  | Description      |
+|-------|----------|---------|------------------|
+|       |          |         | No command flags |
+
+---
+
 ### `uninstall`
 Aliases: `leave`, `purge`
 
@@ -518,19 +560,7 @@ lumberhack uninstall
 |-------|----------|---------|------------------|
 |       |          |         | No command flags |
 
----
-
-### `version`
-
-Print the CLI version.
-
-```bash
-lumberhack version
-lumberhack --version
-lumberhack -v
-```
-
-## Output Layout
+## Project State
 
 ```text
 project/

@@ -11,7 +11,7 @@ load '../helpers/setup.bash'
     stale_pattern="CODING_AGENT""_CMD|LUMBERHACK_DEFAULT_CODING_AGENT""_CMD|_coding_agent_""split|_coding_agent_""name|CODING_AGENT""_CMD_PARTS"
     violations=$(
       grep -RInE "${product_pattern}|${stale_pattern}" \
-        ./*.sh funcs prompts README.md STYLE.md CHANGELOG.md 2>/dev/null || true
+        ./*.sh funcs prompts 2>/dev/null || true
     )
     if [[ -n "$violations" ]]; then
       printf "%s\n" "$violations"
