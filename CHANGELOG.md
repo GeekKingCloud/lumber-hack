@@ -33,7 +33,7 @@
 - Added GitHub release-triggered npm publishing through trusted publishing, gated by `v*` tags that match both `package.json` and `VERSION`.
 - Aligned CLI flag handling with the shared dispatcher contract: `--quiet|-q` remains global, `--json` is command-local for structured-output workflow commands, and the old `-j` JSON alias is rejected.
 - Tightened command parsers so commands that do not intentionally accept concepts, selectors, or filters reject unexpected positional arguments before doing work.
-- Simplified lifecycle commands: `init`, `install`, and `uninstall` no longer expose command-local help or JSON modes, while `update --help` remains for `--walk`.
+- Simplified lifecycle command flags: `init`, `install`, and `uninstall` reject JSON mode, while command-local help remains available for the documented CLI surface.
 - Fixed install/update/uninstall paths to `$HOME/lumber-hack` and `$HOME/.local/bin`; tests isolate those paths by setting `HOME`.
 - Removed hidden lumber-hack ambient environment behavior knobs; runtime behavior now comes from visible CLI flags, `.lumber-hack/config.env`, and standard shell infrastructure.
 - Hardened `.lumber-hack/config.env` loading so project config is parsed as inert key/value data instead of executed as shell code.

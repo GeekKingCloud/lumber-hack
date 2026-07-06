@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# apply.sh — Step 6: Apply generated tickets through the selected adapter
+# apply.sh — Step 7: Apply generated tickets through the selected adapter
 #
 # Usage:
 #   lumberhack apply [options]
@@ -11,6 +11,8 @@
 #
 # Options (Output):
 #   --json              Output in JSON format
+#   --quiet|-q          Suppress human-readable output
+#   --help|-h           Show apply usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

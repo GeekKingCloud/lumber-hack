@@ -2,31 +2,46 @@
 # init.sh — Initialise .lumber-hack/ in the current project
 #
 # Usage:
-#   lumberhack init
+#   lumberhack init [options]
 #
 # Aliases: plant, boot
+#
+# Options:
+#   --quiet|-q  Suppress human-readable output
+#   --help|-h   Show init usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/init_config.sh"
+
+safe_arg() {
+  printf '%s' "$1" |
+    LC_ALL=C sed -E $'s/\x1B\\][^\x07\x1B]*(\x07|\x1B\\\\)//g; s/\x1B[P_^X][^\x1B]*(\x1B\\\\)//g; s/\x1B\\[[0-?]*[ -/]*[@-~]//g; s/\x1B\\].*//g; s/\x1B[P_^X].*//g; s/\x1B[@-Z\\\\-_]//g; s/\x1B//g' |
+    tr '\r\n\t' '   '
+}
+
 quiet=0
 for _a in "$@"; do
   case "$_a" in
     --quiet|-q)
       quiet=1
       ;;
-    --help|-h|--json)
-      printf 'Error: unknown option for init: %s\n' "$_a" >&2
+    --help|-h)
+      _show_help "${BASH_SOURCE[0]}"
+      exit 0
+      ;;
+    --json)
+      printf 'Error: unknown option "%s".\n' "$(safe_arg "$_a")" >&2
       exit 1
       ;;
     -*)
-      printf 'Error: unknown option for init: %s\n' "$_a" >&2
+      printf 'Error: unknown option "%s".\n' "$(safe_arg "$_a")" >&2
       exit 1
       ;;
     *)
-      printf 'Error: unexpected argument for init: %s\n' "$_a" >&2
+      printf 'Error: unexpected argument "%s".\n' "$(safe_arg "$_a")" >&2
       exit 1
       ;;
   esac

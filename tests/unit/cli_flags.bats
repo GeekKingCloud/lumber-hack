@@ -35,8 +35,11 @@ assert_script_rejects() {
 @test "command-local flag parser contract" {
   # Keep this file as focused parser-family coverage for contracts that span
   # command files.
-  for command_name in scan assess delegate slice ticket realign apply run check cancel init install update uninstall version; do
+  for command_name in scan assess delegate slice ticket realign apply run check cancel update version; do
     assert_rejects "Error: unknown option for ${command_name}: -j" "$command_name" -j
+  done
+  for command_name in init install uninstall; do
+    assert_rejects 'Error: unknown option "-j".' "$command_name" -j
   done
 
   for command_name in scan assess delegate slice ticket realign apply run cancel; do
@@ -73,9 +76,12 @@ assert_script_rejects() {
 
   assert_script_rejects "Error: scan does not accept a concept." scan stray --help
 
-  for command_name in install uninstall update; do
+  for command_name in update; do
     assert_rejects "Error: unexpected argument for ${command_name}: stray" "$command_name" stray
   done
+  for command_name in install uninstall; do
+    assert_rejects 'Error: unexpected argument "stray".' "$command_name" stray
+  done
 
-  assert_rejects "Error: unexpected argument for init: stray" init stray
+  assert_rejects 'Error: unexpected argument "stray".' init stray
 }

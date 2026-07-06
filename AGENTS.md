@@ -72,7 +72,7 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 - Leading `lumberhack --json scan` is not supported.
 - `-j` is not supported anywhere.
 - `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run when no selector is provided. Without `--fix`, it only writes a numbered coding-agent report under the selected run. With `--fix`, it may make changes while attempting the report's recommended repair.
-- `lumberhack resume [ID|latest] [--fix|--no-fix] [--assume] [--json] [--quiet|-q]` defaults to the latest run, runs the same recorded-work cancellation preflight as `cancel`, auto-runs `check --fix` only for clear invalid metadata/JSON corruption, and then resumes the selected run. `lumberhack redouble` and `lumberhack unpause` are aliases for the same command.
+- `lumberhack resume [ID|latest] [--fix|--no-fix] [--skip stages] [--scan-from PATH] [--assess-from PATH] [--assume] [--json] [--quiet|-q]` defaults to the latest run, runs the same recorded-work cancellation preflight as `cancel`, auto-runs `check --fix` only for clear invalid metadata/JSON corruption, and then resumes the selected run. `lumberhack redouble` and `lumberhack unpause` are aliases for the same command.
 - `lumberhack run` is the primary guided command. In an interactive terminal, it asks for existing project/source material before the concept. Enter `.` to scan the current folder, enter another path, describe nearby source material for the coding agent to resolve, or leave it blank for a greenfield project with no existing codebase. When scan context is available, it offers additional current-state sources; after the concept, it offers optional future-state/design sources and then walks assessment questions one at a time. Press Enter to accept a recommended default, or type `skip` to save an explicit skipped state for that question.
 - `lumberhack run --scan-from PATH` passes local current-state source material to `scan --from`; repeat for multiple paths.
 - `lumberhack run --assess-from PATH` passes local future-state source material to `assess --from`; repeat for multiple paths.
@@ -119,7 +119,7 @@ lumberhack cancel --json
 ```bash
 lumberhack run "Build a CLI password manager"
 lumberhack resume latest --json
-lumberhack resume latest --skip scan,assess delegate --json
+lumberhack run --skip scan,assess delegate --json "Use existing scan and assessment artifacts"
 lumberhack check
 lumberhack check latest --fix
 lumberhack check latest --json

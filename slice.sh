@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# slice.sh — Step 3: Expand discipline briefs into ticket-sized slices
+# slice.sh — Step 4: Expand discipline briefs into ticket-sized slices
 #
 # Usage:
 #   lumberhack slice [options]
@@ -12,6 +12,8 @@
 #
 # Options (Output):
 #   --json              Output in JSON format
+#   --quiet|-q          Suppress human-readable output
+#   --help|-h           Show slice usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

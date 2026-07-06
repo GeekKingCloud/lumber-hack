@@ -72,18 +72,31 @@ teardown() {
   [[ ! -d "$HOME_DIR/lumber-hack" ]]
 }
 
-@test "uninstall --help is rejected" {
+@test "uninstall --help prints usage without removing launchers" {
   run bash "$BATS_TEST_DIRNAME/../../uninstall.sh" --help
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for uninstall: --help"* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage:"* ]]
+  [[ "$output" == *"lumberhack uninstall"* ]]
+  [[ "$output" == *"Aliases: leave, purge"* ]]
+  [[ -e "$HOME_DIR/.local/bin/lumberhack" ]]
+  [[ -e "$HOME_DIR/.local/bin/lumberhack.cmd" ]]
+  [[ -d "$HOME_DIR/lumber-hack" ]]
 }
 
 @test "uninstall rejects json flags" {
   run bash "$BATS_TEST_DIRNAME/../../uninstall.sh" --json
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for uninstall: --json"* ]]
+  [[ "$output" == *'Error: unknown option "--json".'* ]]
 
   run bash "$BATS_TEST_DIRNAME/../../uninstall.sh" -j
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for uninstall: -j"* ]]
+  [[ "$output" == *'Error: unknown option "-j".'* ]]
+}
+
+@test "uninstall unknown option strips terminal controls from human error" {
+  run bash "$BATS_TEST_DIRNAME/../../uninstall.sh" $'--bad\e]52;c;SGVsbG8=\aopt'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"--badopt"* ]]
+  [[ "$output" != *$'\e'* ]]
+  [[ "$output" != *$'\a'* ]]
 }

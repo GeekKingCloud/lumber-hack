@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# assess.sh — Step 1: Readiness-based assessment interview
+# assess.sh — Step 2: Readiness-based assessment interview
 #
 # Usage:
 #   lumberhack assess [concept]
@@ -18,6 +18,8 @@
 #
 # Options (Output):
 #   --json             Output in JSON format
+#   --quiet|-q         Suppress human-readable output
+#   --help|-h          Show assess usage help and exit
 #
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

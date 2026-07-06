@@ -2,10 +2,23 @@
 # install.sh — lumber-hack system installer
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
+#   lumberhack install [options]
+#   bash install.sh [options]  # with Bash 4.3+
+#
+# Install from the canonical repository:
+#   Linux/Git Bash:
+#     curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
+#   macOS:
+#     brew install bash jq git
+#     curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | "$(brew --prefix)/bin/bash"
 #
 # Or run directly after cloning:
-#   bash install.sh
+#   bash install.sh                         # Linux/Git Bash
+#   "$(brew --prefix)/bin/bash" install.sh  # macOS
+#
+# Options:
+#   --quiet|-q  Suppress human-readable output
+#   --help|-h   Show install usage help and exit
 #
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -18,6 +31,17 @@ SCRIPT_DIR="${SCRIPT_SOURCE%/*}"
 [[ "$SCRIPT_DIR" == "$SCRIPT_SOURCE" ]] && SCRIPT_DIR="."
 SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)"
 quiet=0
+
+show_help() {
+  awk 'NR==1{next} /^# ── /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "$0"
+}
+
+safe_arg() {
+  printf '%s' "$1" |
+    LC_ALL=C sed -E $'s/\x1B\\][^\x07\x1B]*(\x07|\x1B\\\\)//g; s/\x1B[P_^X][^\x1B]*(\x1B\\\\)//g; s/\x1B\\[[0-?]*[ -/]*[@-~]//g; s/\x1B\\].*//g; s/\x1B[P_^X].*//g; s/\x1B[@-Z\\\\-_]//g; s/\x1B//g' |
+    LC_ALL=C tr '\n\t' '  ' |
+    LC_ALL=C tr -d '\000-\010\013\014\015-\037\177'
+}
 
 require_modern_bash() {
   local major="${BASH_VERSINFO[0]:-0}"
@@ -41,16 +65,20 @@ for _a in "$@"; do
     --quiet|-q)
       quiet=1
       ;;
-    --help|-h|--json)
-      printf 'Error: unknown option for install: %s\n' "$_a" >&2
+    --help|-h)
+      show_help
+      exit 0
+      ;;
+    --json)
+      printf 'Error: unknown option "%s".\n' "$(safe_arg "$_a")" >&2
       exit 1
       ;;
     -*)
-      printf 'Error: unknown option for install: %s\n' "$_a" >&2
+      printf 'Error: unknown option "%s".\n' "$(safe_arg "$_a")" >&2
       exit 1
       ;;
     *)
-      printf 'Error: unexpected argument for install: %s\n' "$_a" >&2
+      printf 'Error: unexpected argument "%s".\n' "$(safe_arg "$_a")" >&2
       exit 1
       ;;
   esac

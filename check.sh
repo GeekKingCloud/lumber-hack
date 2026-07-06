@@ -12,6 +12,7 @@
 # Options (Output):
 #   --json             Emit machine-readable output
 #   --quiet|-q         Suppress human-readable output
+#   --help|-h          Show check usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

@@ -229,18 +229,29 @@ EOF
   [[ "$output" == *"https://jqlang.github.io/jq/download/"* ]]
 }
 
-@test "install --help is rejected" {
+@test "install --help prints usage without installing" {
   run bash "$BATS_TEST_DIRNAME/../../install.sh" --help
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for install: --help"* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage:"* ]]
+  [[ "$output" == *"bash install.sh"* ]]
+  [[ "$output" == *"--quiet|-q"* ]]
+  [[ "$output" == *"--help|-h"* ]]
 }
 
 @test "install rejects json flags" {
   run bash "$BATS_TEST_DIRNAME/../../install.sh" --json
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for install: --json"* ]]
+  [[ "$output" == *'Error: unknown option "--json".'* ]]
 
   run bash "$BATS_TEST_DIRNAME/../../install.sh" -j
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for install: -j"* ]]
+  [[ "$output" == *'Error: unknown option "-j".'* ]]
+}
+
+@test "install unknown option strips terminal controls from human error" {
+  run bash "$BATS_TEST_DIRNAME/../../install.sh" $'--bad\e]52;c;SGVsbG8=\aopt'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"--badopt"* ]]
+  [[ "$output" != *$'\e'* ]]
+  [[ "$output" != *$'\a'* ]]
 }

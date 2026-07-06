@@ -119,10 +119,10 @@ teardown() {
 @test "help command advertises thematic and cyberpunk aliases" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" help
   [ "$status" -eq 0 ]
-  [[ "$output" == *"init       | plant     | boot"* ]]
-  [[ "$output" == *"ticket     | tag       | map"* ]]
+  [[ "$output" == *"init       | plant    | boot"* ]]
+  [[ "$output" == *"ticket     | tag      | map"* ]]
   [[ "$output" == *"resume     | redouble  | unpause"* ]]
-  [[ "$output" == *"cancel     | stump     | terminate"* ]]
+  [[ "$output" == *"cancel     | stump    | terminate"* ]]
 }
 
 @test "dispatcher routes every public command to its matching script" {

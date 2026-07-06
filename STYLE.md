@@ -74,8 +74,8 @@ Example — simple two-column list:
 
 ```text
 printf '  0) init       — Initialise .lumber-hack/ in current directory\n'
-printf '  1) scan       — Step 0: scan codebase and gather requirements\n'
-printf '  2) slice      — Step 3: create dependency-ordered ticket slices\n'
+printf '  1) scan       — Step 1: scan codebase and gather requirements\n'
+printf '  2) slice      — Step 4: create dependency-ordered ticket slices\n'
 ```
 
 Example — aligned `case` block:

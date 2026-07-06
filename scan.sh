@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scan.sh — Step 0: Inspect the codebase and update project context
+# scan.sh — Step 1: Inspect the codebase and update project context
 #
 # Usage:
 #   lumberhack scan [options]
@@ -12,6 +12,8 @@
 #
 # Options (Output):
 #   --json             Output JSON format
+#   --quiet|-q         Suppress human-readable output
+#   --help|-h          Show scan usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

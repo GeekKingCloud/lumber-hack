@@ -9,6 +9,7 @@
 # Options (Output):
 #   --json      Output one machine-readable summary object
 #   --quiet|-q  Suppress human-readable output
+#   --help|-h   Show cancel usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

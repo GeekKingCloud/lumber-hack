@@ -16,6 +16,8 @@
 #
 # Options (Output):
 #   --json             Output JSON with file paths and executed/skipped steps
+#   --quiet|-q         Suppress human-readable output
+#   --help|-h          Show run usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

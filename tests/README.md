@@ -50,6 +50,7 @@ bats.cmd --print-output-on-failure tests/unit/package.bats
 bats.cmd --print-output-on-failure tests/unit/assess.bats
 bats.cmd --print-output-on-failure tests/unit/run.bats tests/unit/resume.bats
 bats.cmd --print-output-on-failure tests/unit/lumber-hack.bats
+bats.cmd --print-output-on-failure tests/unit/style.bats
 git diff --check
 ```
 
@@ -121,6 +122,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/scan_context.bats` owns scan source context preservation, reference indexing, and scan prompt inputs.
 - `tests/unit/scan.bats` owns scan command behavior, project context updates, metadata, and JSON output.
 - `tests/unit/slice.bats` owns slice generation, discipline filters, repair loops, and slice flags.
+- `tests/unit/style.bats` owns shell section-header attachment, common banner casing, dispatcher alias alignment, and stale docs/changelog wording checks.
 - `tests/unit/ticket.bats` owns draft ticket generation, filters, repair loops, and ticket contract failures.
 - `tests/unit/tickets.bats` owns ticket schema validation, canonicalization, and merge helpers.
 - `tests/unit/uninstall.bats` owns uninstall cleanup and wrapper removal.

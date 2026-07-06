@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# realign.sh — Step 5: Approve or minimally repair the draft queue into final tickets.json
+# realign.sh — Step 6: Approve or minimally repair the draft queue into final tickets.json
 #
 # Usage:
 #   lumberhack realign [options]
@@ -11,6 +11,8 @@
 #
 # Options (Output):
 #   --json              Output in JSON format
+#   --quiet|-q          Suppress human-readable output
+#   --help|-h           Show realign usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

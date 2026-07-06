@@ -7,7 +7,9 @@
 # Aliases: whet, patch
 #
 # Options:
-#   --walk  Search parent directories for a project to sync (default: current dir only)
+#   --walk       Search parent directories for a project to sync (default: current dir only)
+#   --quiet|-q   Suppress human-readable output
+#   --help|-h    Show update usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

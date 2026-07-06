@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# delegate.sh — Step 2: Break project into disciplines
+# delegate.sh — Step 3: Break project into disciplines
 #
 # Usage:
 #   lumberhack delegate [options]
@@ -11,6 +11,8 @@
 #
 # Options (Output):
 #   --json             Output in JSON format
+#   --quiet|-q         Suppress human-readable output
+#   --help|-h          Show delegate usage help and exit
 #
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

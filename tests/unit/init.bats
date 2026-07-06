@@ -76,21 +76,24 @@ teardown() {
   [[ "$output" != *"lumber-hack — init"* ]]
 }
 
-@test "init --help is rejected" {
+@test "init --help prints usage without creating project state" {
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" init --help
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for init: --help"* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage:"* ]]
+  [[ "$output" == *"lumberhack init"* ]]
+  [[ "$output" == *"Aliases: plant, boot"* ]]
+  [[ ! -d ".lumber-hack" ]]
 }
 
 @test "init rejects json mode" {
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" init --json
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for init: --json"* ]]
+  [[ "$output" == *'Error: unknown option "--json".'* ]]
   [[ ! -d ".lumber-hack" ]]
 
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" init -j
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for init: -j"* ]]
+  [[ "$output" == *'Error: unknown option "-j".'* ]]
   [[ ! -d ".lumber-hack" ]]
 }
 

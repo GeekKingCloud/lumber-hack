@@ -6,7 +6,6 @@
 #   lumberhack                      Show interactive menu
 #
 # Commands (simple, lumber, cyberpunk):
-#
 # Setup:
 #   install                             — Install lumber-hack on this machine
 #   uninstall  | leave     | purge      — Remove lumber-hack
@@ -18,13 +17,13 @@
 #   resume     | redouble  | unpause    — Repair clear corruption, then resume a run
 #   check      | inspect   | ping       — Report run status, issues, and next steps
 #   cancel     | stump     | terminate  — Stop live lumber-hack work recorded for this project
-#   scan       | survey    | probe      — Step 0: scan codebase and gather requirements
-#   assess     | size      | eval       — Step 1: analyze scope, questions, and requirements
-#   delegate   | man       | bounce     — Step 2: break project into disciplines
-#   slice      | chop      | seg        — Step 3: create dependency-ordered ticket slices
-#   ticket     | tag       | map        — Step 4: generate a draft queue from slices
-#   realign    | stack     | sync       — Step 5: approve or minimally repair the draft queue
-#   apply      | haul      | load       — Step 6: import tickets through the selected adapter
+#   scan       | survey    | probe      — Step 1: scan codebase and gather requirements
+#   assess     | size      | eval       — Step 2: analyze scope, questions, and requirements
+#   delegate   | man       | bounce     — Step 3: break project into disciplines
+#   slice      | chop      | seg        — Step 4: create dependency-ordered ticket slices
+#   ticket     | tag       | map        — Step 5: generate a draft queue from slices
+#   realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue
+#   apply      | haul      | load       — Step 7: import tickets through the selected adapter
 #
 # Help:
 #   help       | --help     | -h        — Print the command menu
@@ -72,7 +71,28 @@ _print_version() {
 }
 
 _show_help() {
-  awk 'NR==1{next} /^# (--|──) /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "${BASH_SOURCE[0]}"
+  printf 'Usage: lumberhack <command> [options]\n\n'
+  printf 'Commands:\n'
+  printf '  init       | plant    | boot       — Initialise .lumber-hack/ in current directory\n'
+  printf '  run        | hew      | execute    — Guided full pipeline through apply\n'
+  printf '  resume     | redouble  | unpause    — Repair clear corruption, then resume a run\n'
+  printf '  check      | inspect  | ping       — Report run status, issues, and next steps\n'
+  printf '  cancel     | stump    | terminate  — Stop live lumber-hack work recorded for this project\n'
+  printf '  scan       | survey   | probe      — Step 1: scan codebase and gather requirements\n'
+  printf '  assess     | size     | eval       — Step 2: analyze scope, questions, and requirements\n'
+  printf '  delegate   | man      | bounce     — Step 3: break project into disciplines\n'
+  printf '  slice      | chop     | seg        — Step 4: create dependency-ordered ticket slices\n'
+  printf '  ticket     | tag      | map        — Step 5: generate a draft queue from slices\n'
+  printf '  realign    | stack    | sync       — Step 6: approve or minimally repair the draft queue\n'
+  printf '  apply      | haul     | load       — Step 7: import tickets through the selected adapter\n'
+  printf '  update     | whet     | patch      — Update lumber-hack to the latest version\n'
+  printf '  uninstall  | leave    | purge      — Remove lumber-hack\n'
+  printf '  install                            — Install lumber-hack on this machine\n'
+  printf '  help       | --help   | -h         — Print the command menu\n'
+  printf '  version    | --version | -v         — Print the lumber-hack version\n'
+  printf '\nGlobal flags:\n'
+  printf '  --quiet    | -q                    — Suppress decorative output\n'
+  printf '\nRun without arguments for an interactive menu.\n'
 }
 
 _stdin_is_tty() {
@@ -102,19 +122,19 @@ _show_menu() {
   printf '\n'
   printf '  0) init       | plant    | boot       — Initialise .lumber-hack/ in current directory\n'
   printf '  1) run        | hew      | execute    — Guided full pipeline (through apply)\n'
-  printf '  2) resume     | redouble | unpause   — Repair clear corruption, then resume a run\n'
-  printf '  3) check      | inspect  | ping      — Report run status, issues, and next steps\n'
-  printf '  4) cancel     | stump    | terminate — Stop live lumber-hack work for this project\n'
-  printf '  5) scan       | survey   | probe     — Step 0: scan codebase and gather requirements\n'
-  printf '  6) assess     | size     | eval      — Step 1: analyze scope, questions, and requirements\n'
-  printf '  7) delegate   | man      | bounce    — Step 2: break project into disciplines\n'
-  printf '  8) slice      | chop     | seg       — Step 3: create dependency-ordered ticket slices\n'
-  printf '  9) ticket     | tag      | map       — Step 4: generate a draft queue from slices\n'
-  printf ' 10) realign    | stack    | sync      — Step 5: approve or minimally repair the draft queue\n'
-  printf ' 11) apply      | haul     | load      — Step 6: import tickets through the selected adapter\n'
-  printf ' 12) update     | whet     | patch     — Update lumber-hack to the latest version\n'
+  printf '  2) resume     | redouble  | unpause    — Repair clear corruption, then resume a run\n'
+  printf '  3) check      | inspect   | ping       — Report run status, issues, and next steps\n'
+  printf '  4) cancel     | stump     | terminate  — Stop live lumber-hack work for this project\n'
+  printf '  5) scan       | survey    | probe      — Step 1: scan codebase and gather requirements\n'
+  printf '  6) assess     | size      | eval       — Step 2: analyze scope, questions, and requirements\n'
+  printf '  7) delegate   | man       | bounce     — Step 3: break project into disciplines\n'
+  printf '  8) slice      | chop      | seg        — Step 4: create dependency-ordered ticket slices\n'
+  printf '  9) ticket     | tag       | map        — Step 5: generate a draft queue from slices\n'
+  printf ' 10) realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue\n'
+  printf ' 11) apply      | haul      | load       — Step 7: import tickets through the selected adapter\n'
+  printf ' 12) update     | whet      | patch      — Update lumber-hack to the latest version\n'
   printf ' 13) install                            — Install lumber-hack on this machine\n'
-  printf ' 14) uninstall  | leave    | purge     — Remove lumber-hack\n'
+  printf ' 14) uninstall  | leave     | purge      — Remove lumber-hack\n'
   printf ' 15) version                            — Print the lumber-hack version\n'
   printf '\n'
   local choice

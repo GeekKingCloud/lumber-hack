@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ticket.sh — Step 4: Turn slices into tickets one slice at a time
+# ticket.sh — Step 5: Turn slices into tickets one slice at a time
 #
 # Usage:
 #   lumberhack ticket [options]
@@ -13,6 +13,8 @@
 #
 # Options (Output):
 #   --json              Output in JSON format
+#   --quiet|-q          Suppress human-readable output
+#   --help|-h           Show ticket usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

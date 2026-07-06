@@ -86,6 +86,7 @@ jobs:
               tests/unit/package.bats
               tests/unit/prints.bats
               tests/unit/public_config_boundaries.bats
+              tests/unit/style.bats
               tests/unit/uninstall.bats
               tests/unit/update.bats
           - group: planning-prompts
