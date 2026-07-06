@@ -71,7 +71,7 @@ _project_lock_is_owned_by_ancestor() {
   return 1
 }
 
-# Nested run/retry invocations are allowed when they belong to the same process
+# Nested run/resume invocations are allowed when they belong to the same process
 # family; independent commands get a clear holder message instead.
 _project_lock_is_owned_by_related_process() {
   local lock_file="$1"
@@ -81,7 +81,7 @@ _project_lock_is_owned_by_related_process() {
   local current_pgid=""
 
   owner_command="$(_project_lock_owner_field "$lock_file" command)"
-  [[ "$owner_command" == "run" || "$owner_command" == "retry" ]] || return 1
+  [[ "$owner_command" == "run" || "$owner_command" == "resume" ]] || return 1
 
   _project_lock_is_owned_by_ancestor "$lock_file" && return 0
 

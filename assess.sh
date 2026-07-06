@@ -259,7 +259,7 @@ run_assess_answer_cycle() {
         _write_assessment_spec_bundle "$RUN_DIR"
         _delivery_target_sync_for_assessment "$RUN_DIR"
         _write_execution_memory "$RUN_DIR"
-        printf 'Hint: run lumberhack continue in an interactive terminal, add the remaining answers to answers.json, or use --assume to let the coding agent apply recommended defaults\n' >&2
+        printf 'Hint: run lumberhack resume in an interactive terminal, add the remaining answers to answers.json, or use --assume to let the coding agent apply recommended defaults\n' >&2
         _error "Cannot continue assessment: unanswered questions remain"
       fi
     fi
@@ -434,7 +434,7 @@ else
     _outf '  Configured budget: %s round(s)\n' "$assessment_round_budget"
     _outf '  Questions remaining: %s\n' "$unanswered"
     _outf '\n  Next steps:\n'
-    _outf '    lumberhack continue                    # Resume guided answering if interactive\n'
+    _outf '    lumberhack resume                      # Resume guided answering if interactive\n'
     _outf '    lumberhack assess --answer --run %s    # Direct stage command\n' "$RUN_ID"
     _outf '    Increase LUMBERHACK_ASSESS_MAX_ROUNDS in .lumber-hack/config.env if more automatic interview rounds are needed.\n'
   elif [[ "$status" == "assessment_needs_decision" ]]; then
@@ -443,8 +443,8 @@ else
   else
     _outf '\n  Questions remaining: %s\n' "$unanswered"
     _outf '\n  Next steps:\n'
-    _outf '    lumberhack continue                    # Resume guided answering if interactive\n'
-    _outf '    lumberhack continue --assume           # Let a coding agent answer\n'
+    _outf '    lumberhack resume                      # Resume guided answering if interactive\n'
+    _outf '    lumberhack resume --assume             # Let a coding agent answer\n'
     _outf '    lumberhack assess --answer --run %s    # Direct stage command\n' "$RUN_ID"
   fi
 

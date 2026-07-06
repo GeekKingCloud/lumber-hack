@@ -15,7 +15,7 @@
 #
 # Usage:
 #   run        | hew       | execute    — Guided full pipeline through apply
-#   retry      | continue              — Repair clear corruption, then resume a run
+#   resume     | redouble  | unpause    — Repair clear corruption, then resume a run
 #   check      | inspect   | ping       — Report run status, issues, and next steps
 #   cancel     | stump     | terminate  — Stop live lumber-hack work recorded for this project
 #   scan       | survey    | probe      — Step 0: scan codebase and gather requirements
@@ -102,7 +102,7 @@ _show_menu() {
   printf '\n'
   printf '  0) init       | plant    | boot       — Initialise .lumber-hack/ in current directory\n'
   printf '  1) run        | hew      | execute    — Guided full pipeline (through apply)\n'
-  printf '  2) retry      | continue             — Repair clear corruption, then resume a run\n'
+  printf '  2) resume     | redouble | unpause   — Repair clear corruption, then resume a run\n'
   printf '  3) check      | inspect  | ping      — Report run status, issues, and next steps\n'
   printf '  4) cancel     | stump    | terminate — Stop live lumber-hack work for this project\n'
   printf '  5) scan       | survey   | probe     — Step 0: scan codebase and gather requirements\n'
@@ -123,7 +123,7 @@ _show_menu() {
   case "$choice" in
     0|init|plant|boot)         CMD="init"       ;;
     1|run|hew|execute)         CMD="run"        ;;
-    2|retry|continue)          CMD="retry"      ;;
+    2|resume|redouble|unpause) CMD="resume"     ;;
     3|check|inspect|ping)      CMD="check"      ;;
     4|cancel|stump|terminate)  CMD="cancel"     ;;
     5|scan|survey|probe)       CMD="scan"       ;;
@@ -173,7 +173,7 @@ case "$CMD" in
   realign|stack|sync)      CMD="realign"    ;;
   apply|haul|load)         CMD="apply"      ;;
   run|hew|execute)         CMD="run"        ;;
-  retry|continue)          CMD="retry"      ;;
+  resume|redouble|unpause) CMD="resume"     ;;
   check|inspect|ping)      CMD="check"      ;;
   cancel|stump|terminate)  CMD="cancel"     ;;
   version|--version|-v)

@@ -75,6 +75,7 @@ _node_bash_path() {
     | map(.path) as $paths
     | ($paths | index("package.json"))
     and ($paths | index("lumber-hack.sh"))
+    and ($paths | index("resume.sh"))
     and ($paths | index("bin/lumberhack.js"))
     and ($paths | index("bin/lumberhack"))
     and ($paths | index("bin/lumber"))

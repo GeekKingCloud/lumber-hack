@@ -3,9 +3,7 @@
 #
 # Usage:
 #   lumberhack run [concept]
-#   lumberhack run [latest|RUN_ID]
 #   lumberhack run --scan-from docs --assess-from designs [concept]
-#   lumberhack run [latest|RUN_ID] --skip scan,assess delegate
 #
 # Aliases: hew, execute
 #
@@ -490,7 +488,7 @@ _run_answer_assessment_interactive() {
       if [[ "$after_unanswered" -gt 0 && "$assessment_state" == "questions_generated" && ( "$after_answered" -gt "$before_answered" || "$after_unanswered" -lt "$before_unanswered" ) ]]; then
         continue
       fi
-      _outf '  Assessment answering paused. Next: lumberhack continue, or lumberhack continue --assume\n\n'
+      _outf '  Assessment answering paused. Next: lumberhack resume, or lumberhack resume --assume\n\n'
       return 0
     fi
   done
@@ -498,6 +496,7 @@ _run_answer_assessment_interactive() {
 
 declare -A SKIP_MAP=()
 run_selector=""
+internal_resume=0
 run_selector_candidate=""
 concept_parts=()
 assume_mode=0
@@ -513,7 +512,10 @@ while [[ $# -gt 0 ]]; do
       _show_help "${BASH_SOURCE[0]}"
       exit 0 ;;
     --run)
-      _error "unknown option for run: --run. Use 'lumberhack run latest' or 'lumberhack run RUN_ID'." ;;
+      _error "unknown option for run: --run. Use 'lumberhack resume latest' or 'lumberhack resume RUN_ID'." ;;
+    --lumberhack-internal-resume)
+      internal_resume=1
+      shift ;;
     --skip)
       [[ "$skip_seen" -eq 1 ]] && _error "--skip may only be provided once"
       skip_seen=1
@@ -555,6 +557,9 @@ while [[ $# -gt 0 ]]; do
       _error "unknown option for run: $1" ;;
     *)
       if [[ -z "$run_selector" && "${#concept_parts[@]}" -eq 0 ]] && run_selector_candidate="$(_run_normalize_selector "$1" 2>/dev/null)"; then
+        if [[ "$internal_resume" != "1" ]]; then
+          _error "Run ids are resumed with lumberhack resume [latest|RUN_ID]. Use lumberhack run to start a fresh run."
+        fi
         run_selector="$run_selector_candidate"
       else
         concept_parts+=("$1")
@@ -744,7 +749,7 @@ if ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
     _outf '  Assessment needs review before downstream planning. Next: lumberhack assess --run %s\n\n' "$RUN_ID"
   elif [[ "$unanswered" -gt 0 ]]; then
     pipeline_status="assessment_needs_answers"
-    _outf '  Assessment needs %s answer(s). Next: lumberhack continue, or lumberhack continue --assume\n\n' "$unanswered"
+    _outf '  Assessment needs %s answer(s). Next: lumberhack resume, or lumberhack resume --assume\n\n' "$unanswered"
   else
     pipeline_status="assessment_not_ready"
     _outf '  Assessment is not validated yet. Next: lumberhack assess --run %s\n\n' "$RUN_ID"

@@ -158,7 +158,7 @@ done
 - Keep project resolution behavior consistent:
   - `update --walk` enables parent-directory walking
 - Repo-local `bin/` wrappers are not part of the tracked public contract. Tests must create their own wrappers or use install-generated ones.
-- `--run <id|latest>` is the stage-targeting contract for `assess`, `delegate`, `slice`, `ticket`, `realign`, and `apply`; full pipeline `run`, `retry`, and `continue` use a positional `latest` or run id selector.
+- `--run <id|latest>` is the stage-targeting contract for `assess`, `delegate`, `slice`, `ticket`, `realign`, and `apply`; full pipeline `resume` uses a positional `latest` or run id selector.
 
 ## Pipeline Expectations
 
@@ -169,9 +169,9 @@ done
 - `assess` refreshes `spec/research_context.md` with the configured coding agent before each assessment generation or validation round so named-reference research can shape the same-round question set.
 - `assess` writes `delivery-target.json` only for validated assessments and mirrors it under `spec/delivery-target.json`.
 - `run` must operate on one run directory for the whole invocation.
-- `run latest` or `run RUN_ID` resumes an existing run instead of creating a new one.
-- `retry` and `continue` resume an existing run through the normal `run` command after corruption preflight; do not duplicate pipeline scheduling there.
-- `run` may stop after assessment with a partial status when answers are still needed, and `retry`/`continue` must resume that interview from the next unanswered question.
+- `run` always starts a fresh run; `run latest` or `run RUN_ID` must be rejected with `resume` guidance.
+- `resume` resumes an existing run through the normal pipeline after corruption preflight; do not duplicate pipeline scheduling there.
+- `run` may stop after assessment with a partial status when answers are still needed, and `resume` must resume that interview from the next unanswered question.
 - `development_plan.md` is the canonical planning artifact for assessment findings, questions, answers, and iteration history.
 - `answers.json` is only transient input for non-interactive answering. Partial files must never trigger validation while unanswered questions remain.
 - `spec/spec.md` is a compatibility copy of the current development plan for downstream tools that ingest future-state/spec bundles. Do not make downstream lumber-hack stages depend on it while `development_plan.md` remains canonical.

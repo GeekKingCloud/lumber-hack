@@ -119,7 +119,7 @@ jobs:
               tests/unit/project_lock.bats
               tests/unit/realign.bats
               tests/unit/realign_heuristics.bats
-              tests/unit/retry.bats
+              tests/unit/resume.bats
               tests/unit/run.bats
               tests/unit/runs.bats
               tests/unit/tickets.bats
@@ -209,6 +209,7 @@ jobs:
             | map(.path) as $paths
             | ($paths | index("package.json"))
             and ($paths | index("lumber-hack.sh"))
+            and ($paths | index("resume.sh"))
             and ($paths | index("bin/lumberhack.js"))
             and ($paths | index("bin/lumberhack"))
             and ($paths | index("bin/lumber"))
@@ -280,7 +281,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $dryRun = $dryRunJson | ConvertFrom-Json
           $paths = @($dryRun[0].files | ForEach-Object { $_.path })
-          foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'prompts/commands/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
+          foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'resume.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'prompts/commands/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
             if ($paths -notcontains $requiredPath) {
               throw "Package dry-run did not include $requiredPath."
             }

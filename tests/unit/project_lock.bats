@@ -60,27 +60,27 @@ teardown() {
   [[ "$output" == "reentered" ]]
 }
 
-@test "_acquire_project_command_lock permits retry child reentry without claiming run ownership" {
+@test "_acquire_project_command_lock permits resume child reentry without claiming run ownership" {
   run bash -lc '
     set -euo pipefail
     source "$1/funcs/helpers.sh"
     cd "$2"
     _setup
-    _acquire_project_command_lock retry
-    grep -q "command=retry" "$2/.lumber-hack/.lock/command/owner"
+    _acquire_project_command_lock resume
+    grep -q "command=resume" "$2/.lumber-hack/.lock/command/owner"
     bash -lc '"'"'source "$1/funcs/helpers.sh"; cd "$2"; _setup; _acquire_project_command_lock check; printf reentered'"'"' _ "$1" "$2"
   ' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
   [ "$status" -eq 0 ]
   [[ "$output" == "reentered" ]]
 }
 
-@test "_acquire_project_command_lock hands retry ownership to run in the same process" {
+@test "_acquire_project_command_lock hands resume ownership to run in the same process" {
   run bash -lc '
     set -euo pipefail
     source "$1/funcs/helpers.sh"
     cd "$2"
     _setup
-    _acquire_project_command_lock retry
+    _acquire_project_command_lock resume
     _acquire_project_command_lock run
     grep -q "command=run" "$2/.lumber-hack/.lock/command/owner"
     _release_project_command_lock

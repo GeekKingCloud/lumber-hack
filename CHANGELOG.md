@@ -6,13 +6,12 @@
 
 - Migrated assessment, delegation, slicing, and ticket generation to coding-agent task files; removed direct provider calls, endpoint/API-key config, and the old prompt caller split.
 - Updated interactive `run` so scan setup comes before the concept, greenfield users can leave the current project/source path blank instead of cancelling before assessment, and assessment questions are answered one at a time in the terminal.
-- Added a visible `run` step map, coding-agent resolution for natural-language source hints, and durable answered/skipped assessment question state so `continue` resumes the exact next unresolved question.
-- Fixed interactive `continue` so assessment answering does not repeatedly replay the same question batch when a child answer pass cannot read from the terminal.
+- Added a visible `run` step map, coding-agent resolution for natural-language source hints, and durable answered/skipped assessment question state so `resume` resumes the exact next unresolved question.
+- Fixed interactive `resume` so assessment answering does not repeatedly replay the same question batch when a child answer pass cannot read from the terminal.
 - Moved interactive assessment question prompts into the parent `run` command so Windows launchers can ask and save answers in the same terminal before `assess` validates them.
-- Made `retry`/`continue` run the recorded-work cancellation preflight before resuming, so stale locks from interrupted terminal sessions no longer require a separate `lumberhack cancel`.
-- Replaced `lumberhack run --run <id|latest>` with G8ldfish-style positional resume selectors: `lumberhack run latest` and `lumberhack run <id>`.
-- Added `lumberhack retry [latest|RUN_ID]` and the `lumberhack continue` alias to recover interrupted or failed runs with corruption preflight before resuming through `run`.
-- Made `continue`/`retry` resume unanswered assessment interviews from the latest run by default, with `--assume` available to let the configured coding agent apply recommended defaults.
+- Added `lumberhack resume [latest|RUN_ID]` with `redouble` and `unpause` aliases to recover interrupted or failed runs with cancellation and corruption preflight before continuing the pipeline.
+- Changed `lumberhack run` to always start a fresh run; existing runs are resumed only through `lumberhack resume [latest|RUN_ID]`.
+- Made `resume` resume unanswered assessment interviews from the latest run by default, with `--assume` available to let the configured coding agent apply recommended defaults.
 - Added visible parent progress spinners while `run` waits on logged child stages, so long assessment/planning steps no longer look frozen.
 - Added `VERBOSE_OUTPUT=false` as the default output mode so normal runs show prompts, stage changes, warnings, errors, and summaries while debug loop chatter remains available when requested.
 - Made `run` the documented happy path, with interactive guidance for missing concepts, optional local scan/assess source prompts, and `--scan-from` / `--assess-from` pass-through flags.
