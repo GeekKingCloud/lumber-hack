@@ -38,7 +38,8 @@ seed_ready_run() {
 
   [[ "$(printf '%s\n' "$output" | jq -r '.run_id')" == "001" ]]
   [[ "$(printf '%s\n' "$output" | jq -r '.status')" == "pipeline_complete" ]]
-  [[ "$(printf '%s\n' "$output" | jq -r '.executed_steps | join(",")')" == "delegate,slice,ticket,realign,apply" ]]
+  [[ "$(printf '%s\n' "$output" | jq -r '.executed_steps | join(",")')" == "slice,ticket,realign,apply" ]]
+  [[ "$(printf '%s\n' "$output" | jq -r '.skipped_steps | join(",")')" == "scan,assess,delegate" ]]
 }
 
 @test "redouble is an alias for resume" {

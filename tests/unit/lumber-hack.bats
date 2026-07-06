@@ -121,7 +121,7 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"init       | plant     | boot"* ]]
   [[ "$output" == *"ticket     | tag       | map"* ]]
-  [[ "$output" == *"resume     | redouble | unpause"* ]]
+  [[ "$output" == *"resume     | redouble  | unpause"* ]]
   [[ "$output" == *"cancel     | stump     | terminate"* ]]
 }
 
