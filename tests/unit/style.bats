@@ -47,13 +47,13 @@ load '../helpers/setup.bash'
 @test "dispatcher help and menu keep Atoshell-style alias alignment" {
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" help
   [ "$status" -eq 0 ]
-  [[ "$output" == *"resume     | redouble  | unpause    — Repair clear corruption, then resume a run"* ]]
-  [[ "$output" == *"version    | --version | -v         — Print the lumber-hack version"* ]]
+  [[ "$output" == *"resume     | redouble   | unpause    — Repair clear corruption, then resume a run"* ]]
+  [[ "$output" == *"version    | --version  | -v         — Print the lumber-hack version"* ]]
 
   run bash -lc '
     set -euo pipefail
-    grep -F "  2) resume     | redouble  | unpause    — Repair clear corruption, then resume a run" "$1/lumber-hack.sh" >/dev/null
-    grep -F " 14) uninstall  | leave     | purge      — Remove lumber-hack" "$1/lumber-hack.sh" >/dev/null
+    grep -F "  2) resume      | redouble  | unpause    — Repair clear corruption, then resume a run" "$1/lumber-hack.sh" >/dev/null
+    grep -F "  14) uninstall  | leave     | purge      — Remove lumber-hack" "$1/lumber-hack.sh" >/dev/null
   ' _ "$LUMBERHACK_DIR"
   [ "$status" -eq 0 ]
 }
