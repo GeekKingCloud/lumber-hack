@@ -32,10 +32,10 @@ Run `lumberhack` with no arguments for an interactive menu:
 +--------------------------------------------------+
 
   0) init        | plant     | boot       — Initialise .lumber-hack/ in current directory
-  1) run         | hew       | execute    — Guided full pipeline (through apply)
+  1) run         | hew       | execute    — Guided full pipeline through apply
   2) resume      | redouble  | unpause    — Repair clear corruption, then resume a run
   3) check       | inspect   | ping       — Report run status, issues, and next steps
-  4) cancel      | stump     | terminate  — Stop live lumber-hack work for this project
+  4) cancel      | stump     | terminate  — Stop live lumber-hack work recorded for this project
   5) scan        | survey    | probe      — Step 1: scan codebase and gather requirements
   6) assess      | size      | eval       — Step 2: analyze scope, questions, and requirements
   7) delegate    | man       | bounce     — Step 3: break project into disciplines
