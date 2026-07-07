@@ -26,27 +26,27 @@ lumberhack check                                    # inspect run status and nex
 
 Run `lumberhack` with no arguments for an interactive menu:
 
-```text
+```
 +--------------------------------------------------+
-|  lumber-hack — Menu                               |
+|            lumber-hack — Menu                    |
 +--------------------------------------------------+
 
-  0) init       | plant    | boot       — Initialise .lumber-hack/ in current directory
-  1) run        | hew      | execute    — Guided full pipeline (through apply)
-  2) resume     | redouble  | unpause    — Repair clear corruption, then resume a run
-  3) check      | inspect   | ping       — Report run status, issues, and next steps
-  4) cancel     | stump     | terminate  — Stop live lumber-hack work for this project
-  5) scan       | survey    | probe      — Step 1: scan codebase and gather requirements
-  6) assess     | size      | eval       — Step 2: analyze scope, questions, and requirements
-  7) delegate   | man       | bounce     — Step 3: break project into disciplines
-  8) slice      | chop      | seg        — Step 4: create dependency-ordered ticket slices
-  9) ticket     | tag       | map        — Step 5: generate a draft queue from slices
- 10) realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue
- 11) apply      | haul      | load       — Step 7: import tickets through the selected adapter
- 12) update     | whet      | patch      — Update lumber-hack to the latest version
- 13) install                            — Install lumber-hack on this machine
- 14) uninstall  | leave     | purge      — Remove lumber-hack
- 15) version                            — Print the lumber-hack version
+  0) init        | plant     | boot       — Initialise .lumber-hack/ in current directory
+  1) run         | hew       | execute    — Guided full pipeline (through apply)
+  2) resume      | redouble  | unpause    — Repair clear corruption, then resume a run
+  3) check       | inspect   | ping       — Report run status, issues, and next steps
+  4) cancel      | stump     | terminate  — Stop live lumber-hack work for this project
+  5) scan        | survey    | probe      — Step 1: scan codebase and gather requirements
+  6) assess      | size      | eval       — Step 2: analyze scope, questions, and requirements
+  7) delegate    | man       | bounce     — Step 3: break project into disciplines
+  8) slice       | chop      | seg        — Step 4: create dependency-ordered ticket slices
+  9) ticket      | tag       | map        — Step 5: generate a draft queue from slices
+  10) realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue
+  11) apply      | haul      | load       — Step 7: import tickets through the selected adapter
+  12) update     | whet      | patch      — Update lumber-hack to the latest version
+  13) install                             — Install lumber-hack on this machine
+  14) uninstall  | leave     | purge      — Remove lumber-hack
+  15) version                             — Print the lumber-hack version
 ```
 
 After setup, the normal operator loop is `lumberhack run`, `lumberhack resume`
@@ -93,6 +93,8 @@ Package-manager launchers use `bash` from `PATH`, use Git Bash automatically on 
 
 On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do not use WSL for this repo.
 
+---
+
 ## CLI Contract
 
 - `--quiet|-q` is the only global flag.
@@ -125,9 +127,9 @@ Initialize `.lumber-hack/` in the current project.
 lumberhack init
 ```
 
-| Flag      | Aliases  | Values  | Description                    |
-|-----------|----------|---------|--------------------------------|
-| `--quiet` | `-q`     |         | Suppress human-readable output |
+| Flag       | Aliases  | Values  | Description                     |
+|------------|----------|---------|---------------------------------|
+| `--quiet`  | `-q`     |         | Suppress human-readable output  |
 
 ---
 
@@ -142,18 +144,18 @@ lumberhack run --scan-from docs/current-architecture.md --assess-from designs "B
 lumberhack run --skip scan assess --json "Use existing scan and assessment artifacts"
 ```
 
-| Argument    | Values       | Description                                  |
-|-------------|--------------|----------------------------------------------|
-| `[concept]` | free text    | Product idea or planning goal for assessment |
+| Argument     | Values     | Description                                   |
+|--------------|------------|-----------------------------------------------|
+| `[concept]`  | free text  | Product idea or planning goal for assessment  |
 
-| Flag            | Aliases  | Values                    | Description                                                                  |
-|-----------------|----------|---------------------------|------------------------------------------------------------------------------|
-| `--skip`        |          | stage names               | Skip stages. Accepts comma-separated or space-separated names after one flag  |
-| `--scan-from`   |          | file or folder            | Current-state source material for scan. Repeat for multiple sources          |
-| `--assess-from` |          | file or folder            | Future-state or design source material. Repeat for multiple sources          |
-| `--assume`      |          |                           | Let the coding agent answer unresolved questions with recommended defaults   |
-| `--json`        |          |                           | Emit the final run summary as JSON                                           |
-| `--quiet`       | `-q`     |                           | Suppress human-readable output                                               |
+| Flag             | Aliases  | Values          | Description                                                                   |
+|------------------|----------|-----------------|-------------------------------------------------------------------------------|
+| `--skip`         |          | stage names     | Skip stages. Accepts comma-separated or space-separated names after one flag  |
+| `--scan-from`    |          | file or folder  | Current-state source material for scan. Repeat for multiple sources           |
+| `--assess-from`  |          | file or folder  | Future-state or design source material. Repeat for multiple sources           |
+| `--assume`       |          |                 | Let the coding agent answer unresolved questions with recommended defaults    |
+| `--json`         |          |                 | Emit the final run summary as JSON                                            |
+| `--quiet`        | `-q`     |                 | Suppress human-readable output                                                |
 
 Interactive `lumberhack run` starts by asking whether there is an existing project/source path to scan. Enter `.`
 to scan the current folder, enter another path to scan source material, describe nearby source material for the
@@ -169,24 +171,24 @@ skipped without inventing an answer.
 
 Skipped stages must already have valid artifacts:
 
-| Skip stage | Required artifact |
-|---|---|
-| `scan` | `project_context.md` and scan metadata |
-| `assess` | `development_plan.md` and `delivery-target.json` |
-| `delegate` | `disciplines.json` plus delegation completion metadata |
-| `slice` | `slices.json` and `slice-flags.json` plus slice completion metadata |
-| `ticket` | `unapproved_tickets.json` and ticket flags plus ticket completion metadata |
-| `realign` | `tickets.json` plus realign completion metadata |
-| `apply` | None |
+| Skip stage  | Required artifact                                                           |
+|-------------|-----------------------------------------------------------------------------|
+| `scan`      | `project_context.md` and scan metadata                                      |
+| `assess`    | `development_plan.md` and `delivery-target.json`                            |
+| `delegate`  | `disciplines.json` plus delegation completion metadata                      |
+| `slice`     | `slices.json` and `slice-flags.json` plus slice completion metadata         |
+| `ticket`    | `unapproved_tickets.json` and ticket flags plus ticket completion metadata  |
+| `realign`   | `tickets.json` plus realign completion metadata                             |
+| `apply`     | None                                                                        |
 
 **Use cases:**
 
-| Goal                                      | Command                                                      |
-|-------------------------------------------|--------------------------------------------------------------|
-| Start a normal guided workflow            | `lumberhack run "Build a Node.js API"`                       |
-| Include existing current-state material   | `lumberhack run --scan-from docs/current.md "Build an API"`  |
-| Include future-state source material      | `lumberhack run --assess-from designs "Build an API"`        |
-| Reuse existing scan and assessment output | `lumberhack run --skip scan assess --json "Use artifacts"`   |
+| Goal                                       | Command                                                      |
+|--------------------------------------------|--------------------------------------------------------------|
+| Start a normal guided workflow             | `lumberhack run "Build a Node.js API"`                       |
+| Include existing current-state material    | `lumberhack run --scan-from docs/current.md "Build an API"`  |
+| Include future-state source material       | `lumberhack run --assess-from designs "Build an API"`        |
+| Reuse existing scan and assessment output  | `lumberhack run --skip scan assess --json "Use artifacts"`   |
 
 ---
 
@@ -204,20 +206,20 @@ lumberhack redouble latest
 lumberhack unpause latest
 ```
 
-| Argument      | Values                  | Description                                  |
-|---------------|-------------------------|----------------------------------------------|
-| `[ID|latest]` | run id, `latest`, empty | Existing run to resume; empty means `latest` |
+| Argument        | Values                   | Description                                   |
+|-----------------|--------------------------|-----------------------------------------------|
+| `[ID\|latest]`  | run id, `latest`, empty  | Existing run to resume; empty means `latest`  |
 
-| Flag            | Aliases  | Values          | Description                                                                 |
-|-----------------|----------|-----------------|-----------------------------------------------------------------------------|
-| `--fix`         |          |                 | Always run `check --fix` before resuming                                    |
-| `--no-fix`      |          |                 | Skip automatic repair even when clear artifact corruption is detected       |
-| `--skip`        |          | stage names     | Forward skipped stages to the resumed pipeline                              |
-| `--scan-from`   |          | file or folder  | Forward current-state source material to scan. Repeat for multiple sources  |
-| `--assess-from` |          | file or folder  | Forward future-state source material to assess. Repeat for multiple sources |
-| `--assume`      |          |                 | Let the coding agent answer unresolved questions with recommended defaults  |
-| `--json`        |          |                 | Emit the resumed run summary as JSON                                        |
-| `--quiet`       | `-q`     |                 | Suppress human-readable output                                              |
+| Flag             | Aliases  | Values          | Description                                                                  |
+|------------------|----------|-----------------|------------------------------------------------------------------------------|
+| `--fix`          |          |                 | Always run `check --fix` before resuming                                     |
+| `--no-fix`       |          |                 | Skip automatic repair even when clear artifact corruption is detected        |
+| `--skip`         |          | stage names     | Forward skipped stages to the resumed pipeline                               |
+| `--scan-from`    |          | file or folder  | Forward current-state source material to scan. Repeat for multiple sources   |
+| `--assess-from`  |          | file or folder  | Forward future-state source material to assess. Repeat for multiple sources  |
+| `--assume`       |          |                 | Let the coding agent answer unresolved questions with recommended defaults   |
+| `--json`         |          |                 | Emit the resumed run summary as JSON                                         |
+| `--quiet`        | `-q`     |                 | Suppress human-readable output                                               |
 
 `resume` is the recovery-shaped spelling for continuing an existing run.
 `redouble` and `unpause` are aliases for the same behavior. With no selector,
@@ -241,12 +243,12 @@ the first unresolved question instead of replaying the whole question round.
 
 **Use cases:**
 
-| Goal                                      | Command                           |
-|-------------------------------------------|-----------------------------------|
-| Resume the latest interrupted run         | `lumberhack resume`               |
-| Resume a specific run                     | `lumberhack resume 012`           |
-| Resume and accept assessment defaults     | `lumberhack resume --assume`      |
-| Force a bounded repair before resuming    | `lumberhack resume --fix`         |
+| Goal                                    | Command                       |
+|-----------------------------------------|-------------------------------|
+| Resume the latest interrupted run       | `lumberhack resume`           |
+| Resume a specific run                   | `lumberhack resume 012`       |
+| Resume and accept assessment defaults   | `lumberhack resume --assume`  |
+| Force a bounded repair before resuming  | `lumberhack resume --fix`     |
 
 ---
 
@@ -263,15 +265,15 @@ lumberhack check 12 --fix
 lumberhack check --json
 ```
 
-| Argument      | Values                  | Description                                      |
-|---------------|-------------------------|--------------------------------------------------|
-| `[ID|latest]` | run id, `latest`, empty | Run to inspect; empty means latest active run    |
+| Argument        | Values                   | Description                                    |
+|-----------------|--------------------------|------------------------------------------------|
+| `[ID\|latest]`  | run id, `latest`, empty  | Run to inspect; empty means latest active run  |
 
-| Flag      | Aliases  | Values  | Description                                                       |
-|-----------|----------|---------|-------------------------------------------------------------------|
-| `--fix`   |          |         | Let the coding agent attempt the safest concrete repair           |
-| `--json`  |          |         | Emit the check summary as JSON                                    |
-| `--quiet` | `-q`     |         | Suppress human-readable output                                    |
+| Flag       | Aliases  | Values  | Description                                              |
+|------------|----------|---------|----------------------------------------------------------|
+| `--fix`    |          |         | Let the coding agent attempt the safest concrete repair  |
+| `--json`   |          |         | Emit the check summary as JSON                           |
+| `--quiet`  | `-q`     |         | Suppress human-readable output                           |
 
 The command asks the selected coding agent to turn the run artifacts into a human-readable report under `.lumber-hack/runs/<id>/check_reports/<report-number>/report.md`. It also includes run status, completed pipeline steps, artifact errors, ticket-level contract issues, planning warnings from slice/ticket/realign flag files, and recommended next commands.
 
@@ -279,12 +281,12 @@ The command asks the selected coding agent to turn the run artifacts into a huma
 
 **Use cases:**
 
-| Goal                         | Command                    |
-|------------------------------|----------------------------|
-| Inspect the latest run       | `lumberhack check`         |
-| Inspect a specific run       | `lumberhack check 012`     |
-| Ask for a bounded repair     | `lumberhack check --fix`   |
-| Inspect with structured JSON | `lumberhack check --json`  |
+| Goal                          | Command                    |
+|-------------------------------|----------------------------|
+| Inspect the latest run        | `lumberhack check`         |
+| Inspect a specific run        | `lumberhack check 012`     |
+| Ask for a bounded repair      | `lumberhack check --fix`   |
+| Inspect with structured JSON  | `lumberhack check --json`  |
 
 ---
 
@@ -298,10 +300,10 @@ lumberhack cancel
 lumberhack cancel --json
 ```
 
-| Flag      | Aliases  | Values  | Description                              |
-|-----------|----------|---------|------------------------------------------|
-| `--json`  |          |         | Emit one machine-readable summary object |
-| `--quiet` | `-q`     |         | Suppress human-readable output           |
+| Flag       | Aliases  | Values  | Description                               |
+|------------|----------|---------|-------------------------------------------|
+| `--json`   |          |         | Emit one machine-readable summary object  |
+| `--quiet`  | `-q`     |         | Suppress human-readable output            |
 
 `cancel` reports registry records, project locks, and run locks with the pid, stage or command, run id when known, action, and log path when available. It sends TERM, waits briefly, then sends KILL to survivors.
 
@@ -318,12 +320,12 @@ lumberhack scan --from docs/current-architecture.md --from schemas
 lumberhack scan --json
 ```
 
-| Flag      | Aliases  | Values          | Description                                                                  |
-|-----------|----------|-----------------|------------------------------------------------------------------------------|
-| `--from`  |          | file or folder  | Current-state source material. Repeat for multiple sources                   |
-| `--form`  |          | file or folder  | Typo alias for `--from`                                                       |
-| `--json`  |          |                 | Emit the scan summary as JSON                                                 |
-| `--quiet` | `-q`     |                 | Suppress human-readable output                                                |
+| Flag       | Aliases  | Values          | Description                                                 |
+|------------|----------|-----------------|-------------------------------------------------------------|
+| `--from`   |          | file or folder  | Current-state source material. Repeat for multiple sources  |
+| `--form`   |          | file or folder  | Typo alias for `--from`                                     |
+| `--json`   |          |                 | Emit the scan summary as JSON                               |
+| `--quiet`  | `-q`     |                 | Suppress human-readable output                              |
 
 `scan` writes `project_context.md`, `scan_metadata.json`, `execution_memory.md`, `project-context/analysis.md`, `project-context/metadata.json`, `project-context/references.json`, and `meta.json`. It uses the selected `CODING_AGENT` adapter to inspect the repository. If the coding-agent adapter is missing, fails, times out, or returns empty findings, `scan` fails loudly.
 
@@ -346,19 +348,19 @@ lumberhack assess --assume
 lumberhack assess --run latest --json "Build a mobile appointment app"
 ```
 
-| Argument    | Values     | Description                                  |
-|-------------|------------|----------------------------------------------|
-| `[concept]` | free text  | Product idea or planning goal for assessment |
+| Argument     | Values     | Description                                   |
+|--------------|------------|-----------------------------------------------|
+| `[concept]`  | free text  | Product idea or planning goal for assessment  |
 
-| Flag       | Aliases  | Values          | Description                                                                             |
-|------------|----------|-----------------|-----------------------------------------------------------------------------------------|
-| `--from`   |          | file or folder  | Future-state source material. Repeat for multiple sources                               |
-| `--form`   |          | file or folder  | Typo alias for `--from`                                                                  |
-| `--answer` |          |                 | Apply `answers.json`, then prompt for remaining questions in an interactive terminal    |
-| `--assume` |          |                 | Let the coding agent answer unresolved questions with recommended defaults              |
-| `--run`    |          | run id, `latest` | Use a specific run instead of the latest run                                            |
-| `--json`   |          |                 | Emit the assessment summary as JSON                                                     |
-| `--quiet`  | `-q`     |                 | Suppress human-readable output                                                          |
+| Flag        | Aliases  | Values            | Description                                                                           |
+|-------------|----------|-------------------|---------------------------------------------------------------------------------------|
+| `--from`    |          | file or folder    | Future-state source material. Repeat for multiple sources                             |
+| `--form`    |          | file or folder    | Typo alias for `--from`                                                               |
+| `--answer`  |          |                   | Apply `answers.json`, then prompt for remaining questions in an interactive terminal  |
+| `--assume`  |          |                   | Let the coding agent answer unresolved questions with recommended defaults            |
+| `--run`     |          | run id, `latest`  | Use a specific run instead of the latest run                                          |
+| `--json`    |          |                   | Emit the assessment summary as JSON                                                   |
+| `--quiet`   | `-q`     |                   | Suppress human-readable output                                                        |
 
 `assess` writes `development_plan.md`, `delivery-target.json`, and the future-state support bundle under `spec/`. Before each interview generation or validation round, it asks the configured coding-agent adapter to prepare bounded research context for named external references in the concept or current plan, such as specific products, games, apps, events, APIs, libraries, standards, or domain terms. The assessment coding-agent task uses that research during the same round so follow-up questions can depend on what was just learned. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, allows interactive users to press Enter for that default, and avoids asking questions that can be answered from the repo, supplied sources, named-reference research, or existing artifacts.
 
@@ -379,11 +381,11 @@ Regenerate discipline briefs from settled scan and assessment artifacts.
 lumberhack delegate --json
 ```
 
-| Flag      | Aliases  | Values           | Description                                  |
-|-----------|----------|------------------|----------------------------------------------|
-| `--run`   |          | run id, `latest` | Use a specific run instead of the latest run |
-| `--json`  |          |                  | Emit the delegation summary as JSON          |
-| `--quiet` | `-q`     |                  | Suppress human-readable output               |
+| Flag       | Aliases  | Values            | Description                                   |
+|------------|----------|-------------------|-----------------------------------------------|
+| `--run`    |          | run id, `latest`  | Use a specific run instead of the latest run  |
+| `--json`   |          |                   | Emit the delegation summary as JSON           |
+| `--quiet`  | `-q`     |                   | Suppress human-readable output                |
 
 `delegate` writes `disciplines.json` and updates completion metadata in `meta.json`.
 
@@ -399,12 +401,12 @@ lumberhack slice --json
 lumberhack slice --run latest --discipline Frontend --json
 ```
 
-| Flag           | Aliases  | Values           | Description                                                   |
-|----------------|----------|------------------|---------------------------------------------------------------|
-| `--run`        |          | run id, `latest` | Use a specific run instead of the latest run                  |
-| `--discipline` |          | discipline name  | Process only the matching discipline and append/update slices |
-| `--json`       |          |                  | Emit the slice summary as JSON                                |
-| `--quiet`      | `-q`     |                  | Suppress human-readable output                                |
+| Flag            | Aliases  | Values            | Description                                                    |
+|-----------------|----------|-------------------|----------------------------------------------------------------|
+| `--run`         |          | run id, `latest`  | Use a specific run instead of the latest run                   |
+| `--discipline`  |          | discipline name   | Process only the matching discipline and append/update slices  |
+| `--json`        |          |                   | Emit the slice summary as JSON                                 |
+| `--quiet`       | `-q`     |                   | Suppress human-readable output                                 |
 
 `slice` writes:
 
@@ -424,13 +426,13 @@ lumberhack ticket --json
 lumberhack ticket --run latest --discipline Frontend --slice "Main menu" --json
 ```
 
-| Flag           | Aliases  | Values           | Description                                  |
-|----------------|----------|------------------|----------------------------------------------|
-| `--run`        |          | run id, `latest` | Use a specific run instead of the latest run |
-| `--discipline` |          | discipline name  | Process only slices under the discipline     |
-| `--slice`      |          | slice name       | Process only the matching slice              |
-| `--json`       |          |                  | Emit the ticket-generation summary as JSON   |
-| `--quiet`      | `-q`     |                  | Suppress human-readable output               |
+| Flag            | Aliases  | Values            | Description                                   |
+|-----------------|----------|-------------------|-----------------------------------------------|
+| `--run`         |          | run id, `latest`  | Use a specific run instead of the latest run  |
+| `--discipline`  |          | discipline name   | Process only slices under the discipline      |
+| `--slice`       |          | slice name        | Process only the matching slice               |
+| `--json`        |          |                   | Emit the ticket-generation summary as JSON    |
+| `--quiet`       | `-q`     |                   | Suppress human-readable output                |
 
 `ticket` writes:
 
@@ -450,11 +452,11 @@ Review and approve the provisional queue before adapter import.
 lumberhack realign --json
 ```
 
-| Flag      | Aliases  | Values           | Description                                  |
-|-----------|----------|------------------|----------------------------------------------|
-| `--run`   |          | run id, `latest` | Use a specific run instead of the latest run |
-| `--json`  |          |                  | Emit the realign summary as JSON             |
-| `--quiet` | `-q`     |                  | Suppress human-readable output               |
+| Flag       | Aliases  | Values            | Description                                   |
+|------------|----------|-------------------|-----------------------------------------------|
+| `--run`    |          | run id, `latest`  | Use a specific run instead of the latest run  |
+| `--json`   |          |                   | Emit the realign summary as JSON              |
+| `--quiet`  | `-q`     |                   | Suppress human-readable output                |
 
 `realign` reads the draft queue and ticket flags, makes only minimal repairs, and writes `tickets.json`. Serious unresolved concerns are written to `realign-flags.json` and `realign-flags.md` and printed as warnings.
 
@@ -469,11 +471,11 @@ Import approved tickets through the configured ticket-manager adapter.
 lumberhack apply --json
 ```
 
-| Flag      | Aliases  | Values           | Description                                  |
-|-----------|----------|------------------|----------------------------------------------|
-| `--run`   |          | run id, `latest` | Use a specific run instead of the latest run |
-| `--json`  |          |                  | Emit the apply summary as JSON               |
-| `--quiet` | `-q`     |                  | Suppress human-readable output               |
+| Flag       | Aliases  | Values            | Description                                   |
+|------------|----------|-------------------|-----------------------------------------------|
+| `--run`    |          | run id, `latest`  | Use a specific run instead of the latest run  |
+| `--json`   |          |                   | Emit the apply summary as JSON                |
+| `--quiet`  | `-q`     |                   | Suppress human-readable output                |
 
 `apply` uses only `ADAPTER` from `.lumber-hack/config.env`; there is no adapter override flag.
 
@@ -487,9 +489,9 @@ Install the CLI locally. `install` has no subcommand aliases.
 lumberhack install
 ```
 
-| Flag  | Aliases  | Values  | Description      |
-|-------|----------|---------|------------------|
-|       |          |         | No command flags |
+| Flag  | Aliases  | Values  | Description       |
+|-------|----------|---------|-------------------|
+|       |          |         | No command flags  |
 
 ---
 
@@ -505,9 +507,9 @@ npm update -g lumber-hack
 bun update -g lumber-hack
 ```
 
-| Flag     | Aliases  | Values  | Description                                                            |
-|----------|----------|---------|------------------------------------------------------------------------|
-| `--walk` |          |         | Search parent directories for a project `.lumber-hack/` folder to sync |
+| Flag      | Aliases  | Values  | Description                                                             |
+|-----------|----------|---------|-------------------------------------------------------------------------|
+| `--walk`  |          |         | Search parent directories for a project `.lumber-hack/` folder to sync  |
 
 For package-manager installs, update with `npm update -g lumber-hack` or `bun update -g lumber-hack`. `lumberhack update` still syncs project files, but it does not self-update a package-managed CLI. Use `update --walk` when running from a nested directory and you want to sync the nearest parent project.
 
@@ -524,9 +526,9 @@ lumberhack --help
 lumberhack -h
 ```
 
-| Flag  | Aliases  | Values  | Description      |
-|-------|----------|---------|------------------|
-|       |          |         | No command flags |
+| Flag  | Aliases  | Values  | Description       |
+|-------|----------|---------|-------------------|
+|       |          |         | No command flags  |
 
 ---
 
@@ -541,9 +543,9 @@ lumberhack --version
 lumberhack -v
 ```
 
-| Flag  | Aliases  | Values  | Description      |
-|-------|----------|---------|------------------|
-|       |          |         | No command flags |
+| Flag  | Aliases  | Values  | Description       |
+|-------|----------|---------|-------------------|
+|       |          |         | No command flags  |
 
 ---
 
@@ -556,13 +558,15 @@ Remove local CLI launchers.
 lumberhack uninstall
 ```
 
-| Flag  | Aliases  | Values  | Description      |
-|-------|----------|---------|------------------|
-|       |          |         | No command flags |
+| Flag  | Aliases  | Values  | Description       |
+|-------|----------|---------|-------------------|
+|       |          |         | No command flags  |
+
+---
 
 ## Project State
 
-```text
+```
 project/
 └── .lumber-hack/
     ├── config.env
