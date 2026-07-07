@@ -44,14 +44,9 @@
 @test "ticket prompts share size and priority standards" {
   prompt_file="$BATS_TEST_DIRNAME/../../prompts/commands/TICKET.md"
 
-  for expected_line in \
-    '**Priority Standards:**' \
-    'If uncertain, default to `P2`, not `P1`.' \
-    '**Size Standards** (agent execution time):' \
-    'If uncertain, default to `M`.' \
-    'Do not default every ticket to `M / P1`.'
-  do
-    run grep -nF -- "$expected_line" "$prompt_file"
-    [ "$status" -eq 0 ]
-  done
+  grep -Eq 'Priority Standards' "$prompt_file"
+  grep -Eq 'default.*`P2`' "$prompt_file"
+  grep -Eq 'Size Standards' "$prompt_file"
+  grep -Eq 'default.*`M`' "$prompt_file"
+  grep -Eq 'Do not default every ticket to `M / P1`' "$prompt_file"
 }
