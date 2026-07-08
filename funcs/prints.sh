@@ -41,6 +41,7 @@ _spinner_enabled() {
 _spinner_start() {
   _spinner_enabled || return 0
   local msg="$1"
+  local frame_width=8
   local frames=(
     "    ||  "
     "|>  ||  "
@@ -49,13 +50,14 @@ _spinner_start() {
     "   [==] "
   )
   printf '\033[?25l' >&2
+  printf '  \033[s%*s  %s ' "$frame_width" "" "$msg" >&2
   (
     local i=0
     while true; do
       if declare -f _color_output_enabled >/dev/null 2>&1 && _color_output_enabled; then
-        printf '\r\033[K  %s%s%s  %s ' "$(_color_code active)" "${frames[$i]}" "$(_color_code reset)" "$msg" >&2
+        printf '\033[u%s%s%s' "$(_color_code active)" "${frames[$i]}" "$(_color_code reset)" >&2
       else
-        printf '\r\033[K  %s  %s ' "${frames[$i]}" "$msg" >&2
+        printf '\033[u%s' "${frames[$i]}" >&2
       fi
       i=$(( (i + 1) % ${#frames[@]} ))
       sleep 0.2

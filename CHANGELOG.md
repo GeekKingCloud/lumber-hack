@@ -13,6 +13,7 @@
 - Changed `lumberhack run` to always start a fresh run; existing runs are resumed only through `lumberhack resume [latest|RUN_ID]`.
 - Made `resume` resume unanswered assessment interviews from the latest run by default, with `--assume` available to let the configured coding agent apply recommended defaults.
 - Added visible parent progress spinners while `run` waits on logged child stages, so long assessment/planning steps no longer look frozen.
+- Reduced interactive spinner flicker by keeping wait messages stable and repainting only the animation frame.
 - Added `VERBOSE_OUTPUT=false` as the default output mode so normal runs show prompts, stage changes, warnings, errors, and summaries while debug loop chatter remains available when requested.
 - Made `run` the documented happy path, with interactive guidance for missing concepts, optional local scan/assess source prompts, and `--scan-from` / `--assess-from` pass-through flags.
 - Replaced the fixed three-round assessment cap with configurable `LUMBERHACK_ASSESS_MAX_ROUNDS` readiness budget. Budget-reached or unvalidated assessments now stop before delegation instead of being treated as ready.
