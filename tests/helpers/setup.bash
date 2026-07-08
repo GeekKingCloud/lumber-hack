@@ -111,6 +111,17 @@ prompt_file="$3"
 output_file="$4"
 prompt="$(cat "$prompt_file")"
 
+prompt_request_file() {
+  awk '
+    /^- Request JSON: `/ {
+      sub(/^- Request JSON: `/, "")
+      sub(/`$/, "")
+      print
+      exit
+    }
+  ' "$prompt_file"
+}
+
 cd "$cwd"
 
 if [[ -n "${SCAN_PROMPT_LOG:-}" ]]; then
@@ -123,7 +134,7 @@ fi
 
 if [[ "$prompt" == *"Task kind: scan"* ]]; then
   if [[ "$prompt" == *'"project_context": "# Project Context'* || "$prompt" == *'Output Contract'* ]]; then
-    request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+    request_file="$(prompt_request_file)"
     refs_json='[]'
     if [[ -n "$request_file" && -f "$request_file" ]]; then
       refs_json=$(jq '[.source_paths[]? | {label:"Test source", kind:(if test("\\.md$") then "document" else "other" end), summary:"Test source material", source_path:.}]' "$request_file")
@@ -159,13 +170,12 @@ SCAN
 fi
 
 if [[ "$prompt" == *"Task kind: source_resolve"* ]]; then
-  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  request_file="$(prompt_request_file)"
   resolved_path=""
   if [[ -n "$request_file" && -f "$request_file" ]]; then
     resolved_path=$(jq -r '
-      .candidate_paths[]
-      | select(test("concept|design|asset|current|architecture"; "i"))
-    ' "$request_file" | head -n 1)
+      first(.candidate_paths[] | select(test("concept|design|asset|current|architecture"; "i"))) // ""
+    ' "$request_file")
   fi
   if [[ -n "$resolved_path" ]]; then
     jq -n --arg path "$resolved_path" '{
@@ -217,7 +227,7 @@ ASSESS_NEEDS_DECISION
 fi
 
 if [[ "$prompt" == *"Task kind: assess_validation"* ]]; then
-  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  request_file="$(prompt_request_file)"
   run_dir=""
   if [[ -n "$request_file" && -f "$request_file" ]]; then
     run_dir=$(jq -r '.run_dir' "$request_file")
@@ -291,7 +301,7 @@ if [[ "$prompt" == *"Task kind: assess_research_context"* ]]; then
 fi
 
 if [[ "$prompt" == *"Task kind: assess_source_context"* ]]; then
-  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  request_file="$(prompt_request_file)"
   refs_json='[]'
   if [[ -n "$request_file" && -f "$request_file" ]]; then
     refs_json=$(jq '[.source_paths[]? | {label:"Test future-state source", kind:"document", summary:"Test future-state material", source_path:.}]' "$request_file")
@@ -305,7 +315,7 @@ if [[ "$prompt" == *"Task kind: assess_source_context"* ]]; then
 fi
 
 if [[ "$prompt" == *"Task kind: slice"* ]]; then
-  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  request_file="$(prompt_request_file)"
   discipline=$(jq -r '.discipline' "$request_file")
   case "$discipline" in
     Architecture|Core)
@@ -379,7 +389,7 @@ REPORT
 fi
 
 if [[ "$prompt" == *"Task kind: ticket"* ]]; then
-  request_file=$(printf '%s\n' "$prompt" | sed -n 's/^- Request JSON: `\(.*\)`$/\1/p' | head -n 1)
+  request_file="$(prompt_request_file)"
   slice_name=$(jq -r '.slice.slice' "$request_file")
   discipline=$(jq -r '.slice.discipline' "$request_file")
   expected_id=$(jq -r '.starting_id' "$request_file")
