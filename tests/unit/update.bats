@@ -184,6 +184,9 @@ EOF
 
 @test "update syncs missing config keys into config.env" {
   cat > "$TEST_PROJECT_DIR/.lumber-hack/config.env" <<'EOF'
+ADAPTER=atoshell
+PIPELINE_TIMEOUT_SCAN=77
+LLM_URL=http://old.example
 EOF
 
   run env \
@@ -192,18 +195,22 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
 
   [ "$status" -eq 0 ]
+  grep -q '^# .lumber-hack/config.env - lumber-hack project configuration$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^# ── Adapters ' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
-  grep -q '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^PIPELINE_TIMEOUT_SCAN=77$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^PIPELINE_TIMEOUT_GENERAL=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
-  grep -q '^ADAPTER=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^ADAPTER="atoshell"$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^VERBOSE_OUTPUT=false$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  ! grep -q 'Added by lumber-hack update' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update reruns idempotently without duplicating synced config keys" {
   cat > "$TEST_PROJECT_DIR/.lumber-hack/config.env" <<'EOF'
+CODING_AGENT=codex
 EOF
 
   run env \
@@ -212,18 +219,16 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  first_added_count=$(grep -c '^# ── Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env" || true)
-
   run env \
     HOME="$UPDATE_HOME" \
     PATH="$MOCK_BIN_DIR:$PATH" \
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  second_added_count=$(grep -c '^# ── Added by lumber-hack update ' "$TEST_PROJECT_DIR/.lumber-hack/config.env" || true)
-  [[ "$first_added_count" -eq "$second_added_count" ]]
+  ! grep -q 'Added by lumber-hack update' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
   [[ "$(grep -c '^CODING_AGENT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
+  grep -q '^CODING_AGENT="codex"$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   [[ "$(grep -c '^VERBOSE_OUTPUT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
 }
 

@@ -109,6 +109,18 @@ _config_parse_value_into() {
   printf -v "$__var_name" '%s' "$rhs"
 }
 
+_config_known_keys_from_defaults() {
+  local line key known_keys=""
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^([A-Z0-9_]+)= ]] || continue
+    key="${BASH_REMATCH[1]}"
+    known_keys+=" $key "
+  done < <(_config_defaults)
+
+  printf '%s\n' "$known_keys"
+}
+
 _load_config_file() {
   local file="$1" line trimmed key rhs value known_keys="" default_line default_key
   [[ -f "$file" ]] || return 0
@@ -260,29 +272,27 @@ _config_remove_stale_provider_keys() {
 
 _sync_config_vars() {
   local file="$1"
-  local line key
-  local missing_lines=()
+  local tmp line trimmed key rhs value known_keys
 
   _config_remove_stale_provider_keys "$file"
 
-  while IFS= read -r line; do
-    [[ "$line" =~ ^[A-Z0-9_]+= ]] || continue
-    key="${line%%=*}"
-    [[ -z "$key" ]] && continue
+  tmp="${file}.tmp.$$"
+  known_keys="$(_config_known_keys_from_defaults)"
+  _config_template > "$tmp"
 
-    if ! _config_file_has_key "$file" "$key"; then
-      missing_lines+=("$line")
-    fi
-  done < <(_config_defaults)
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    _config_trim_into trimmed "$line"
+    [[ -z "$trimmed" || "${trimmed:0:1}" == "#" ]] && continue
+    [[ "$trimmed" =~ ^([A-Z0-9_]+)[[:space:]]*=[[:space:]]*(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}"
+    rhs="${BASH_REMATCH[2]}"
 
-  [[ "${#missing_lines[@]}" -gt 0 ]] || return 0
+    [[ "$known_keys" == *" $key "* ]] || continue
+    _config_parse_value_into value "$rhs" || continue
+    _set_config_var "$tmp" "$key" "$value"
+  done < "$file"
 
-  {
-    printf '\n# ── Added by lumber-hack update ──────────────────────────────────────────────\n'
-    printf '# Missing keys from the current config template. Existing comments and\n'
-    printf '# project-specific values above are preserved.\n'
-    printf '%s\n' "${missing_lines[@]}"
-  } >> "$file"
+  mv "$tmp" "$file"
 }
 
 _escape_env_value() {
