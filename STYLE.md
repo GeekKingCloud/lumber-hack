@@ -188,7 +188,7 @@ done
 - `run` may stop after assessment with a partial status when answers are still needed, and `resume` must resume that interview from the next unanswered question.
 - `development_plan.md` is the canonical planning artifact for assessment findings, questions, answers, and iteration history.
 - `answers.json` is only transient input for non-interactive answering. Partial files must never trigger validation while unanswered questions remain.
-- `spec/spec.md` is a compatibility copy of the current development plan for downstream tools that ingest future-state/spec bundles. Do not make downstream lumber-hack stages depend on it while `development_plan.md` remains canonical.
+- `spec/spec.md` mirrors the current development plan for downstream tools that ingest future-state/spec bundles. Do not make downstream lumber-hack stages depend on it while `development_plan.md` remains canonical.
 - `run --skip` is artifact-aware and accepts comma-separated and space-separated stage names after a single `--skip`.
 - `ticket` writes the provisional queue to `unapproved_tickets.json`.
 - `realign` is the single semantic approval gate before apply and writes the final `tickets.json`.

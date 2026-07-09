@@ -100,7 +100,6 @@ teardown() {
   grep -q 'pull --ff-only$' "$git_log"
   [[ "$(cat "$git_rev_parse_count")" == "2" ]]
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
-  ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update records CLI changes when git pull advances HEAD" {
@@ -139,10 +138,9 @@ teardown() {
   [[ "$output" == *'Automatic update is available only for git checkout installs.'* ]]
   [[ "$output" == *'Re-run manually: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash'* ]]
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
-  ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
-@test "update detects package installs before legacy checkout paths" {
+@test "update detects package installs before checkout paths" {
   mkdir -p "$UPDATE_HOME/lumber-hack/.git"
   printf '{"name":"stale-checkout"}\n' > "$UPDATE_HOME/lumber-hack/package.json"
   printf '{"name":"lumber-hack"}\n' > "$LUMBERHACK_DIR/package.json"
@@ -157,7 +155,6 @@ teardown() {
   [[ "$output" == *"package-manager install"* ]]
   [[ "$output" == *"npm update -g lumber-hack"* ]]
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
-  ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update warning does not depend on curl availability" {
@@ -186,7 +183,7 @@ EOF
   cat > "$TEST_PROJECT_DIR/.lumber-hack/config.env" <<'EOF'
 ADAPTER=atoshell
 PIPELINE_TIMEOUT_SCAN=77
-LLM_URL=http://old.example
+UNKNOWN_CONFIG_KEY=ignored
 EOF
 
   run env \
@@ -204,7 +201,7 @@ EOF
   grep -q '^ADAPTER="atoshell"$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   grep -q '^VERBOSE_OUTPUT=false$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
-  ! grep -q 'LLM' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  ! grep -q 'UNKNOWN_CONFIG_KEY' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
   ! grep -q 'Added by lumber-hack update' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 

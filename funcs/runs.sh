@@ -13,46 +13,6 @@ LH_RUN_LOCK_FILE=""
 LH_RUN_LOCK_OWNER_PID=""
 LH_RUN_LOCKED_RUN_ID=""
 
-# ── Run Artifact Migration ────────────────────────────────────────────────────
-# V1 uses underscore names for generated Markdown artifacts. These helpers keep
-# existing pre-v1 run folders usable while ensuring new paths are canonical.
-_run_artifact_canonical_name() {
-  case "${1:-}" in
-    project-context.md) printf 'project_context.md' ;;
-    development-plan.md) printf 'development_plan.md' ;;
-    execution-memory.md) printf 'execution_memory.md' ;;
-    *) printf '%s' "${1:-}" ;;
-  esac
-}
-
-_migrate_run_artifacts() {
-  local run_dir="${1:-}"
-  local old_name=""
-  local new_name=""
-
-  [[ -n "$run_dir" && -d "$run_dir" ]] || return 0
-
-  for old_name in project-context.md development-plan.md execution-memory.md; do
-    new_name="$(_run_artifact_canonical_name "$old_name")"
-    if [[ -f "${run_dir}/${old_name}" ]]; then
-      if [[ ! -e "${run_dir}/${new_name}" ]]; then
-        mv "${run_dir}/${old_name}" "${run_dir}/${new_name}"
-      else
-        rm -f "${run_dir}/${old_name}"
-      fi
-    fi
-  done
-}
-
-_migrate_all_run_artifacts() {
-  local run_dir=""
-
-  [[ -d "${RUNS_DIR:-}" ]] || return 0
-  for run_dir in "${RUNS_DIR}"/[0-9][0-9][0-9]; do
-    [[ -d "$run_dir" ]] || continue
-    _migrate_run_artifacts "$run_dir"
-  done
-}
 # ── Run ID generation ─────────────────────────────────────────────────────────
 # Existing and aborted run IDs both reserve their number so retries never reuse
 # a run ID that already appeared in user-visible history.
@@ -288,7 +248,6 @@ _setup_run() {
   
   # Create run directory
   mkdir -p "${RUN_DIR}"
-  _migrate_run_artifacts "$RUN_DIR"
   
   # Create initial meta.json with metadata
   cat > "${RUN_DIR}/meta.json" <<EOF
@@ -389,7 +348,6 @@ _select_run() {
       ;;
   esac
 
-  _migrate_run_artifacts "$RUN_DIR"
   export RUN_ID
   export RUN_DIR
 }
@@ -419,8 +377,6 @@ _get_run_file() {
   local filename="$1"
   local run_id="${2:-}"
 
-  filename="$(_run_artifact_canonical_name "$filename")"
-
   if [[ -n "$run_id" ]]; then
     printf '%s\n' "${RUNS_DIR}/${run_id}/${filename}"
   elif [[ -n "${RUN_DIR:-}" ]]; then
@@ -443,9 +399,7 @@ _require_run_file() {
   local producer_cmd="$2"
   local path
 
-  _migrate_run_artifacts "$RUN_DIR"
   path=$(_get_run_file "$filename")
-  filename="$(_run_artifact_canonical_name "$filename")"
   if [[ ! -f "$path" ]]; then
     _error "Missing ${filename} in run ${RUN_ID}. Run: ${producer_cmd}"
   fi

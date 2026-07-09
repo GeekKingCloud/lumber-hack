@@ -50,7 +50,7 @@ json_output() {
 }
 
 @test "realign removes stale warning artifacts after a clean approval" {
-  printf '[{"kind":"stale","summary":"old warning","details":"obsolete"}]\n' > .lumber-hack/runs/001/realign-flags.json
+  printf '[{"kind":"stale","summary":"old warning","details":"superseded"}]\n' > .lumber-hack/runs/001/realign-flags.json
   printf '# Realign Flags\n\n- stale warning\n' > .lumber-hack/runs/001/realign-flags.md
 
   run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json

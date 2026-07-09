@@ -118,7 +118,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/realign_heuristics.bats` owns deterministic realign repair and flag heuristics.
 - `tests/unit/realign.bats` owns realign command behavior, review output, approval gates, and final queue writing.
 - `tests/unit/run.bats` owns guided pipeline control, skip/resume behavior, source routing, and run JSON summaries.
-- `tests/unit/runs.bats` owns run id allocation, latest-run resolution, artifact migration, and run directory helpers.
+- `tests/unit/runs.bats` owns run id allocation, latest-run resolution, and run directory helpers.
 - `tests/unit/scan_context.bats` owns scan source context preservation, reference indexing, and scan prompt inputs.
 - `tests/unit/scan.bats` owns scan command behavior, project context updates, metadata, and JSON output.
 - `tests/unit/slice.bats` owns slice generation, discipline filters, repair loops, and slice flags.
@@ -126,7 +126,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/ticket.bats` owns draft ticket generation, filters, repair loops, and ticket contract failures.
 - `tests/unit/tickets.bats` owns ticket schema validation, canonicalization, and merge helpers.
 - `tests/unit/uninstall.bats` owns uninstall cleanup and wrapper removal.
-- `tests/unit/update.bats` owns self-update guidance, project sync, config key migration, and runtime layout migration.
+- `tests/unit/update.bats` owns self-update guidance, project sync, and config template refresh.
 - `tests/unit/adapters/coding_agents/claude/claude.bats` owns Claude coding-agent adapter command construction.
 - `tests/unit/adapters/coding_agents/codex/codex.bats` owns Codex coding-agent adapter command construction.
 - `tests/unit/adapters/ticket_managers/atoshell/atoshell.bats` owns Atoshell ticket-manager adapter import/export behavior.

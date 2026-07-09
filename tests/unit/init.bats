@@ -66,7 +66,6 @@ teardown() {
   grep -q '^ADAPTER=$' .lumber-hack/config.env
   grep -q '^CODING_AGENT=$' .lumber-hack/config.env
   grep -q '^VERBOSE_OUTPUT=false$' .lumber-hack/config.env
-  ! grep -q 'LLM' .lumber-hack/config.env
   grep -qF '.lumber-hack/config.env' .gitignore
 }
 
@@ -118,7 +117,6 @@ EOF
   [ "$status" -eq 0 ]
   grep -q '^ADAPTER="test_ticket_manager"$' .lumber-hack/config.env
   grep -q '^CODING_AGENT=$' .lumber-hack/config.env
-  ! grep -q 'LLM' .lumber-hack/config.env
   [[ "$(grep -c '^\.lumber-hack/config\.env$' .gitignore)" == "1" ]]
   [[ -f ".lumber-hack/runs/007/marker.txt" ]]
   grep -q 'pull --ff-only$' "$git_log"

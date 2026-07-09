@@ -255,26 +255,9 @@ _config_file_has_key() {
   return 1
 }
 
-_config_remove_stale_provider_keys() {
-  local file="$1"
-  local tmp
-
-  [[ -f "$file" ]] || return 0
-  tmp=$(mktemp)
-  awk '
-    /^# ── LLM settings/ { skip = 1; next }
-    skip && /^# Maximum assessment interview rounds/ { skip = 0 }
-    skip { next }
-    /^[#[:space:]]*(LLM_URL|LLM_MODEL|LLM_API_KEY|LUMBERHACK_LLM_TIMEOUT|LUMBERHACK_LLM_DELAY)[[:space:]]*=/ { next }
-    { print }
-  ' "$file" > "$tmp" && mv "$tmp" "$file"
-}
-
 _sync_config_vars() {
   local file="$1"
   local tmp line trimmed key rhs value known_keys
-
-  _config_remove_stale_provider_keys "$file"
 
   tmp="${file}.tmp.$$"
   known_keys="$(_config_known_keys_from_defaults)"

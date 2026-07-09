@@ -340,7 +340,7 @@ EOF
   [[ ! -f "$run_dir/spec/delivery-target.json" ]]
 }
 
-@test "_delivery_target_require_validated can regenerate from a legacy validated plan" {
+@test "_delivery_target_require_validated can rebuild from a validated plan" {
   run_dir="$TEST_PROJECT_DIR/.lumber-hack/runs/001"
   mkdir -p "$run_dir"
   export RUN_ID=001

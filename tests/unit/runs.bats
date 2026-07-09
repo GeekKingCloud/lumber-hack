@@ -180,30 +180,6 @@ teardown() {
   [[ -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock/owner" ]]
 }
 
-@test "run artifact helpers canonicalize legacy Markdown names" {
-  _setup_run > /dev/null 2>&1
-  printf 'legacy\n' > "${RUN_DIR}/project-context.md"
-
-  run _get_run_file "project-context.md"
-  [ "$status" -eq 0 ]
-  [[ "$output" == */runs/001/project_context.md ]]
-
-  _migrate_run_artifacts "$RUN_DIR"
-  [[ ! -f "${RUN_DIR}/project-context.md" ]]
-  [[ "$(cat "${RUN_DIR}/project_context.md")" == "legacy" ]]
-}
-
-@test "run artifact migration removes stale legacy Markdown names when canonical files exist" {
-  _setup_run > /dev/null 2>&1
-  printf 'current\n' > "${RUN_DIR}/project_context.md"
-  printf 'stale\n' > "${RUN_DIR}/project-context.md"
-
-  _migrate_run_artifacts "$RUN_DIR"
-
-  [[ ! -f "${RUN_DIR}/project-context.md" ]]
-  [[ "$(cat "${RUN_DIR}/project_context.md")" == "current" ]]
-}
-
 @test "_require_run_file returns an existing run artifact path" {
   _setup_run > /dev/null 2>&1
   printf 'hello\n' > "${RUN_DIR}/development_plan.md"

@@ -203,16 +203,16 @@ _shared_project_context_references_index_file() {
 }
 
 _shared_project_context_current_file() {
-  local legacy_file analysis_file
-  legacy_file="$(_shared_project_context_file)"
+  local flat_file analysis_file
+  flat_file="$(_shared_project_context_file)"
   analysis_file="$(_shared_project_context_analysis_file)"
 
-  if [[ -s "$legacy_file" && ( ! -s "$analysis_file" || "$legacy_file" -nt "$analysis_file" ) ]]; then
-    printf '%s\n' "$legacy_file"
+  if [[ -s "$flat_file" && ( ! -s "$analysis_file" || "$flat_file" -nt "$analysis_file" ) ]]; then
+    printf '%s\n' "$flat_file"
   elif [[ -s "$analysis_file" ]]; then
     printf '%s\n' "$analysis_file"
   else
-    printf '%s\n' "$legacy_file"
+    printf '%s\n' "$flat_file"
   fi
 }
 

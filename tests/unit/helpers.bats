@@ -217,7 +217,6 @@ EOF
   [[ "$result" == *"VERBOSE_OUTPUT=false"* ]]
   [[ "$result" == *"LUMBERHACK_ASSESS_MAX_ROUNDS=8"* ]]
   [[ "$result" == *"PIPELINE_WRAPUP_TIMEOUT_SECONDS=120"* ]]
-  [[ "$result" != *"LLM"* ]]
 }
 
 @test "_config_template matches shipped example config layout" {
@@ -245,7 +244,6 @@ EOF
   grep -q '^CODING_AGENT=$' "$target"
   grep -q '^VERBOSE_OUTPUT=false$' "$target"
   grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=8$' "$target"
-  ! grep -q 'LLM' "$target"
 }
 
 @test "_set_config_var: writes numeric values bare and strings quoted" {
