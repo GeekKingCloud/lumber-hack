@@ -227,18 +227,8 @@ _ensure_config() {
   local file="$1"
 
   if [[ ! -s "$file" ]]; then
-    local tmpl="$LUMBERHACK_DIR/.lumber-hack.example/config.env"
-    local used_template=false
-
-    if [[ -f "$tmpl" ]]; then
-      cp "$tmpl" "$file"
-      used_template=true
-    fi
-
-    if ! $used_template; then
-      _config_template > "$file"
-      return 0
-    fi
+    _config_template > "$file"
+    return 0
   fi
 
   _sync_config_vars "$file"

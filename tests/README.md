@@ -103,7 +103,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/execution_context.bats` owns generated execution memory and downstream planning context.
 - `tests/unit/fixtures.bats` owns fixture shape, provenance markers, and fixture refresh assumptions.
 - `tests/unit/helpers.bats` owns bootstrap helpers, config loading, path resolution, and shared error handling.
-- `tests/unit/init.bats` owns project initialization, example config seeding, and `.gitignore` setup.
+- `tests/unit/init.bats` owns project initialization, generated config creation, and `.gitignore` setup.
 - `tests/unit/install.bats` owns installer wrappers, command aliases, and install-path behavior.
 - `tests/unit/json_extract.bats` owns neutral JSON extraction from coding-agent output.
 - `tests/unit/lumber-hack.bats` owns dispatcher help, aliases, version output, menu dispatch, and command routing.

@@ -230,7 +230,7 @@ EOF
   diff -u <(printf '%s\n' "$result") "$example"
 }
 
-@test "_ensure_config: fallback without template uses designed config" {
+@test "_ensure_config creates missing config from generated template" {
   fake_root="$(mktemp -d)"
   target="$TEST_PROJECT_DIR/fallback-config.env"
   original_lumberhack_dir="$LUMBERHACK_DIR"

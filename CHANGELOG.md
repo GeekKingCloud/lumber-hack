@@ -20,7 +20,7 @@
 - Split command documentation into main commands (`run`, `check`, `cancel`) and advanced stage commands for recovery or deliberate manual control.
 - Added lumber-hack command aliases in simple/lumber/cyberpunk groups, including `ticket` as the canonical ticket-generation command with `tag` and `map` aliases.
 - Renamed ticket generation to the canonical `ticket` command, including `ticket-*` run artifacts and status fields.
-- Renamed generated run Markdown artifacts to underscore names (`project_context.md`, `development_plan.md`, and `execution_memory.md`) and added update-time migration for older run folders.
+- Renamed generated run Markdown artifacts to underscore names (`project_context.md`, `development_plan.md`, and `execution_memory.md`).
 - Added `scan_metadata.json` as structured current-state evidence from `scan`, with fixtures and examples mirroring the generated artifact set.
 - Added repeatable `scan --from PATH` / `--form PATH` source ingestion for files and folders, with copied current-state references under each run's `project-context/` bundle.
 - Added repeatable `assess --from PATH` / `--form PATH` future-state source ingestion for files and folders, with coding-agent source summaries and copied references under each run's `spec/` bundle.

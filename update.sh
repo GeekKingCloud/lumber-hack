@@ -101,7 +101,6 @@ _load_config "$project_root"
 
 # Ensure all data folders exist (creates any missing ones)
 _ensure_dirs
-_migrate_all_run_artifacts
 _outf '  [OK]  .lumber-hack/\n'
 
 # Ensure config file exists (creates from template if missing)
