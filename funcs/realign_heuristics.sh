@@ -367,9 +367,9 @@ _realign_timing_risk_recommendations() {
         if ($text | test("(search|filter|sort|browse|list|discover|lookup|query)")) then "discovery" else empty end,
         if ($text | test("(view|display|visual|dashboard|report|chart|table|screen|page)")) then "display" else empty end,
         if ($text | test("(create|edit|update|modify|configure|manage|compose|author|approve|workflow)")) then "mutation" else empty end,
-        if ($text | test("(run|execute|process|calculate|transform|sync|integrat|generate|orchestrat|pipeline|job|worker)")) then "processing" else empty end,
+        if ($text | test("(run|execute|process|calculate|transform|sync|integrat|generate|orchestrat|pipeline|job|worker|preview|playback|trigger)")) then "processing" else empty end,
         if ($text | test("(review|test|verify|validate|audit|inspect|simulate)")) then "validation" else empty end,
-        if ($text | test("(save|publish|deploy|release|deliver|archive|download|output)")) then "delivery" else empty end
+        if ($text | test("(save|publish|deploy|release|deliver|archive|download|output|export)")) then "delivery" else empty end
       ] | unique;
 
     def has_ui_surface_terms($text):
@@ -419,7 +419,7 @@ _realign_timing_risk_recommendations() {
       | (size_rank($ticket.size)) as $current_rank
       | if (
           (($workflow_markers | length) >= 2)
-          and ($workflow_scope_text | test("(multiple (workflow|endpoints?|surfaces?|screens?|views?|commands?)|shared[^\\n.]{0,80}(screen|view|ui|control|workflow)|same screen|same view|end-to-end|(combines|both)[^\\n.]{0,80}(workflow|endpoints?|screens?|views?|commands?))"))
+          and ($workflow_scope_text | test("(multiple (workflow|endpoints?|surfaces?|screens?|views?|commands?)|shared[^\\n.]{0,80}(screen|view|ui|control|workflow)|same (screen|view|interface)|end-to-end|(combines|both)[^\\n.]{0,80}(workflow|endpoints?|screens?|views?|commands?)|(preview|playback)[^\\n.]{0,120}\\band\\b[^\\n.]{0,120}export|export[^\\n.]{0,120}\\band\\b[^\\n.]{0,120}(preview|playback))"))
           and ($workflow_scope_text | test("(\\bcontrols?\\b|\\bui\\b|\\bwindow\\b|\\bdialog\\b|\\bworkflow\\b|\\bscreen\\b|\\bview\\b|\\bwire\\b|\\bconnect\\b)"))
           and (($workflow_scope_text | test("(do not|keep).*?(workflow|endpoints?|screens?|views?|wire|wiring|connect).*?out of this ticket")) | not)
         ) then
@@ -562,6 +562,30 @@ _realign_limited_edit_issues() {
         and (((.reason // "") | test("Verification Contract|Execution Policy|replay|Split this ticket|missing ticket|backing workflow"; "i")) | not)
       );
 
+    def ticket_context_text($ticket):
+      (
+        (
+          try (($ticket.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
+          catch ""
+        ) // ""
+      );
+
+    def ticket_scope_identity($ticket):
+      (if (
+        (($ticket.disciplines // null) | type) == "array"
+        and all($ticket.disciplines[]; type == "string")
+      ) then
+        ($ticket.disciplines | map(ascii_downcase) | sort | join(","))
+      else
+        ""
+      end) as $disciplines
+      | (ticket_context_text($ticket) | ascii_downcase | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "")) as $context
+      | if (($disciplines | length) > 0 and ($context | length) > 0) then
+          $disciplines + "|" + $context
+        else
+          ""
+        end;
+
     ($draft[0] // []) as $draft_queue
     | ($candidate[0] // []) as $candidate_queue
     | ($findings[0].tickets_to_tweak // []) as $tweaks
@@ -570,15 +594,30 @@ _realign_limited_edit_issues() {
         | select(limited_edit_finding)
         | . as $tweak
         | .id as $id
-        | ([$draft_queue[] | select(.id == $id)][0] // null) as $before
-        | ([$candidate_queue[] | select(.id == $id)][0] // null) as $after
+        | ([$draft_queue[] | select(.id == $id)][0] // null) as $id_before
+        | (($tweak.scope_identity // "") as $recorded_scope
+           | if ($recorded_scope | length) > 0 then $recorded_scope else ticket_scope_identity($id_before) end) as $scope_identity
+        | ([$draft_queue[] | select(ticket_scope_identity(.) == $scope_identity)]) as $draft_scope_matches
+        | ([$candidate_queue[] | select(ticket_scope_identity(.) == $scope_identity)]) as $candidate_scope_matches
+        | (if (($scope_identity | length) > 0 and ($draft_scope_matches | length) == 1) then
+             $draft_scope_matches[0]
+           else
+             $id_before
+           end) as $before
+        | (if (($scope_identity | length) > 0 and ($candidate_scope_matches | length) == 1) then
+             $candidate_scope_matches[0]
+           elif ($scope_identity | length) == 0 then
+             ([$candidate_queue[] | select(.id == $id)][0] // null)
+           else
+             null
+           end) as $after
         | if $before == null then
             empty
           elif $after == null then
             "Ticket #\($id) was removed even though its findings permit only size, dependency, or dependency-gate edits."
           elif (($tweak.size_only // false) == true and ($after.size != $before.size and $after.size != ($tweak.new_size // ""))) then
             "Ticket #\($id) changed size outside its allowed draft or deterministic target size."
-          elif (($before | del(.size, .dependencies, .description)) != ($after | del(.size, .dependencies, .description))) then
+          elif (($before | del(.id, .size, .dependencies, .description)) != ($after | del(.id, .size, .dependencies, .description))) then
             "Ticket #\($id) changed fields outside its allowed size, dependency, or dependency-gate edit budget."
           elif (($before.description | without_dependency_gates) != ($after.description | without_dependency_gates)) then
             "Ticket #\($id) changed description content outside ## Dependency Gates despite a limited edit budget."

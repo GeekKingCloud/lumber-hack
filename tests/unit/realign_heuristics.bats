@@ -459,6 +459,25 @@ EOF
   [[ "$output" == *"outside its allowed draft or deterministic target size"* ]]
 }
 
+@test "_realign_limited_edit_issues follows a unique scope after ticket IDs shift" {
+  draft_file="$TEST_PROJECT_DIR/draft-shift.json"
+  candidate_file="$TEST_PROJECT_DIR/candidate-shift.json"
+  cat > "$draft_file" <<'EOF'
+[{"id":1,"title":"Build Export Controls","description":"## Project Context\nTrackShift.\n\n## Ticket Context\nWire export controls to the controller.\n\n## Acceptance Criteria\n- Export works.\n\n## Local Verification\n- Run focused export tests.","disciplines":["Frontend"],"type":"Feature","size":"M","priority":"P1","dependencies":[]}]
+EOF
+  cat > "$candidate_file" <<'EOF'
+[{"id":1,"title":"Write Asset Notes","description":"","disciplines":["Research"],"type":"Task","size":"S","priority":"P2","dependencies":[]},{"id":2,"title":"Build Export Controls","description":"## Project Context\nTrackShift.\n\n## Ticket Context\nWire export controls to the controller.\n\n## Acceptance Criteria\n- Export works.\n\n## Local Verification\n- Run focused export tests.","disciplines":["Frontend"],"type":"Feature","size":"L","priority":"P1","dependencies":[]}]
+EOF
+  findings='{"tickets_to_tweak":[{"id":1,"scope_identity":"frontend|wire export controls to the controller.","reason":"Increase size from M to L.","size_only":true,"new_size":"L"}]}'
+
+  run bash -lc '
+    source "'"$LUMBERHACK_DIR"'/funcs/helpers.sh"
+    _realign_limited_edit_issues "$1" "$2" "$3"
+  ' _ "$draft_file" "$candidate_file" "$findings"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 @test "_realign_apply_size_only_repairs follows uniquely reordered scope through a title rename" {
   cat > .lumber-hack/runs/001/tickets.json <<'EOF'
 [
