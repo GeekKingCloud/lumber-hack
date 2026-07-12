@@ -1525,8 +1525,11 @@ _slice_flag_groups_for_json() {
     def slice_text($item):
       (($item.slice // "") | ascii_downcase);
 
+    def raw_scope_text($item):
+      ((($item.slice // "") + "\n" + ($item.context // "")) | ascii_downcase);
+
     def scope_text($item):
-      ((($item.slice // "") + "\n" + ($item.context // "")) | owned_scope_text(.));
+      (raw_scope_text($item) | owned_scope_text(.));
 
     def workflow_markers($item):
       [
@@ -1549,7 +1552,7 @@ _slice_flag_groups_for_json() {
     def has_owned_runtime_integration($item):
       (
         scope_text($item)
-        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|own))")
+        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|trigger|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|trigger|own))")
       );
 
     def has_ui_runtime_mix($item):
@@ -1566,7 +1569,7 @@ _slice_flag_groups_for_json() {
       | . as $item
       | (workflow_markers($item)) as $markers
       | select(
-          ((scope_text($item) | test("combines|both|multiple|shared|same screen|same view|end-to-end|\\band\\b")))
+          ((raw_scope_text($item) | test("combines|both|multiple|shared|same screen|same view|end-to-end|\\band\\b")))
           and (($markers | length) >= 2)
         )
       | {
@@ -1643,7 +1646,7 @@ _ticket_timing_risk_flags_json() {
     def has_owned_runtime_integration:
       (
         scope_text
-        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|own))")
+        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|trigger|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|trigger|own))")
       );
 
     def has_ui_runtime_mix:
@@ -1662,7 +1665,7 @@ _ticket_timing_risk_flags_json() {
       );
 
     ([
-      if has_ui_runtime_mix then "user-facing UI plus explicit controller or service integration" else empty end,
+      if has_ui_runtime_mix then "user-facing UI plus explicit runtime integration" else empty end,
       if has_async_or_status then "explicit asynchronous lifecycle handling" else empty end,
       if has_external_process_and_tests then "external-process orchestration plus its verification harness" else empty end
     ] | unique) as $reasons

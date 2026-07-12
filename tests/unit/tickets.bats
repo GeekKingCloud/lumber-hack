@@ -46,7 +46,7 @@ teardown() {
   }'
   [ "$status" -eq 0 ]
   [[ "$(echo "$output" | jq 'length')" -eq 1 ]]
-  [[ "$(echo "$output" | jq -r '.[0].details')" == *"user-facing UI plus explicit controller or service integration"* ]]
+  [[ "$(echo "$output" | jq -r '.[0].details')" == *"user-facing UI plus explicit runtime integration"* ]]
   [[ "$(echo "$output" | jq -r '.[0].details')" == *"explicit asynchronous lifecycle handling"* ]]
 }
 
@@ -94,7 +94,7 @@ teardown() {
   }'
   [ "$status" -eq 0 ]
   [[ "$(echo "$output" | jq 'length')" -eq 1 ]]
-  [[ "$(echo "$output" | jq -r '.[0].details')" == *"user-facing UI plus explicit controller or service integration"* ]]
+  [[ "$(echo "$output" | jq -r '.[0].details')" == *"user-facing UI plus explicit runtime integration"* ]]
   [[ "$(echo "$output" | jq -r '.[0].details')" != *"external-process orchestration"* ]]
 }
 

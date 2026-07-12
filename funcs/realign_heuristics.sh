@@ -381,7 +381,7 @@ _realign_timing_risk_recommendations() {
     def has_owned_runtime_integration($text):
       (
         $text
-        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|own))")
+        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|trigger|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|trigger|own))")
       );
 
     def timing_reasons($text):
@@ -390,7 +390,7 @@ _realign_timing_risk_recommendations() {
           has_ui_surface_terms($text)
           and has_owned_runtime_integration($text)
         ) then
-          "it owns user-facing UI plus explicit controller or service integration"
+          "it owns user-facing UI plus explicit runtime integration"
         else
           empty
         end,

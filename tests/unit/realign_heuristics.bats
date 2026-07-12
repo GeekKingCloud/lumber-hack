@@ -365,7 +365,7 @@ EOF
   '
   [ "$status" -eq 0 ]
   [[ "$(echo "$output" | jq -r '.tickets_to_tweak[] | select(.id == 1).new_size')" == "L" ]]
-  [[ "$(echo "$output" | jq -r '.tickets_to_tweak[] | select(.id == 1).reason')" == *"user-facing UI plus explicit controller or service integration"* ]]
+  [[ "$(echo "$output" | jq -r '.tickets_to_tweak[] | select(.id == 1).reason')" == *"user-facing UI plus explicit runtime integration"* ]]
   [[ "$(echo "$output" | jq -r '.tickets_to_tweak[] | select(.id == 1).reason')" != *"external-process orchestration"* ]]
 }
 
