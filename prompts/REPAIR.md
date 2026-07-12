@@ -12,6 +12,7 @@ Requirements:
   - non-canonical disciplines
   - vague catch-all tickets
   - obvious architecture drift against the project context
+  - redundant proof obligations without distinct behavior, proof layers, or target runtimes
 - Do not add broad missing work. If the draft queue appears to have a large scope gap, leave the queue as intact as possible and report the concern instead of inventing tickets.
 - Do not broaden scope just because you can imagine a nicer queue.
 - Preserve IDs, intent, titles, and wording where possible.
@@ -22,7 +23,20 @@ Requirements:
   - `## Ticket Context`
   - `## Acceptance Criteria`
   - `## Local Verification`
+  - `## Verification Contract`, `## Execution Policy`, and `## Dependency Gates` only when repairing a concrete proof-contract, proof-ownership, execution-policy, or dependency-gate defect
   - do not expand or change ticket ownership beyond the selected slice.
+- Treat the concrete findings for each ticket as its edit budget. When a ticket's
+  findings request only a size, dependency, or dependency-gate repair, change
+  only `size`, `dependencies`, or `## Dependency Gates` as applicable; keep its
+  title, discipline, type, context, acceptance criteria, local verification,
+  verification contract, and execution policy byte-for-byte unchanged.
+- Never copy or substitute `## Local Verification`, `## Verification Contract`,
+  acceptance criteria, or discipline ownership from another ticket. Proof text
+  must remain aligned with the same ticket's title and `## Ticket Context`.
+- Before returning, compare every final ticket with its draft counterpart. Restore
+  any field or description section that changed without a concrete supplied
+  finding, and verify that the report names every remaining material field or
+  section change rather than describing a narrower patch than was written.
 - Keep the final queue valid JSON using the normal ticket schema.
 - Preserve the exact ticket object schema for every ticket, whether untouched, tweaked, or newly added:
   - `id`: sequential number
@@ -58,6 +72,18 @@ Requirements:
   - `- Proof Auto-Repair Attempts: 1`
 - When `## Dependency Gates` is present, preserve bullets in exactly this shape:
   - `- <ticket id>: implementation_complete|fully_complete`
+- Review verification ownership across the complete draft queue before approving it:
+  - Every implementation ticket may keep focused local checks for the behavior it changes.
+  - Cheap regression commands may repeat when rerunning them is useful, including shared commands such as `npm test`.
+  - Preserve repeated proof when a later ticket changes the previously proved behavior, exercises a different proof layer, covers another target runtime, owns a distinct integration boundary, or promotes provisional evidence to final acceptance, packaging, or migration proof.
+  - For expensive browser, device, OS, hardware, live-service, end-to-end, or other target-runtime proof, prefer one primary owner for the same behavior and environment.
+  - Compare proof obligations by the behavior and evidence they cover, not merely by identical command text or similar wording.
+- Treat supplied `overlap` ticket flags as mandatory review inputs, not optional commentary. Validate each flag against the current queue, then either:
+  - confirm the overlap, minimally consolidate or remove the redundant obligation, and identify the remaining primary owner;
+  - preserve the repetition because it produces distinct evidence under the legitimate re-proof cases above, and state that specific reason in the realign report; or
+  - leave the queue unchanged when the flag is stale or unsupported by the current queue, and state why in the realign report.
+- When repairing redundant proof, prefer removing or narrowing duplicate acceptance and verification bullets. Remove a whole ticket only when it has no unique implementation, behavior, environment, or evidence ownership left; then repair IDs and dependencies according to the normal queue contract.
+- Do not merge independent implementation scope, strip focused ticket-local checks, or prohibit repeated verification categorically just to reduce the proof count.
 - If a ticket title or body promises live platform behavior, do not keep or introduce `Completion Mode: replay_allowed`.
 - Do not introduce backend, service, API, or server wording into ticket context or acceptance criteria unless the project truly includes backend work.
 - For local-first or proof-of-concept MVPs, do not add standalone QA, test-harness, CI/CD, or release-pipeline tickets unless the project context explicitly puts that hardening work in scope.
@@ -74,4 +100,6 @@ Return only a concise Markdown realign report that includes:
 - whether `tickets.json` was updated
 - whether the draft queue was approved unchanged or patched
 - what tickets were materially added, removed, or tweaked
+- the exact fields or description sections changed for every tweaked ticket
+- how each supplied `overlap` flag was resolved or why its repeated proof was retained
 - any remaining blockers if you could not safely produce an approved queue

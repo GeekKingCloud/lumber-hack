@@ -278,7 +278,7 @@ _build_ticket_user_prompt() {
     printf 'Choose the smallest honest size for the downstream implementation work. These size bands describe ticket execution scope, not lumber-hack command runtimes.\n'
     printf 'Do not undersize work just to make the queue look tidy. Equal sizes or priorities are valid when they are genuinely warranted.\n'
     printf 'If slice flags call out overlap or scope risk for this area, keep the ticket tightly scoped to the selected slice instead of absorbing neighboring workflow endpoints.\n'
-    printf 'If slice flags or execution memory call out timing risk for similar work, bias the ticket size upward or split the work rather than forcing it into a narrow size tier.\n'
+    printf 'If slice flags or execution memory call out timing risk, bias size upward only when the selected ticket actually owns that complexity; otherwise preserve the smallest honest size for its unique scope.\n'
     if [[ -n "$retry_feedback" ]]; then
       printf 'The previous attempt violated the ticket contract. Fix every issue listed above and return a corrected JSON object only with top-level `ticket` and `flags` fields.\n'
     fi

@@ -110,7 +110,7 @@ lumberhack cancel --json
 
 `delegate`, `slice`, and `ticket` consume `project_context.md`, `development_plan.md`, and generated support context.
 
-`realign` performs only minimal ticket repairs. Serious unresolved concerns are written to `realign-flags.json` and `realign-flags.md` and printed as warnings.
+`ticket` instructs the agent to prefer one primary owner for each expensive proof surface across the complete slice plan while preserving narrow ticket-local verification, cheap regression reruns, and justified re-proof. `realign` performs only minimal ticket repairs, attempting queue-wide consolidation of redundant expensive proof or flagging unresolved overlap, plus a single timing-size correction from the draft estimate bounded to one tier and capped at `L`. Serious unresolved concerns are written to `realign-flags.json` and `realign-flags.md` and printed as warnings.
 
 `apply` uses only `ADAPTER` from `.lumber-hack/config.env`.
 

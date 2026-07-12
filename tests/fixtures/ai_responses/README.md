@@ -49,6 +49,14 @@ part of the live refresh promise:
   the test coding-agent realign patch path.
 - `tickets-pre-realign.json`: the draft queue used to exercise realign repair
   behavior before approval.
+- `tickets-proof-overlap.json`, `tickets-proof-owned.json`, and
+  `ticket-flags-proof-overlap.json`: the redundant-proof draft, minimally
+  consolidated approval, and overlap finding used by realign ownership tests.
+- `tickets-proof-reproof.json` and `ticket-flags-proof-reproof.json`: a queue
+  and mandatory-review findings that retain justified re-proof for changed
+  behavior, proof layers, devices, packaging, migration, and cheap regressions.
+- `ticket-flags-stale-overlap.json`: an obsolete unsupported overlap finding
+  used to prove realign can reject stale evidence without changing the queue.
 
 If one of these files changes, update it with the test path it supports in
 mind. Do not imply it came from the current live regenerated run.

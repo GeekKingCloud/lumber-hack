@@ -421,6 +421,8 @@ Aliases: `tag`, `map`
 
 Convert approved slices into provisional tickets.
 
+`ticket` compares each selected slice with the complete slice plan and earlier tickets before assigning verification. Expensive target-runtime proof gets one primary owner by default, while cheap regression reruns and justified re-proof for changed behavior, distinct layers, or distinct runtimes remain allowed. Redundant proof that cannot be resolved inside the one-ticket-per-slice contract is recorded as an `overlap` flag for `realign`.
+
 ```bash
 lumberhack ticket --json
 lumberhack ticket --run latest --discipline Frontend --slice "Main menu" --json
@@ -458,7 +460,7 @@ lumberhack realign --json
 | `--json`   |          |                   | Emit the realign summary as JSON              |
 | `--quiet`  | `-q`     |                   | Suppress human-readable output                |
 
-`realign` reads the draft queue and ticket flags, makes only minimal repairs, and writes `tickets.json`. Serious unresolved concerns are written to `realign-flags.json` and `realign-flags.md` and printed as warnings.
+`realign` reads the draft queue and ticket flags, makes only minimal repairs, and writes `tickets.json`. Its queue-wide approval pass attempts to consolidate redundant expensive proof or flags unresolved overlap while preserving cheap regression reruns and justified re-proof for changed behavior, distinct test layers, or distinct target runtimes. Deterministic timing guidance is bounded to one size tier from the draft estimate, capped at `L`, instead of repeatedly ratcheting the same signal or automatically assigning `XL`. Serious unresolved concerns are written to `realign-flags.json` and `realign-flags.md` and printed as warnings.
 
 ---
 

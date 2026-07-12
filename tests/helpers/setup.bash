@@ -394,6 +394,36 @@ if [[ "$prompt" == *"Task kind: ticket"* ]]; then
   discipline=$(jq -r '.slice.discipline' "$request_file")
   expected_id=$(jq -r '.starting_id' "$request_file")
 
+  if [[ "${TICKET_OVERLAP_SCENARIO:-0}" == "1" && "$slice_name" == "Wire Preview and Export Controls" ]]; then
+    retry_feedback=$(jq -r '.retry_feedback // ""' "$request_file")
+    overlap_owner_id=7
+    if [[ -z "$retry_feedback" ]]; then
+      overlap_owner_id=999
+    fi
+    jq -nc \
+      --argjson id "$expected_id" \
+      --argjson owner_id "$overlap_owner_id" \
+      '{
+        ticket: {
+          id: $id,
+          title: "Review Preview and Export Control Proof",
+          description: "## Project Context\nTrackShift already has focused preview and export control implementation tickets.\n\n## Ticket Context\nPreserve the required one-ticket-per-slice fallback while identifying browser proof already owned by the earlier open-workflow ticket.\n\n## Acceptance Criteria\n- Existing preview and export controls remain covered by their focused implementation tickets.\n- This fallback ticket introduces no new implementation or duplicate browser matrix.\n\n## Local Verification\n- Run `npm test` as the acceptable cheap regression rerun.",
+          disciplines: ["Frontend"],
+          type: "Task",
+          size: "S",
+          priority: "P2",
+          dependencies: [7]
+        },
+        flags: [{
+          kind: "overlap",
+          summary: "Browser control proof already has an owner",
+          details: "Ticket 7 owns the unchanged browser workflow proof; repeating npm test remains an acceptable cheap regression rerun.",
+          ticket_ids: [$owner_id]
+        }]
+      }' > "$output_file"
+    exit 0
+  fi
+
   if [[ "${TICKET_WEAK_DISCIPLINE:-0}" == "1" && "$slice_name" == "Bootstrap Windows Desktop Shell" ]]; then
     jq -nc --argjson id "$expected_id" '{ticket:{id:$id,title:"Bootstrap Windows Desktop Shell",description:"## Project Context\nLocal MVP.\n\n## Ticket Context\nCreate the shell.\n\n## Acceptance Criteria\n- A shell exists.",disciplines:["Platform"],type:"Feature",size:"M",priority:"P1",dependencies:[]},flags:[]}' > "$output_file"
     exit 0
@@ -422,11 +452,42 @@ if [[ "$prompt" == *"Task kind: realign"* ]]; then
     printf '%s\n' "$cwd" > "$REALIGN_CWD_LOG"
   fi
   draft_file="${run_dir}/unapproved_tickets.json"
-  approved_file="${LUMBERHACK_DIR}/tests/fixtures/ai_responses/tickets-approved.json"
+  approved_file="${REALIGN_APPROVED_FILE:-${LUMBERHACK_DIR}/tests/fixtures/ai_responses/tickets-approved.json}"
   needs_patch=0
   if [[ ! -f "$draft_file" ]]; then
     printf 'missing draft queue: %s\n' "$draft_file" >&2
     exit 1
+  fi
+
+  if [[ "${REALIGN_UNAUTHORIZED_MUTATION:-0}" == "1" ]]; then
+    attempt_file="${run_dir}/.realign_unauthorized_attempt"
+    attempt="$(cat "$attempt_file" 2>/dev/null || printf '0')"
+    attempt="$((attempt + 1))"
+    printf '%s' "$attempt" > "$attempt_file"
+
+    if [[ "$attempt" -eq 1 ]]; then
+      jq '.[0].description |= sub("Run export tests locally"; "Run unrelated responsive-layout tests")' \
+        "$draft_file" > "${run_dir}/tickets.json"
+    else
+      cp "$approved_file" "${run_dir}/tickets.json"
+    fi
+    printf '# Realign\n\n- Updated tickets.json: yes\n- Mutation attempt: %s\n' "$attempt" > "$output_file"
+    exit 0
+  fi
+
+  if [[ "${REALIGN_MALFORMED_CANDIDATE:-0}" == "1" ]]; then
+    attempt_file="${run_dir}/.realign_malformed_attempt"
+    attempt="$(cat "$attempt_file" 2>/dev/null || printf '0')"
+    attempt="$((attempt + 1))"
+    printf '%s' "$attempt" > "$attempt_file"
+
+    if [[ "$attempt" -eq 1 ]]; then
+      printf '[1]\n' > "${run_dir}/tickets.json"
+    else
+      cp "$approved_file" "${run_dir}/tickets.json"
+    fi
+    printf '# Realign\n\n- Updated tickets.json: yes\n- Malformed attempt: %s\n' "$attempt" > "$output_file"
+    exit 0
   fi
 
   if [[ "${REALIGN_WEAK_PATCH:-0}" == "1" ]]; then
@@ -545,6 +606,19 @@ JSON
     printf -- '- Updated tickets.json: yes\n'
     printf -- '- Approval mode: %s\n' "$([[ "$needs_patch" == "1" ]] && printf patched || printf approved_unchanged)"
     printf -- '- Changes made: %s\n' "$([[ "$needs_patch" == "1" ]] && printf 'applied minimal queue repairs.' || printf 'approved queue from fixture.')"
+    if [[ "${REALIGN_PROOF_OVERLAP_REPORT:-0}" == "1" ]]; then
+      printf -- '- Overlap resolution: removed the redundant browser acceptance ticket; tickets #1 and #2 remain the primary owners, and ticket #3 retains distinct real-device proof.\n'
+    fi
+    if [[ "${REALIGN_JUSTIFIED_REPROOF_REPORT:-0}" == "1" ]]; then
+      printf -- '- Overlap disposition #2: retained because rapid knocks change the behavior and browser integration proves a different layer than ticket #1 unit checks.\n'
+      printf -- '- Overlap disposition #3: retained because real-device touch covers a distinct runtime.\n'
+      printf -- '- Overlap disposition #4: retained because packaged release-candidate acceptance promotes provisional development evidence to final package proof.\n'
+      printf -- '- Overlap disposition #5: retained because migration into the host page creates a distinct final integration boundary.\n'
+      printf -- '- Cheap regression disposition: repeated npm test commands remain allowed across the queue.\n'
+    fi
+    if [[ "${REALIGN_STALE_OVERLAP_REPORT:-0}" == "1" ]]; then
+      printf -- '- Overlap disposition #99: rejected as stale and unsupported because no current ticket or duplicated proof surface matches the historical flag; the queue remains unchanged.\n'
+    fi
     printf -- '- Blockers: none\n'
   } > "$output_file"
   if [[ "${REALIGN_REPORT_BYTES:-0}" =~ ^[0-9]+$ && "${REALIGN_REPORT_BYTES:-0}" -gt 0 ]]; then

@@ -18,6 +18,181 @@ teardown() {
   [ "$output" = "qa-automation" ]
 }
 
+@test "_ticket_timing_risk_flags_json ignores incidental browser runtime and asset status words" {
+  run _ticket_timing_risk_flags_json '{
+    "id": 1,
+    "title": "Add Responsive Fist Cursor Asset",
+    "description": "## Project Context\nKnock on Wood is a tiny static browser interaction.\n\n## Ticket Context\nAdd a fist cursor image for the plank button, keep the component free of runtime requests, and record the asset redistribution status.\n\n## Acceptance Criteria\n- The cursor appears over the plank.\n- The asset license is documented.\n\n## Local Verification\n- Run the focused browser component test command.",
+    "disciplines": ["Frontend"],
+    "type": "Task",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": []
+  }'
+  [ "$status" -eq 0 ]
+  [[ "$(echo "$output" | jq -c .)" == "[]" ]]
+}
+
+@test "_ticket_timing_risk_flags_json reports one owned-complexity flag" {
+  run _ticket_timing_risk_flags_json '{
+    "id": 1,
+    "title": "Build Export Controls",
+    "description": "## Project Context\nTrackShift is a local desktop app.\n\n## Ticket Context\nCreate the export controls UI, wire it to the export controller, and stream progress updates with retry and cancellation while the controller runs.\n\n## Acceptance Criteria\n- Export works.\n- Cancellation works.\n\n## Local Verification\n- Run focused export tests.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": []
+  }'
+  [ "$status" -eq 0 ]
+  [[ "$(echo "$output" | jq 'length')" -eq 1 ]]
+  [[ "$(echo "$output" | jq -r '.[0].details')" == *"user-facing UI plus explicit controller or service integration"* ]]
+  [[ "$(echo "$output" | jq -r '.[0].details')" == *"explicit asynchronous lifecycle handling"* ]]
+}
+
+@test "_ticket_timing_risk_flags_json recognizes owned external-process harness work" {
+  run _ticket_timing_risk_flags_json '{
+    "id": 1,
+    "title": "Orchestrate Media Probe Process",
+    "description": "## Project Context\nTrackShift probes media locally.\n\n## Ticket Context\nOrchestrate the external FFmpeg process and build an integration test harness for success, timeout, and malformed output.\n\n## Acceptance Criteria\n- Probe output is parsed.\n- Failures are reported.\n\n## Local Verification\n- Run focused probe tests.",
+    "disciplines": ["Core"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": []
+  }'
+  [ "$status" -eq 0 ]
+  [[ "$(echo "$output" | jq 'length')" -eq 1 ]]
+  [[ "$(echo "$output" | jq -r '.[0].details')" == *"external-process orchestration plus its verification harness"* ]]
+}
+
+@test "_ticket_timing_risk_flags_json ignores excluded ownership clauses" {
+  run _ticket_timing_risk_flags_json '{
+    "id": 1,
+    "title": "Polish Export Controls",
+    "description": "## Project Context\nTrackShift has an existing export path.\n\n## Ticket Context\nPolish the export controls UI, but do not wire a controller; must not add async progress; no retry behavior; work without cancellation; avoid background jobs; never call the backend API; this ticket is not responsible for live service integration; the component calls no external command; external process orchestration is excluded; subprocess handling is out of scope; the adapter stays outside this ticket; keep the component free of live status updates.\n\n## Acceptance Criteria\n- Existing controls are polished.\n\n## Local Verification\n- Run focused UI tests.",
+    "disciplines": ["Frontend"],
+    "type": "Task",
+    "size": "S",
+    "priority": "P2",
+    "dependencies": []
+  }'
+  [ "$status" -eq 0 ]
+  [[ "$(echo "$output" | jq -c .)" == "[]" ]]
+}
+
+@test "_ticket_timing_risk_flags_json preserves positive ownership beside an exclusion" {
+  run _ticket_timing_risk_flags_json '{
+    "id": 1,
+    "title": "Build Export Controls",
+    "description": "## Project Context\nTrackShift exports locally.\n\n## Ticket Context\nBuild the export controls UI and wire it to the export controller, but do not spawn or manage a child process.\n\n## Acceptance Criteria\n- Export controls invoke the controller.\n\n## Local Verification\n- Run focused controller tests.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": []
+  }'
+  [ "$status" -eq 0 ]
+  [[ "$(echo "$output" | jq 'length')" -eq 1 ]]
+  [[ "$(echo "$output" | jq -r '.[0].details')" == *"user-facing UI plus explicit controller or service integration"* ]]
+  [[ "$(echo "$output" | jq -r '.[0].details')" != *"external-process orchestration"* ]]
+}
+
+@test "_slice_flag_groups_for_json ignores excluded timing ownership clauses" {
+  run _slice_flag_groups_for_json '[{
+    "discipline": "Frontend",
+    "slice": "Build Shared Export Screen",
+    "context": "Create a shared export screen and controls, but do not wire a controller; must not add async progress; never call the backend API; this slice is not responsible for service integration; it calls no external command; external process orchestration is out of scope."
+  }]'
+  [ "$status" -eq 0 ]
+  [[ "$(echo "$output" | jq '[.[].flags[] | select(.kind == "timing_risk")] | length')" -eq 0 ]]
+}
+
+@test "_slice_flag_groups_for_json preserves positive timing ownership beside an exclusion" {
+  run _slice_flag_groups_for_json '[{
+    "discipline": "Frontend",
+    "slice": "Build Shared Export Screen",
+    "context": "Create a shared export screen and controls and wire them to the export controller, but external process orchestration is excluded."
+  }]'
+  [ "$status" -eq 0 ]
+  [[ "$(echo "$output" | jq '[.[].flags[] | select(.kind == "timing_risk")] | length')" -eq 1 ]]
+}
+
+@test "_ticket_result_contract_issues reports malformed overlap ids without aborting" {
+  result_json='{
+    "ticket": {
+      "id": 1,
+      "title": "Review Browser Proof",
+      "description": "## Project Context\nA browser feature exists.\n\n## Ticket Context\nReview its proof ownership.\n\n## Acceptance Criteria\n- Ownership is explicit.\n- Existing behavior remains covered.\n\n## Local Verification\n- Run `npm test`.",
+      "disciplines": ["QA"],
+      "type": "Task",
+      "size": "S",
+      "priority": "P2",
+      "dependencies": []
+    },
+    "flags": [{
+      "kind": "overlap",
+      "summary": "Malformed owner references",
+      "details": "The coding-agent response used the wrong ticket_ids shape.",
+      "ticket_ids": "not-an-array"
+    }]
+  }'
+
+  run _ticket_result_contract_issues "$result_json" "QA" 1 '[]'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ticket_ids must be an array of numbers"* ]]
+}
+
+@test "_ticket_result_contract_issues reports non-object flag members without aborting" {
+  result_json='{
+    "ticket": {
+      "id": 1,
+      "title": "Review Browser Proof",
+      "description": "## Project Context\nA browser feature exists.\n\n## Ticket Context\nReview its proof ownership.\n\n## Acceptance Criteria\n- Ownership is explicit.\n- Existing behavior remains covered.\n\n## Local Verification\n- Run `npm test`.",
+      "disciplines": ["QA"],
+      "type": "Task",
+      "size": "S",
+      "priority": "P2",
+      "dependencies": []
+    },
+    "flags": [1, "not-an-object"]
+  }'
+
+  run _ticket_result_contract_issues "$result_json" "QA" 1 '[]'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Every flag must include valid kind, summary, and details"* ]]
+}
+
+@test "_ticket_timing_risk_flags_json tolerates a malformed ticket title" {
+  run _ticket_timing_risk_flags_json '{
+    "id": 1,
+    "title": 99,
+    "description": "## Project Context\nInvalid agent output.\n\n## Ticket Context\nA narrow fallback ticket.\n\n## Acceptance Criteria\n- Contract repair remains possible.\n\n## Local Verification\n- Not applicable for malformed output.",
+    "disciplines": ["QA"],
+    "type": "Task",
+    "size": "S",
+    "priority": "P2",
+    "dependencies": []
+  }'
+  [ "$status" -eq 0 ]
+  [[ "$(echo "$output" | jq -c .)" == "[]" ]]
+}
+
+@test "_ticket_timing_risk_flags_json preserves JSON when ticket context is missing" {
+  run _ticket_timing_risk_flags_json '{
+    "id": 1,
+    "title": "Malformed Draft",
+    "description": "The agent omitted all required description sections.",
+    "disciplines": ["Frontend"],
+    "type": "Task",
+    "size": "S",
+    "priority": "P2",
+    "dependencies": []
+  }'
+  [ "$status" -eq 0 ]
+  [[ "$(echo "$output" | jq -c .)" == "[]" ]]
+}
+
 @test "_tickets_merge_arrays appends ticket arrays" {
   run _tickets_merge_arrays '[{"id":1}]' '[{"id":2}]'
   [ "$status" -eq 0 ]
@@ -72,6 +247,17 @@ teardown() {
   run _slice_result_contract_issues '{"slices":[],"flags":[]}' "Frontend"
   [ "$status" -eq 0 ]
   [[ "$output" == *"at least one Frontend slice"* ]]
+}
+
+@test "_slice_result_contract_issues reports non-object flag members without aborting" {
+  result_json='{
+    "slices": [{"discipline":"Frontend","slice":"Build plank","context":"Build the plank control."}],
+    "flags": [1, "not-an-object"]
+  }'
+
+  run _slice_result_contract_issues "$result_json" "Frontend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Every flag must include valid kind, summary, details, and slice"* ]]
 }
 
 @test "_tickets_renumber_dependency_safe_order reorders forward dependencies and rewrites ids" {

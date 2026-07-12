@@ -447,6 +447,7 @@ _ticket_dependency_gates_json() {
   local gate=""
 
   description=$(printf '%s' "$ticket_json" | jq -r '.description // ""')
+  description="${description//$'\r'/}"
   section_body=$(_ticket_description_section_body "$description" "## Dependency Gates")
 
   if [[ -n "${section_body//[[:space:]]/}" ]]; then
@@ -455,6 +456,7 @@ _ticket_dependency_gates_json() {
   fi
 
   while IFS= read -r line; do
+    line="${line%$'\r'}"
     [[ -n "${line//[[:space:]]/}" ]] || continue
     if [[ "$line" =~ ^([^:]+):[[:space:]]*(implementation_complete|fully_complete)$ ]]; then
       dep_id="$(printf '%s' "${BASH_REMATCH[1]}" | sed 's/^[[:space:]]\+//; s/[[:space:]]\+$//')"
@@ -1231,22 +1233,26 @@ _planning_flags_contract_issues() {
     [
       .[] |
       select(
-        (.kind | type) != "string" or
-        (.kind as $kind | (["missing_counterpart", "weak_ticket", "overlap", "scope_risk", "timing_risk"] | index($kind)) == null) or
-        (.summary | type) != "string" or
-        (.summary | length) == 0 or
-        (.details | type) != "string" or
-        (.details | length) == 0 or
-        ($require_slice == 1 and (
-          (has("slice") | not) or
-          (.slice | type) != "string" or
-          (.slice | gsub("\\s"; "") | length) == 0
-        )) or
-        (has("slice") and (
-          (.slice | type) != "string" or
-          (.slice | gsub("\\s"; "") | length) == 0
-        )) or
-        (has("ticket_ids") and ((.ticket_ids | type) != "array" or ([.ticket_ids[]? | select(type != "number")] | length) > 0))
+        if type != "object" then
+          true
+        else
+          (.kind | type) != "string" or
+          (.kind as $kind | (["missing_counterpart", "weak_ticket", "overlap", "scope_risk", "timing_risk"] | index($kind)) == null) or
+          (.summary | type) != "string" or
+          (.summary | length) == 0 or
+          (.details | type) != "string" or
+          (.details | length) == 0 or
+          ($require_slice == 1 and (
+            (has("slice") | not) or
+            (.slice | type) != "string" or
+            (.slice | gsub("\\s"; "") | length) == 0
+          )) or
+          (has("slice") and (
+            (.slice | type) != "string" or
+            (.slice | gsub("\\s"; "") | length) == 0
+          )) or
+          (has("ticket_ids") and ((.ticket_ids | type) != "array" or ([.ticket_ids[]? | select(type != "number")] | length) > 0))
+        end
       )
     ] | length
   ')
@@ -1307,7 +1313,7 @@ _slice_result_contract_issues() {
 
   unknown_slice_count=$(printf '%s' "$result_json" | jq '
     (.slices | map(.slice)) as $slice_names
-    | [.flags[] | select((.slice as $slice | ($slice_names | index($slice))) == null)] | length
+    | [.flags[] | select(type == "object") | select((.slice as $slice | ($slice_names | index($slice))) == null)] | length
   ')
   if [[ "$unknown_slice_count" -gt 0 ]]; then
     issues+=("Every slice flag must reference one of the returned slice names.")
@@ -1324,8 +1330,9 @@ _ticket_result_contract_issues() {
   local result_json="$1"
   local discipline="$2"
   local expected_id="$3"
+  local existing_ticket_ids_json="${4:-[]}"
   local issues=()
-  local ticket_json flags_json ticket_issues flag_issues
+  local ticket_json flags_json ticket_issues flag_issues invalid_overlap_ticket_ids
 
   if ! _tickets_validate_json "$result_json"; then
     printf 'Returned content was not valid JSON.\n'
@@ -1356,6 +1363,25 @@ _ticket_result_contract_issues() {
   flag_issues=$(_ticket_flags_contract_issues "$flags_json")
   if [[ -n "$flag_issues" ]]; then
     issues+=("$flag_issues")
+  fi
+
+  invalid_overlap_ticket_ids=$(jq -nc \
+    --argjson flags "$flags_json" \
+    --argjson existing_ids "$existing_ticket_ids_json" '
+    [
+      $flags[]
+      | select(type == "object")
+      | select(.kind == "overlap")
+      | .ticket_ids as $ticket_ids
+      | select(($ticket_ids | type) == "array")
+      | $ticket_ids[] as $ticket_id
+      | select(($existing_ids | index($ticket_id)) == null)
+      | $ticket_id
+    ]
+    | unique
+  ')
+  if [[ "$(printf '%s' "$invalid_overlap_ticket_ids" | jq 'length')" -gt 0 ]]; then
+    issues+=("Overlap flag ticket_ids must reference existing earlier tickets; invalid IDs: $(printf '%s' "$invalid_overlap_ticket_ids" | jq -r 'map(tostring) | join(", ")').")
   fi
 
   if [[ "${#issues[@]}" -eq 0 ]]; then
@@ -1482,11 +1508,25 @@ _slice_flag_groups_from_result() {
 _slice_flag_groups_for_json() {
   local slices_json="$1"
   printf '%s' "$slices_json" | jq '
+    def owned_scope_text($text):
+      [
+        ($text | ascii_downcase)
+        | splits("[\\n.;,]+|\\b(and|but|however|while|although|whereas)\\b")
+        | gsub("^\\s+|\\s+$"; "")
+        | gsub("^[-*]\\s+"; "")
+        | select(length > 0)
+        | select(
+            test("\\b(do not|does not|must not|should not|cannot|can.?t|never|not responsible for|without|avoid(s|ed|ing)?|exclude(s|d|ing)?|out of scope|outside (this|the) ticket|free of)\\b|^no\\b|\\b(has|have|with|requires?|[a-z]+s?) no\\b")
+            | not
+          )
+      ]
+      | join("\\n");
+
     def slice_text($item):
       (($item.slice // "") | ascii_downcase);
 
     def scope_text($item):
-      ((($item.slice // "") + "\n" + ($item.context // "")) | ascii_downcase);
+      ((($item.slice // "") + "\n" + ($item.context // "")) | owned_scope_text(.));
 
     def workflow_markers($item):
       [
@@ -1506,17 +1546,20 @@ _slice_flag_groups_for_json() {
         | test("(\\bui\\b|\\bwindow\\b|\\bdialog\\b|\\bscreen\\b|\\beditor\\b|user-visible|user-facing|visual surface|\\bpanel\\b|\\btoolbar\\b|\\bmenu\\b|\\bform\\b|\\bbutton\\b|controls?|dashboard|page|view|drag-and-drop)")
       );
 
-    def has_runtime_wiring_terms($item):
+    def has_owned_runtime_integration($item):
       (
         scope_text($item)
-        | test("(controller|runtime|service|adapter|integration|backend|api|store|domain|process|job|worker|queue|orchestrat|synchron|persist|database|data flow|external command|subprocess|child process|command|backing implementation|preview behavior|export pipeline|render path|render pipeline)")
+        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|own))")
       );
 
     def has_ui_runtime_mix($item):
-      (has_ui_surface_terms($item) and has_runtime_wiring_terms($item));
+      (has_ui_surface_terms($item) and has_owned_runtime_integration($item));
 
     def has_async_or_status($item):
-      (scope_text($item) | test("(async|progress|retry|cancel|status)"));
+      (
+        scope_text($item)
+        | test("(\\basync|background (job|worker|process|task)|progress (updates?|reporting|tracking|state)|retr(y|ies|ying)|cancel(l?ation|able)?|live status( updates?| messages?)?|status updates?)")
+      );
 
     [
       .[]
@@ -1565,20 +1608,31 @@ _ticket_timing_risk_flags_json() {
   local ticket_json="$1"
 
   printf '%s' "$ticket_json" | jq '
+    def owned_scope_text($text):
+      [
+        ($text | ascii_downcase)
+        | splits("[\\n.;,]+|\\b(and|but|however|while|although|whereas)\\b")
+        | gsub("^\\s+|\\s+$"; "")
+        | gsub("^[-*]\\s+"; "")
+        | select(length > 0)
+        | select(
+            test("\\b(do not|does not|must not|should not|cannot|can.?t|never|not responsible for|without|avoid(s|ed|ing)?|exclude(s|d|ing)?|out of scope|outside (this|the) ticket|free of)\\b|^no\\b|\\b(has|have|with|requires?|[a-z]+s?) no\\b")
+            | not
+          )
+      ]
+      | join("\\n");
+
     def scope_text:
       (
-        (.title // "")
+        (if ((.title // null) | type) == "string" then .title else "" end)
         + "\n"
         + (
-          try ((.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
-          catch ""
+          (
+            try ((.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
+            catch ""
+          ) // ""
         )
-        + "\n"
-        + (
-          try ((.description // "") | capture("(?s)## Acceptance Criteria\\n(?<body>.*?)(\\n## |$)").body)
-          catch ""
-        )
-      ) | ascii_downcase;
+      ) | owned_scope_text(.);
 
     def has_ui_surface_terms:
       (
@@ -1586,51 +1640,43 @@ _ticket_timing_risk_flags_json() {
         | test("(\\bui\\b|\\bwindow\\b|\\bdialog\\b|\\bscreen\\b|\\beditor\\b|user-visible|user-facing|visual surface|\\bpanel\\b|\\btoolbar\\b|\\bmenu\\b|\\bform\\b|\\bbutton\\b|controls?|dashboard|page|view|drag-and-drop)")
       );
 
-    def has_runtime_wiring_terms:
+    def has_owned_runtime_integration:
       (
         scope_text
-        | test("(controller|runtime|service|adapter|integration|backend|api|store|domain|process|job|worker|queue|orchestrat|synchron|persist|database|data flow|external command|subprocess|child process|command|preview behavior|export pipeline|render path|render pipeline)")
+        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|own))")
       );
 
     def has_ui_runtime_mix:
-      (has_ui_surface_terms and has_runtime_wiring_terms);
+      (has_ui_surface_terms and has_owned_runtime_integration);
 
     def has_async_or_status:
-      (scope_text | test("(async|progress|retry|cancel|status)"));
+      (
+        scope_text
+        | test("(\\basync|background (job|worker|process|task)|progress (updates?|reporting|tracking|state)|retr(y|ies|ying)|cancel(l?ation|able)?|live status( updates?| messages?)?|status updates?)")
+      );
 
     def has_external_process_and_tests:
-      ((scope_text | test("(subprocess|external process|child process|external command|process)"))
-      and (scope_text | test("(tests?|verification|smoke|pytest|unittest|local verification)")));
+      (
+        (scope_text | test("((orchestrat|spawn|launch|manage|supervise|stream|communicat)[^\\n.]{0,80}(subprocess|external process|external [a-z0-9_-]+ process|child process|external command)|(subprocess|external process|external [a-z0-9_-]+ process|child process|external command)[^\\n.]{0,80}(orchestrat|spawn|launch|manage|supervise|stream|communicat))"))
+        and (scope_text | test("(test harness|verification harness|integration tests?|end-to-end tests?|smoke harness|test fixture)"))
+      );
 
-    [
-      if has_ui_runtime_mix then
+    ([
+      if has_ui_runtime_mix then "user-facing UI plus explicit controller or service integration" else empty end,
+      if has_async_or_status then "explicit asynchronous lifecycle handling" else empty end,
+      if has_external_process_and_tests then "external-process orchestration plus its verification harness" else empty end
+    ] | unique) as $reasons
+    | if ($reasons | length) > 0 then
+        [
         {
           kind: "timing_risk",
-          summary: "Ticket mixes UI with controller or runtime wiring",
-          details: "Bias this ticket one size tier upward or split it more narrowly because it combines user-visible UI work with controller or runtime integration."
+          summary: "Ticket owns execution-heavy integration or lifecycle work",
+          details: ("Owned timing complexity: " + ($reasons | join("; ")) + ". Consider one size tier upward or split the owned scope more narrowly.")
         }
+        ]
       else
-        empty
-      end,
-      if has_async_or_status then
-        {
-          kind: "timing_risk",
-          summary: "Ticket includes async progress or status handling",
-          details: "Bias this ticket one size tier upward because async progress, retry, cancel, or status behavior usually takes longer than simple UI follow-through."
-        }
-      else
-        empty
-      end,
-      if has_external_process_and_tests then
-        {
-          kind: "timing_risk",
-          summary: "Ticket combines external-process orchestration with verification",
-          details: "Bias this ticket one size tier upward because external-process orchestration plus verification or tests tends to run longer than a simple implementation slice."
-        }
-      else
-        empty
+        []
       end
-    ] | unique_by(.summary + "|" + .details)
   '
 }
 

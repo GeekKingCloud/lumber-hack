@@ -28,6 +28,9 @@ setup() {
 EOF
 
   _set_config_var "$CONFIG_FILE" "CODING_AGENT" "test_coding_agent"
+  # Keep deterministic mock-agent tests off the Windows/MSYS watchdog path;
+  # watchdog behavior is covered separately in pipeline.bats and coding_agent.bats.
+  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_TICKET" "0"
 }
 
 teardown() {
@@ -126,9 +129,65 @@ teardown() {
 
   [[ -n "$request_file" ]]
   jq -e '.discipline_context | contains("Own the user-visible editing workflow")' "$request_file" > /dev/null
+  jq -e '.slices_file == (.run_dir + "/slices.json")' "$request_file" > /dev/null
+  slices_file=$(jq -r '.slices_file' "$request_file")
+  [[ -f "$slices_file" ]]
+  jq -e 'length == 10 and any(.[]; .slice == "Build Video Open Workflow") and any(.[]; .slice == "Wire Preview and Export Controls")' "$slices_file" > /dev/null
   jq -e '.slice.slice == "Wire Preview and Export Controls"' "$request_file" > /dev/null
   jq -e 'any(.slice_flags.flags[]?; .summary == "Slice mixes preview and export workflow ownership")' "$request_file" > /dev/null
   jq -e '.slice.slice != "Build Video Open Workflow"' "$request_file" > /dev/null
+
+  early_request_file=$(find .lumber-hack/runs/001/agent-tasks/ticket -name request.json -print \
+    | while IFS= read -r file; do
+        if jq -e '.slice.slice == "Bootstrap Windows Desktop Shell"' "$file" >/dev/null 2>&1; then
+          printf '%s\n' "$file"
+          break
+        fi
+      done)
+
+  [[ -n "$early_request_file" ]]
+  jq -e '.existing_tickets == []' "$early_request_file" > /dev/null
+  early_slices_file=$(jq -r '.slices_file' "$early_request_file")
+  jq -e 'any(.[]; .slice == "Wire Preview and Export Controls")' "$early_slices_file" > /dev/null
+}
+
+@test "ticket retries invalid overlap references and preserves a calibrated fallback handoff" {
+  run env TICKET_OVERLAP_SCENARIO=1 bash "$LUMBERHACK_DIR/ticket.sh" --run 001
+  [ "$status" -eq 0 ]
+
+  jq -e 'length == 10' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '
+    .[]
+    | select(.id == 10)
+    | .size == "S"
+      and .priority == "P2"
+      and .dependencies == [7]
+      and (.description | contains("Run `npm test` as the acceptable cheap regression rerun."))
+  ' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '
+    .[]
+    | select(.slice == "Wire Preview and Export Controls")
+    | any(
+        .flags[]?;
+        .kind == "overlap"
+        and .ticket_ids == [7]
+        and (.details | contains("acceptable cheap regression rerun"))
+      )
+  ' .lumber-hack/runs/001/ticket-flags.json > /dev/null
+  ! jq -e 'any(.[]; any(.flags[]?; (.ticket_ids // []) | index(999)))' \
+    .lumber-hack/runs/001/ticket-flags.json > /dev/null
+
+  retry_request_file=$(find .lumber-hack/runs/001/agent-tasks/ticket -name request.json -print \
+    | while IFS= read -r file; do
+        if jq -e '
+          .slice.slice == "Wire Preview and Export Controls"
+          and (.retry_feedback | contains("invalid IDs: 999"))
+        ' "$file" >/dev/null 2>&1; then
+          printf '%s\n' "$file"
+          break
+        fi
+      done)
+  [[ -n "$retry_request_file" ]]
 }
 
 @test "ticket updates meta.json" {
@@ -224,4 +283,5 @@ EOF
 
   [[ -n "$request_file" ]]
   jq -e '.existing_tickets | length == 12' "$request_file" > /dev/null
+  jq -e '.slices_file == (.run_dir + "/slices.json")' "$request_file" > /dev/null
 }

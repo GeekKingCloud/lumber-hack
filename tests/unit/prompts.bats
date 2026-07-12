@@ -50,3 +50,34 @@
   grep -Eq 'default.*`M`' "$prompt_file"
   grep -Eq 'Do not default every ticket to `M / P1`' "$prompt_file"
 }
+
+@test "ticket prompt allocates expensive proof without banning legitimate re-proof" {
+  prompt_file="$BATS_TEST_DIRNAME/../../prompts/commands/TICKET.md"
+
+  grep -Fq -- '`slices_file`' "$prompt_file"
+  grep -Fq -- 'Repeating a cheap existing regression command is allowed' "$prompt_file"
+  grep -Fq -- 'one primary owner for the same unchanged behavior and environment' "$prompt_file"
+  grep -Fq -- 'materially changes the proven behavior' "$prompt_file"
+  grep -Fq -- 'the `overlap` flag must include their IDs in `ticket_ids`' "$prompt_file"
+  grep -Fq -- 'identify unique proof already present in the selected slice' "$prompt_file"
+}
+
+@test "ticket prompt sizes only uniquely owned work after verification allocation" {
+  prompt_file="$BATS_TEST_DIRNAME/../../prompts/commands/TICKET.md"
+
+  grep -Fq -- 'Choose `size` only after the Verification Ownership Pass' "$prompt_file"
+  grep -Fq -- '`M` is the normal starting point for one focused browser-component behavior' "$prompt_file"
+  grep -Fq -- '`XL` is exceptional' "$prompt_file"
+  grep -Fq -- 'does not by itself justify `L` or `XL`' "$prompt_file"
+}
+
+@test "realign prompt constrains repairs to declared ticket fields" {
+  prompt_file="$BATS_TEST_DIRNAME/../../prompts/REPAIR.md"
+
+  grep -Fq -- "findings for each ticket as its edit budget" "$prompt_file"
+  grep -Fq -- 'only `size`, `dependencies`, or `## Dependency Gates` as applicable' "$prompt_file"
+  grep -Fq -- 'verification contract, and execution policy byte-for-byte unchanged' "$prompt_file"
+  grep -Fq -- 'Never copy or substitute `## Local Verification`, `## Verification Contract`,' "$prompt_file"
+  grep -Fq -- 'compare every final ticket with its draft counterpart' "$prompt_file"
+  grep -Fq -- 'exact fields or description sections changed for every tweaked ticket' "$prompt_file"
+}

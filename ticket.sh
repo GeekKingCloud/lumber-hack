@@ -133,6 +133,7 @@ while IFS= read -r slice_entry; do
   agent_response=""
   contract_issues=""
   current_failures_tmp=""
+  existing_ticket_ids_json=$(printf '%s' "$tickets_array" | jq -c '[.[].id]')
 
   _verbose_logf 'Processing slice: %s / %s' "$discipline" "$slice_name"
   _verbose_logf 'Next draft ticket id: #%s' "$starting_id"
@@ -168,6 +169,7 @@ while IFS= read -r slice_entry; do
       --arg development_plan_file "${RUN_DIR}/development_plan.md" \
       --arg delivery_target_file "${RUN_DIR}/delivery-target.json" \
       --arg execution_memory_file "${RUN_DIR}/execution_memory.md" \
+      --arg slices_file "${RUN_DIR}/slices.json" \
       --arg output_file "$output_file" \
       --argjson starting_id "$starting_id" \
       --rawfile discipline_context "$discipline_context_file" \
@@ -184,6 +186,7 @@ while IFS= read -r slice_entry; do
         development_plan_file: $development_plan_file,
         delivery_target_file: $delivery_target_file,
         execution_memory_file: $execution_memory_file,
+        slices_file: $slices_file,
         discipline_context: $discipline_context,
         slice: $slice[0],
         slice_flags: $slice_flags[0],
@@ -197,7 +200,7 @@ while IFS= read -r slice_entry; do
     _agent_task_run_json "ticket" "prompts/commands/TICKET.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds ticket)" "ticket" "$prompt_file" "$response_file"
     agent_response="$(cat "$response_file")"
     slice_result="$(cat "$output_file")"
-    contract_issues=$(_ticket_result_contract_issues "$slice_result" "$discipline" "$starting_id")
+    contract_issues=$(_ticket_result_contract_issues "$slice_result" "$discipline" "$starting_id" "$existing_ticket_ids_json")
     if [[ -z "$contract_issues" ]]; then
       break
     fi
@@ -221,6 +224,18 @@ while IFS= read -r slice_entry; do
       ticket_json=$(printf '%s' "$slice_result" | jq -c '.ticket')
       if printf '%s' "$slice_result" | jq -e '(.flags | type == "array")' > /dev/null 2>&1; then
         flags_json=$(printf '%s' "$slice_result" | jq -c '.flags')
+        flags_json=$(jq -nc \
+          --argjson flags "$flags_json" \
+          --argjson existing_ids "$existing_ticket_ids_json" '
+          $flags
+          | map(
+              if .kind == "overlap" and (.ticket_ids | type) == "array" then
+                .ticket_ids |= map(select(. as $ticket_id | ($existing_ids | index($ticket_id)) != null))
+              else
+                .
+              end
+            )
+        ')
       else
         flags_json='[]'
       fi

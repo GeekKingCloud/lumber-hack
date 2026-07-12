@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "title": "Build the Responsive Wood Plank",
+    "description": "## Project Context\nKnock on Wood is a small browser interaction.\n\n## Ticket Context\nBuild the responsive plank and own browser proof for its horizontal-to-vertical layout transition.\n\n## Acceptance Criteria\n- The plank is horizontal on wide viewports and vertical on narrow viewports.\n- Browser checks cover both responsive orientations.\n\n## Local Verification\n- Run `npm test`.\n- Run the browser layout checks at wide and narrow viewport sizes.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "S",
+    "priority": "P1",
+    "dependencies": []
+  },
+  {
+    "id": 2,
+    "title": "Add Pointer and Keyboard Knocks",
+    "description": "## Project Context\nKnock on Wood must work with pointer and keyboard input.\n\n## Ticket Context\nAdd pointer-positioned knocks and own browser proof for pointer and keyboard activation.\n\n## Acceptance Criteria\n- Pointer activation uses the contact coordinates.\n- Keyboard activation uses the plank center and preserves focus behavior.\n- Browser checks cover pointer and keyboard activation.\n\n## Local Verification\n- Run `npm test`.\n- Run the browser interaction checks with pointer and keyboard input.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "S",
+    "priority": "P1",
+    "dependencies": [1]
+  },
+  {
+    "id": 3,
+    "title": "Validate Touch Activation on a Mobile Device",
+    "description": "## Project Context\nKnock on Wood must work on touch devices as well as desktop browsers.\n\n## Ticket Context\nProve the completed activation behavior in a real mobile-device runtime.\n\n## Acceptance Criteria\n- Touch activation works on a real mobile device.\n- The device proof records the viewport and input path used.\n\n## Local Verification\n- Run `npm test`.\n\n## Verification Contract\n- Completion Mode: target_runtime_required\n- Target Runtime: device\n- Required Proof:\n  - A real mobile-device touch activates the plank.\n- Disallowed Substitutions:\n  - Desktop browser emulation alone does not count as device proof.\n\n## Execution Policy\n- Ticket Model: single_ticket_phased\n- Continue Policy: allow_non_proof_dependents\n- Proof Auto-Repair Attempts: 1",
+    "disciplines": ["QA"],
+    "type": "Task",
+    "size": "S",
+    "priority": "P1",
+    "dependencies": [2]
+  }
+]

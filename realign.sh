@@ -223,6 +223,7 @@ last_failure_remaining_dep_ids='[]'
 realign_report=""
 realign_timeout="$(_pipeline_stage_timeout_seconds realign)"
 final_findings_json=""
+edit_budget_issues=""
 
 print_section "Approving ticket queue"
 if [[ "$quiet" != "1" ]]; then
@@ -285,6 +286,36 @@ while (( attempt <= max_attempts )); do
     continue
   fi
 
+  if ! jq -e '
+    type == "array"
+    and all(.[]; type == "object" and (.id | type) == "number" and (.description | type) == "string")
+  ' "$tickets_file" > /dev/null 2>&1; then
+    last_failure_reason="invalid_candidate_json"
+    last_failure_blocked_ticket_ids='[]'
+    last_failure_remaining_dep_ids='[]'
+    if (( attempt == max_attempts )); then
+      record_realign_failure "Realign produced tickets.json that was not an array of ticket objects with numeric ids and string descriptions"
+      _error "Realign produced tickets.json that was not an array of ticket objects with numeric ids and string descriptions"
+    fi
+    retry_feedback="Realign produced tickets.json that was not an array of ticket objects with numeric ids and string descriptions. Restore a valid ticket queue before retrying."
+    attempt=$((attempt + 1))
+    continue
+  fi
+
+  edit_budget_issues=$(_realign_limited_edit_issues "$draft_tickets_file" "$tickets_file" "$approval_findings_json")
+  if [[ -n "$edit_budget_issues" ]]; then
+    last_failure_reason="unauthorized_realign_edit"
+    last_failure_blocked_ticket_ids='[]'
+    last_failure_remaining_dep_ids='[]'
+    if (( attempt == max_attempts )); then
+      record_realign_failure "Realign changed fields outside its deterministic edit budget: ${edit_budget_issues//$'\n'/ }"
+      _error "Realign changed fields outside its deterministic edit budget: ${edit_budget_issues//$'\n'/ }"
+    fi
+    retry_feedback="Realign changed fields outside its allowed edit budget: ${edit_budget_issues//$'\n'/ } Restore unrelated fields and description sections byte-for-byte from unapproved_tickets.json."
+    attempt=$((attempt + 1))
+    continue
+  fi
+
   normalized_tmp=$(mktemp)
   if _tickets_renumber_dependency_safe_order "$(cat "$tickets_file")" > "$normalized_tmp"; then
     normalized_tickets_json=$(cat "$normalized_tmp")
@@ -315,7 +346,7 @@ while (( attempt <= max_attempts )); do
   fi
 
   printf '%s\n' "$normalized_tickets_json" > "$tickets_file"
-  _realign_apply_size_only_repairs "$RUN_DIR" "$tickets_file"
+  _realign_apply_size_only_repairs "$tickets_file" "$approval_findings_json"
   _tickets_prune_invalid_dependency_gates "$(cat "$tickets_file")" > "${tickets_file}.tmp" && mv "${tickets_file}.tmp" "$tickets_file"
 
   contract_issues=$(_tickets_queue_contract_issues "$(cat "$tickets_file")")
@@ -333,7 +364,7 @@ while (( attempt <= max_attempts )); do
   fi
 
   final_tickets_json=$(cat "$tickets_file")
-  final_findings_json=$(_realign_heuristic_recommendations "$RUN_DIR" "$final_tickets_json")
+  final_findings_json=$(_realign_heuristic_recommendations "$RUN_DIR" "$final_tickets_json" false "$approval_findings_json")
   if [[ "$(_realign_findings_issue_count "$final_findings_json")" -gt 0 ]]; then
     findings_summary=$(_render_realign_findings_markdown "$final_findings_json")
     last_failure_reason="invalid_realign_findings"

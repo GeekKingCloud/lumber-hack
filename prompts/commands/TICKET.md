@@ -12,6 +12,7 @@ Inputs include:
 - `development_plan_file`
 - `delivery_target_file`
 - `execution_memory_file`
+- `slices_file`
 - `discipline_context`
 - `slice`
 - `slice_flags`
@@ -25,6 +26,7 @@ Write exactly one JSON object with top-level `ticket` and `flags` fields to the 
 - Project context from `project_context.md`
 - Delivery target from `delivery-target.json` when present
 - Development plan from `development_plan.md`
+- The complete ordered slice plan from `slices_file`
 - The parent discipline brief for the selected slice
 - Slice-specific planning flags for the selected slice
 - One selected slice
@@ -46,6 +48,7 @@ Write exactly one JSON object with top-level `ticket` and `flags` fields to the 
   - `kind`: one of `missing_counterpart`, `weak_ticket`, `overlap`, `scope_risk`, or `timing_risk`
   - `summary`
   - `details`
+- Flags may include `ticket_ids` as an array of existing numeric ticket IDs when the concern refers to specific earlier tickets.
 - Use `missing_counterpart` for missing implementation counterpart concerns; do not invent longer kind names such as `missing_implementation_counterpart`.
 
 **Ticket Requirements:**
@@ -85,6 +88,16 @@ Write exactly one JSON object with top-level `ticket` and `flags` fields to the 
 - Use strict, deterministic acceptance criteria for UI or visual work.
 - Prefer concise, high-signal wording over broad prose.
 - Use dependencies only when they reference existing tickets already provided in the prompt.
+- **Verification Ownership Pass:**
+  - Before writing the ticket or choosing its size, read the complete slice plan from `slices_file` and compare the current slice's verification needs with both `existing_tickets` and later slices.
+  - Classify each verification need as ticket-local verification, a cheap regression rerun, target-runtime proof, or queue-level acceptance proof.
+  - Every implementation ticket owns narrow local verification of its own change. Repeating a cheap existing regression command is allowed and is not by itself a duplication concern.
+  - Give expensive target-runtime or queue-level proof one primary owner for the same unchanged behavior and environment. Do not make multiple tickets independently recreate the same browser, OS, device, hardware, or external-integration evidence by default.
+  - A later QA or acceptance slice may own a broader compatibility matrix or cross-ticket workflow. Keep the current implementation ticket's proof focused when that later slice clearly owns the broader evidence, but do not defer proof required to complete the current ticket honestly.
+  - Repeating target-runtime or queue-level proof is legitimate when the current ticket materially changes the proven behavior, proves a different layer, covers a distinct runtime/device/integration boundary, promotes provisional evidence to final acceptance or packaging, or verifies a cross-ticket workflow that no implementation ticket can establish alone.
+  - When expensive proof is intentionally repeated, state in `## Ticket Context`, `## Local Verification`, or `## Verification Contract` why the earlier evidence is insufficient.
+  - If a verification-only slice has no distinct proof outcome after this comparison, do not invent new scope. Return the required ticket, and add an `overlap` flag so realign can resolve it. The flag must name the duplicated proof surface, recommend its canonical owner or identify unique proof already present in the selected slice, and distinguish expensive evidence duplication from acceptable regression reruns.
+  - For redundant proof already owned by `existing_tickets`, the `overlap` flag must include their IDs in `ticket_ids`. When the conflict is only with a later slice whose ticket ID is not yet available, explain that slice conflict in `details` without inventing an ID.
 - **Priority Standards:**
   - Think in queue order, not abstract importance. Priority answers: "how soon should we do this relative to the other tickets already in the queue?"
   - P0 = first-unblocker work only. Use this for the first unavoidable dependency, a queue-stopping blocker, or the smallest set of foundation tickets without which most of the queue cannot start.
@@ -106,13 +119,21 @@ Write exactly one JSON object with top-level `ticket` and `flags` fields to the 
   - If uncertain, default to `M`.
   - Choose the smallest realistic size that fits the work.
   - If the work would exceed `XL`, flag it as oversized instead of hiding it inside one ticket.
+- Choose `size` only after the Verification Ownership Pass. Estimate the implementation and verification uniquely owned by this ticket, including legitimate regression reruns and any expensive proof for which it is the primary owner. Do not count proof owned by an earlier ticket or reserved for a later slice.
+- Calibrate the estimate to the actual project and repository foundation:
+  - `XS` or `S` can fit narrow asset, styling, configuration, documentation, cleanup, or glue work when the foundation already exists.
+  - `M` is the normal starting point for one focused browser-component behavior with focused automated verification.
+  - `L` requires genuinely coupled implementation concerns, meaningful asynchronous lifecycle work, or nontrivial live-runtime proof owned by this ticket.
+  - `XL` is exceptional and should represent a broad but coherent ticket with extensive runtime integration or evidence collection that realistically needs most of the 30-45 minute budget.
+- The presence of UI, browser APIs, a test command, or a Verification Contract does not by itself justify `L` or `XL`.
+- Compare the estimate with existing tickets and the project's actual scale. Do not import desktop, distributed-system, or release-pipeline timing assumptions into a small static interaction merely because its criteria use similar generic terms.
 - Do not default every ticket to `M / P1`.
 - Narrow glue work, cleanup work, and focused UI follow-through often fit `XS` or `S`.
 - Use `P0` sparingly. Foundational tickets are `P0` only when they truly unblock most of the queue.
 - Push downstream polish, hardening, and optional follow-through toward `P2` or `P3` unless the user explicitly prioritizes them.
 - Size is an execution budget, not just a label. If the real work is likely to run past the chosen size timeout, the coding-agent execution can fail.
 - Prefer the smallest honest size that still matches the expected implementation time.
-- Bias size upward when the ticket mixes UI with controller/runtime wiring, owns async progress or status handling, or combines external-process orchestration with verification.
+- Bias size upward only when the ticket actually owns UI plus controller/runtime wiring, meaningful async progress or status handling, or external-process orchestration plus verification.
 - If one ticket clearly spans multiple workflow endpoints, split or flag it instead of hiding that risk behind a larger size tier.
 - Look at the existing tickets comparatively before choosing `size` and `priority`, but do not force artificial variation.
 - It is valid for multiple tickets, or even the whole queue, to share the same size or priority when that is genuinely the best fit.

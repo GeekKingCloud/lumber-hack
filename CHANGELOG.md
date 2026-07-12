@@ -52,6 +52,8 @@
 - Made Claude inspect mode use read-only planning permissions instead of accepting edits.
 - Updated interactive `init` so it can write both ticket-manager `ADAPTER` and available coding-agent `CODING_AGENT` selections.
 - Added `realign-flags.json` and `realign-flags.md` warning artifacts for final-review concerns that should not block adapter apply.
+- Coordinated verification ownership across ticket generation and realign so expensive target-runtime proof has one primary owner by default, legitimate re-proof and cheap regression reruns remain allowed, and redundant proof-only work is consolidated or flagged before apply.
+- Bounded deterministic timing-size correction to one tier from the original draft recommendation, capped automatic correction at `L`, and removed repeated heuristic ratcheting that could turn ordinary focused tickets into `XL` work.
 - Fixed clean realign approvals so stale `realign-flags.json` and `realign-flags.md` files from previous attempts are removed instead of being reported again.
 - Hardened run resume tests around stage completion metadata so existing delegate, realign, and apply artifacts are only trusted when the matching stage has actually completed.
 - Renamed legacy pre-realign prompt, fixture, and helper surfaces to the public `realign` and `assessment_iterations` terminology.

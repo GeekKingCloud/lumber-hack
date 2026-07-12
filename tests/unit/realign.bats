@@ -8,7 +8,9 @@ setup() {
   cd "$TEST_PROJECT_DIR"
   source "$LUMBERHACK_DIR/funcs/helpers.sh"
   MOCK_BIN_DIR=$(create_mock_coding_agent)
-  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_REALIGN" "90"
+  # Keep deterministic mock-agent tests off the Windows/MSYS watchdog path;
+  # watchdog behavior is covered separately in pipeline.bats and coding_agent.bats.
+  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_REALIGN" "0"
 
   create_run_fixture 001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
@@ -49,6 +51,97 @@ json_output() {
   [ -z "$output" ]
 }
 
+@test "realign resolves flagged redundant proof while preserving unique checks and cheap regressions" {
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-proof-overlap.json" \
+    .lumber-hack/runs/001/unapproved_tickets.json
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-flags-proof-overlap.json" \
+    .lumber-hack/runs/001/ticket-flags.json
+  approved_file="$TEST_PROJECT_DIR/tickets-proof-owned.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-proof-owned.json" "$approved_file"
+
+  prompt="$(_build_realign_prompt "$TEST_PROJECT_DIR/.lumber-hack/runs/001")"
+  [[ "$prompt" == *"Treat supplied \`overlap\` ticket flags as mandatory review inputs"* ]]
+  [[ "$prompt" == *"Tickets 1, 2, and 4 repeat the same browser proof"* ]]
+  [[ "$prompt" == *'"ticket_ids": [1, 2]'* ]]
+
+  run env REALIGN_PATCH=1 REALIGN_PROOF_OVERLAP_REPORT=1 REALIGN_APPROVED_FILE="$approved_file" \
+    PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
+    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  [ "$status" -eq 0 ]
+
+  [[ "$(jq 'length' .lumber-hack/runs/001/tickets.json)" == "3" ]]
+  ! jq -e '.[] | select(.title == "Run the Full Browser Acceptance Matrix")' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  [[ "$(jq '[.[] | .description | contains("Run `npm test`.")] | all' .lumber-hack/runs/001/tickets.json)" == "true" ]]
+  jq -e '.[0].description | contains("browser layout checks at wide and narrow viewport sizes")' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e '.[1].description | contains("browser interaction checks with pointer and keyboard input")' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e '.[2].description | contains("Target Runtime: device")' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e '.realign.summary | contains("tickets #1 and #2 remain the primary owners")' \
+    .lumber-hack/runs/001/meta.json > /dev/null
+}
+
+@test "realign retains justified re-proof across behavior layers runtimes packaging and migration" {
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-proof-reproof.json" \
+    .lumber-hack/runs/001/unapproved_tickets.json
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-flags-proof-reproof.json" \
+    .lumber-hack/runs/001/ticket-flags.json
+  approved_file="$TEST_PROJECT_DIR/tickets-proof-reproof-approved.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-proof-reproof.json" "$approved_file"
+
+  run env REALIGN_JUSTIFIED_REPROOF_REPORT=1 REALIGN_APPROVED_FILE="$approved_file" \
+    PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
+    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  [ "$status" -eq 0 ]
+
+  [[ "$(jq 'length' .lumber-hack/runs/001/tickets.json)" == "5" ]]
+  [[ "$(json_output | jq -r '.change_mode')" == "approved_unchanged" ]]
+  jq -e 'all(.[]; .description | contains("Run `npm test`."))' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e '.[1].description | contains("changed rapid-knock behavior") and contains("browser integration")' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e '.[2].description | contains("Target Runtime: device")' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e '.[3].description | contains("provisional development evidence") and contains("packaged artifact")' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e '.[4].description | contains("Migrate the packaged candidate") and contains("final host-page workflow")' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e '
+    .realign.summary
+    | contains("different layer than ticket #1 unit checks")
+      and contains("real-device touch covers a distinct runtime")
+      and contains("promotes provisional development evidence to final package proof")
+      and contains("migration into the host page creates a distinct final integration boundary")
+      and contains("repeated npm test commands remain allowed")
+  ' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
+@test "realign rejects a stale unsupported overlap flag without changing the queue" {
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-proof-owned.json" \
+    .lumber-hack/runs/001/unapproved_tickets.json
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-flags-stale-overlap.json" \
+    .lumber-hack/runs/001/ticket-flags.json
+  approved_file="$TEST_PROJECT_DIR/tickets-stale-overlap-approved.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-proof-owned.json" "$approved_file"
+
+  run env REALIGN_STALE_OVERLAP_REPORT=1 REALIGN_APPROVED_FILE="$approved_file" \
+    PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
+    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  [ "$status" -eq 0 ]
+
+  [[ "$(jq 'length' .lumber-hack/runs/001/tickets.json)" == "3" ]]
+  [[ "$(json_output | jq -r '.change_mode')" == "approved_unchanged" ]]
+  ! jq -e '.[] | select(.id == 99)' .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e '
+    .realign.summary
+    | contains("rejected as stale and unsupported")
+      and contains("no current ticket or duplicated proof surface")
+      and contains("queue remains unchanged")
+  ' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
 @test "realign removes stale warning artifacts after a clean approval" {
   printf '[{"kind":"stale","summary":"old warning","details":"superseded"}]\n' > .lumber-hack/runs/001/realign-flags.json
   printf '# Realign Flags\n\n- stale warning\n' > .lumber-hack/runs/001/realign-flags.md
@@ -74,14 +167,14 @@ json_output() {
 
 @test "realign passes PIPELINE_TIMEOUT_REALIGN to the coding agent" {
   timeout_duration_log="$TEST_PROJECT_DIR/realign-timeout-duration.log"
-  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_REALIGN" "54"
+  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_REALIGN" "2"
 
   run env \
     PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
     TIMEOUT_DURATION_LOG="$timeout_duration_log" \
     bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
   [ "$status" -eq 0 ]
-  [[ "$(cat "$timeout_duration_log")" == "54s" ]]
+  [[ "$(cat "$timeout_duration_log")" == "2s" ]]
 }
 
 @test "realign launches the coding agent from the run directory" {
@@ -111,11 +204,73 @@ json_output() {
 ]
 EOF
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  approved_file="$TEST_PROJECT_DIR/timing-size-approved.json"
+  cp .lumber-hack/runs/001/unapproved_tickets.json "$approved_file"
+
+  run env REALIGN_APPROVED_FILE="$approved_file" PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
   [ "$status" -eq 0 ]
 
-  [[ "$(jq -r '.[0].size' .lumber-hack/runs/001/tickets.json)" == "XL" ]]
+  [[ "$(jq -r '.[0].title' .lumber-hack/runs/001/tickets.json)" == "Design and Implement Export Controls/Status UI" ]]
+  [[ "$(jq -r '.[0].size' .lumber-hack/runs/001/tickets.json)" == "L" ]]
+  [[ "$(jq -r '.[0].size' .lumber-hack/runs/001/tickets.json)" != "XL" ]]
   [[ "$(json_output | jq -r '.change_mode')" == "patched" ]]
+}
+
+@test "realign retries unauthorized proof-section edits outside a size-only budget" {
+  cat > .lumber-hack/runs/001/unapproved_tickets.json <<'EOF'
+[
+  {
+    "id": 1,
+    "title": "Design and Implement Export Controls/Status UI",
+    "description": "## Project Context\nTrackShift local MVP.\n\n## Ticket Context\nCreate the export controls UI, wire it to the runtime export controller, and show retry, cancel, progress, and success or failure status while FFmpeg runs through QProcess.\n\n## Acceptance Criteria\n- Users can start and cancel export from the UI.\n- The UI shows progress and retry state while the export process runs.\n- Add tests that cover export success, retry, and cancel behavior.\n\n## Local Verification\n- Run export tests locally and verify FFmpeg progress updates appear.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": []
+  }
+]
+EOF
+  approved_file="$TEST_PROJECT_DIR/timing-size-approved.json"
+  cp .lumber-hack/runs/001/unapproved_tickets.json "$approved_file"
+
+  run env REALIGN_UNAUTHORIZED_MUTATION=1 REALIGN_APPROVED_FILE="$approved_file" \
+    PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
+    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  [ "$status" -eq 0 ]
+
+  [[ "$(cat .lumber-hack/runs/001/.realign_unauthorized_attempt)" == "2" ]]
+  jq -e '.[0].description | contains("Run export tests locally") and (contains("unrelated responsive-layout tests") | not)' \
+    .lumber-hack/runs/001/tickets.json > /dev/null
+  [[ "$(jq -r '.[0].size' .lumber-hack/runs/001/tickets.json)" == "L" ]]
+}
+
+@test "realign retries malformed candidate ticket shapes before edit-budget validation" {
+  cat > .lumber-hack/runs/001/unapproved_tickets.json <<'EOF'
+[
+  {
+    "id": 1,
+    "title": "Design and Implement Export Controls/Status UI",
+    "description": "## Project Context\nTrackShift local MVP.\n\n## Ticket Context\nCreate the export controls UI, wire it to the runtime export controller, and show retry, cancel, progress, and success or failure status while FFmpeg runs through QProcess.\n\n## Acceptance Criteria\n- Users can start and cancel export from the UI.\n- The UI shows progress and retry state while the export process runs.\n- Add tests that cover export success, retry, and cancel behavior.\n\n## Local Verification\n- Run export tests locally and verify FFmpeg progress updates appear.",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": []
+  }
+]
+EOF
+  approved_file="$TEST_PROJECT_DIR/timing-size-approved.json"
+  cp .lumber-hack/runs/001/unapproved_tickets.json "$approved_file"
+
+  run env REALIGN_MALFORMED_CANDIDATE=1 REALIGN_APPROVED_FILE="$approved_file" \
+    PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
+    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  [ "$status" -eq 0 ]
+
+  [[ "$(cat .lumber-hack/runs/001/.realign_malformed_attempt)" == "2" ]]
+  jq -e 'type == "array" and length == 1' .lumber-hack/runs/001/tickets.json > /dev/null
+  [[ "$(jq -r '.[0].size' .lumber-hack/runs/001/tickets.json)" == "L" ]]
 }
 
 @test "realign improves weak but parseable descriptions without changing ids or dependencies" {

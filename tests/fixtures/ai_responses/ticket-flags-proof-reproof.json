@@ -1,0 +1,50 @@
+[
+  {
+    "discipline": "Frontend",
+    "slice": "Rapid Knock Browser Proof",
+    "flags": [
+      {
+        "kind": "overlap",
+        "summary": "Ticket 2 repeats activation proof from ticket 1",
+        "details": "Retain ticket 2 proof because rapid knocks materially change the behavior and move evidence from the unit layer to browser integration; the repeated npm test command is a cheap regression rerun.",
+        "ticket_ids": [1]
+      }
+    ]
+  },
+  {
+    "discipline": "QA",
+    "slice": "Mobile Device Proof",
+    "flags": [
+      {
+        "kind": "overlap",
+        "summary": "Ticket 3 repeats activation proof from ticket 2",
+        "details": "Retain ticket 3 because real-device touch proof covers a distinct runtime that desktop browser evidence cannot establish.",
+        "ticket_ids": [2]
+      }
+    ]
+  },
+  {
+    "discipline": "DevOps",
+    "slice": "Release Candidate Proof",
+    "flags": [
+      {
+        "kind": "overlap",
+        "summary": "Ticket 4 repeats accepted behavior against the package",
+        "details": "Retain ticket 4 because it promotes provisional development evidence to release-candidate acceptance against the packaged artifact.",
+        "ticket_ids": [2, 3]
+      }
+    ]
+  },
+  {
+    "discipline": "Frontend",
+    "slice": "Host Migration Acceptance",
+    "flags": [
+      {
+        "kind": "overlap",
+        "summary": "Ticket 5 repeats release-candidate proof after migration",
+        "details": "Retain ticket 5 because final host-page acceptance covers a new integration boundary after migration.",
+        "ticket_ids": [4]
+      }
+    ]
+  }
+]

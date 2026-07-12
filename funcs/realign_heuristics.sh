@@ -100,11 +100,10 @@ _realign_append_ticket_tweaks() {
   local ids_json="$2"
   local reason="$3"
 
-  jq -nc \
-    --argjson current "$current_json" \
+  printf '%s' "$current_json" | jq -c \
     --argjson ids "$ids_json" \
     --arg reason "$reason" \
-    '$current + ($ids | map({id: ., reason: $reason}))'
+    '. + ($ids | map({id: ., reason: $reason}))'
 }
 
 _realign_append_why() {
@@ -154,8 +153,32 @@ _realign_ids_for_ticket_filter() {
         fi
         ;;
       final_proof_or_packaging)
-        if printf '%s' "$ticket_json" | jq -r '(.title // "") + "\n" + (.description // "")' \
-          | grep -Eqi '(package|packaging|installer|installable|zip bundle|msi|release|rollout|publish|ship|acceptance proof|final acceptance|confirm the repaired behavior|validate the repaired branch|prove the repaired behavior)'; then
+        if [[ "$(printf '%s' "$ticket_json" | jq -r '
+          def owned_scope_text($text):
+            [
+              ($text | ascii_downcase)
+              | splits("[\\n.;,]+|\\b(and|but|however|while|although|whereas)\\b")
+              | gsub("^\\s+|\\s+$"; "")
+              | select(length > 0)
+              | select(
+                  test("\\b(do not|does not|must not|should not|cannot|can.?t|never|not responsible for|without|avoid(s|ed|ing)?|exclude(s|d|ing)?|out of scope|outside (this|the) ticket|free of)\\b|^no\\b|\\b(has|have|with|requires?|[a-z]+s?) no\\b")
+                  | not
+                )
+            ]
+            | join("\\n");
+          def ticket_context_text:
+            (
+              (
+                try ((.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
+                catch ""
+              ) // ""
+            );
+          (if ((.title // null) | type) == "string" then .title else "" end)
+          + "\n"
+          + ticket_context_text
+          | owned_scope_text(.)
+          | test("(\\b(package|packaging|installer|installable|msi|rollout)\\b|zip bundle|\\b(release|publish|ship)\\b[^\\n.]{0,40}\\b(artifact|bundle|build|candidate|package|deployment)\\b|acceptance proof|final acceptance|confirm the repaired behavior|validate the repaired branch|prove the repaired behavior)"; "i")
+        ')" == 'true' ]]; then
           ids=$(jq -nc --argjson current "$ids" --argjson id "$ticket_id" '$current + [$id]')
         fi
         ;;
@@ -213,6 +236,7 @@ _realign_ids_missing_dependency_gate_on_any() {
   local ticket_id=""
   local matching_deps_json='[]'
   local dependency_gates_json='{}'
+  local gate_value=''
   local gate_match='false'
 
   while IFS= read -r ticket_json; do
@@ -222,7 +246,7 @@ _realign_ids_missing_dependency_gate_on_any() {
       continue
     fi
 
-    matching_deps_json=$(printf '%s' "$ticket_json" | jq -c --argjson deps "$dependency_ids_json" '[.dependencies[]? | select($deps | index(.) != null) | tostring] | unique')
+    matching_deps_json=$(printf '%s' "$ticket_json" | jq -c --argjson deps "$dependency_ids_json" '[.dependencies[]? as $candidate | select($deps | index($candidate) != null) | ($candidate | tostring)] | unique')
     if [[ "$(printf '%s\n' "$matching_deps_json" | jq 'length')" -eq 0 ]]; then
       continue
     fi
@@ -230,8 +254,12 @@ _realign_ids_missing_dependency_gate_on_any() {
     dependency_gates_json="$(printf '%s\n' "$(_ticket_dependency_gates_json "$ticket_json")" | jq -c '.gates // {}')"
     gate_match='false'
     while IFS= read -r dep_id; do
+      dep_id="${dep_id%$'\r'}"
       [[ -n "$dep_id" ]] || continue
-      if [[ "$(printf '%s\n' "$dependency_gates_json" | jq -r --arg id "$dep_id" '.[$id] // empty')" == "$required_gate" ]]; then
+      gate_value=$(printf '%s\n' "$dependency_gates_json" | jq -r --arg id "$dep_id" '.[$id] // empty')
+      gate_value="${gate_value%$'\r'}"
+      if [[ "$gate_value" == "$required_gate" ]] \
+        || [[ "$required_gate" == 'implementation_complete' && "$gate_value" == 'fully_complete' ]]; then
         gate_match='true'
         break
       fi
@@ -275,36 +303,60 @@ _realign_timing_risk_recommendations() {
   local tickets_json="$1"
 
   printf '%s' "$tickets_json" | jq -c '
+    def owned_scope_text($text):
+      [
+        ($text | ascii_downcase)
+        | splits("[\\n.;,]+|\\b(and|but|however|while|although|whereas)\\b")
+        | gsub("^\\s+|\\s+$"; "")
+        | gsub("^[-*]\\s+"; "")
+        | select(length > 0)
+        | select(
+            test("\\b(do not|does not|must not|should not|cannot|can.?t|never|not responsible for|without|avoid(s|ed|ing)?|exclude(s|d|ing)?|out of scope|outside (this|the) ticket|free of)\\b|^no\\b|\\b(has|have|with|requires?|[a-z]+s?) no\\b")
+            | not
+          )
+      ]
+      | join("\\n");
+
     def ticket_context_text($ticket):
       (
-        try (($ticket.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
-        catch ""
-      );
-
-    def acceptance_text($ticket):
-      (
-        try (($ticket.description // "") | capture("(?s)## Acceptance Criteria\\n(?<body>.*?)(\\n## |$)").body)
-        catch ""
+        (
+          try (($ticket.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
+          catch ""
+        ) // ""
       );
 
     def ticket_scope_text($ticket):
       (
-        ($ticket.title // "")
+        (if (($ticket.title // null) | type) == "string" then $ticket.title else "" end)
         + "\n"
         + ticket_context_text($ticket)
-        + "\n"
-        + acceptance_text($ticket)
-      ) | ascii_downcase;
+      ) | owned_scope_text(.);
+
+    def ticket_scope_identity($ticket):
+      (if (
+        (($ticket.disciplines // null) | type) == "array"
+        and all($ticket.disciplines[]; type == "string")
+      ) then
+        ($ticket.disciplines | map(ascii_downcase) | sort | join(","))
+      else
+        ""
+      end) as $disciplines
+      | (ticket_context_text($ticket) | ascii_downcase | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "")) as $context
+      | if (($disciplines | length) > 0 and ($context | length) > 0) then
+          $disciplines + "|" + $context
+        else
+          ""
+        end;
 
     def workflow_scope_text($ticket):
       (
-        ($ticket.title // "")
+        (if (($ticket.title // null) | type) == "string" then $ticket.title else "" end)
         + "\n"
         + ticket_context_text($ticket)
       ) | ascii_downcase;
 
     def size_rank($size):
-      ({"XS": 0, "S": 1, "M": 2, "L": 3, "XL": 4}[($size // "M") | ascii_upcase]) // 2;
+      ({"XS": 0, "S": 1, "M": 2, "L": 3, "XL": 4}[(if (($size // null) | type) == "string" then $size else "M" end) | ascii_upcase]) // 2;
 
     def size_name($rank):
       ["XS", "S", "M", "L", "XL"][$rank];
@@ -326,32 +378,32 @@ _realign_timing_risk_recommendations() {
         | test("(\\bui\\b|\\bwindow\\b|\\bdialog\\b|\\bscreen\\b|\\beditor\\b|user-visible|user-facing|visual surface|\\bpanel\\b|\\btoolbar\\b|\\bmenu\\b|\\bform\\b|\\bbutton\\b|controls?|dashboard|page|view|drag-and-drop)")
       );
 
-    def has_runtime_wiring_terms($text):
+    def has_owned_runtime_integration($text):
       (
         $text
-        | test("(controller|runtime|service|adapter|integration|backend|api|store|domain|process|job|worker|queue|orchestrat|synchron|persist|database|data flow|external command|subprocess|child process|command)")
+        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|own))")
       );
 
     def timing_reasons($text):
       [
         if (
           has_ui_surface_terms($text)
-          and has_runtime_wiring_terms($text)
+          and has_owned_runtime_integration($text)
         ) then
-          "it mixes UI with controller/runtime wiring"
+          "it owns user-facing UI plus explicit controller or service integration"
         else
           empty
         end,
-        if ($text | test("(async|progress|retry|cancel|loading state|status (ui|updates?|messages?|screen|panel)|state while|background job)")) then
-          "it includes async progress, retry, cancel, or live status handling"
+        if ($text | test("(\\basync|background (job|worker|process|task)|progress (updates?|reporting|tracking|state)|retr(y|ies|ying)|cancel(l?ation|able)?|live status( updates?| messages?)?|status updates?)")) then
+          "it owns explicit asynchronous lifecycle handling"
         else
           empty
         end,
         if (
-          ($text | test("(subprocess|external process|child process|external command|process)"))
-          and ($text | test("(tests?|verification|smoke|pytest|unittest|local verification)"))
+          ($text | test("((orchestrat|spawn|launch|manage|supervise|stream|communicat)[^\\n.]{0,80}(subprocess|external process|external [a-z0-9_-]+ process|child process|external command)|(subprocess|external process|external [a-z0-9_-]+ process|child process|external command)[^\\n.]{0,80}(orchestrat|spawn|launch|manage|supervise|stream|communicat))"))
+          and ($text | test("(test harness|verification harness|integration tests?|end-to-end tests?|smoke harness|test fixture)"))
         ) then
-          "it combines external-process orchestration with verification or tests"
+          "it owns external-process orchestration plus its verification harness"
         else
           empty
         end
@@ -360,13 +412,14 @@ _realign_timing_risk_recommendations() {
     [
       .[] as $ticket
       | (ticket_scope_text($ticket)) as $scope_text
+      | (ticket_scope_identity($ticket)) as $scope_identity
       | (workflow_scope_text($ticket)) as $workflow_scope_text
       | (workflow_markers($workflow_scope_text)) as $workflow_markers
       | (timing_reasons($scope_text)) as $timing_reasons
       | (size_rank($ticket.size)) as $current_rank
       | if (
           (($workflow_markers | length) >= 2)
-          and ($workflow_scope_text | test("(combines|both|multiple (workflow|endpoints?|surfaces?|screens?|views?|commands?)|shared|same screen|same view|end-to-end)"))
+          and ($workflow_scope_text | test("(multiple (workflow|endpoints?|surfaces?|screens?|views?|commands?)|shared[^\\n.]{0,80}(screen|view|ui|control|workflow)|same screen|same view|end-to-end|(combines|both)[^\\n.]{0,80}(workflow|endpoints?|screens?|views?|commands?))"))
           and ($workflow_scope_text | test("(\\bcontrols?\\b|\\bui\\b|\\bwindow\\b|\\bdialog\\b|\\bworkflow\\b|\\bscreen\\b|\\bview\\b|\\bwire\\b|\\bconnect\\b)"))
           and (($workflow_scope_text | test("(do not|keep).*?(workflow|endpoints?|screens?|views?|wire|wiring|connect).*?out of this ticket")) | not)
         ) then
@@ -375,14 +428,16 @@ _realign_timing_risk_recommendations() {
             reason: "Split this ticket instead of upsizing it because it spans multiple workflow endpoints.",
             split_instead_of_upsize: true
           }
-        elif (($timing_reasons | length) > 0 and $current_rank < 4) then
-          ([$current_rank + ($timing_reasons | length), 4] | min) as $target_rank
+        elif (($timing_reasons | length) > 0 and ($scope_identity | length) > 0 and $current_rank < 3) then
+          ([$current_rank + 1, 3] | min) as $target_rank
           | select($target_rank > $current_rank)
           | {
               id: $ticket.id,
+              ticket_title: (if (($ticket.title // null) | type) == "string" then $ticket.title else "" end),
+              scope_identity: $scope_identity,
               reason: (
                 "Increase size from "
-                + (($ticket.size // "M") | ascii_upcase)
+                + ((if (($ticket.size // null) | type) == "string" then $ticket.size else "M" end) | ascii_upcase)
                 + " to "
                 + size_name($target_rank)
                 + " because "
@@ -399,61 +454,161 @@ _realign_timing_risk_recommendations() {
 }
 
 _realign_apply_size_only_repairs() {
-  local run_dir="$1"
-  local tickets_file="$2"
+  local tickets_file="$1"
+  local original_findings_json="$2"
   local tickets_json=""
-  local timing_tweaks_json=""
   local size_tweaks_json=""
-  local size_tweak_count=0
+  local final_timing_tweaks_json=""
   local patched_json=""
-  local iteration=0
-  local max_iterations=5
+  local size_tweaks_file=""
+  local final_timing_tweaks_file=""
 
   [[ -f "$tickets_file" ]] || return 0
 
   tickets_json=$(cat "$tickets_file")
+  size_tweaks_json=$(printf '%s' "$original_findings_json" | jq -c '[.tickets_to_tweak[]? | select((.size_only // false) == true and ((.new_size // "") | length) > 0)]')
+  final_timing_tweaks_json=$(_realign_timing_risk_recommendations "$tickets_json")
+  size_tweaks_file=$(mktemp)
+  final_timing_tweaks_file=$(mktemp)
+  printf '%s' "$size_tweaks_json" > "$size_tweaks_file"
+  printf '%s' "$final_timing_tweaks_json" > "$final_timing_tweaks_file"
 
-  while (( iteration < max_iterations )); do
-    timing_tweaks_json=$(_realign_timing_risk_recommendations "$tickets_json")
-    size_tweaks_json=$(printf '%s' "$timing_tweaks_json" | jq -c '[.[] | select((.size_only // false) == true and ((.new_size // "") | length) > 0)]')
-    size_tweak_count=$(printf '%s' "$size_tweaks_json" | jq 'length')
+  patched_json=$(printf '%s' "$tickets_json" | jq \
+    --slurpfile tweak_data "$size_tweaks_file" \
+    --slurpfile final_timing_data "$final_timing_tweaks_file" '
+    def size_rank($size):
+      ({"XS": 0, "S": 1, "M": 2, "L": 3, "XL": 4}[(if (($size // null) | type) == "string" then $size else "M" end) | ascii_upcase]) // 2;
 
-    if [[ "$size_tweak_count" -eq 0 ]]; then
-      break
-    fi
+    def size_name($rank):
+      ["XS", "S", "M", "L", "XL"][$rank];
 
-    patched_json=$(printf '%s' "$tickets_json" | jq --argjson tweaks "$size_tweaks_json" '
-      map(
-        . as $ticket
-        | ([$tweaks[]? | select(.id == $ticket.id)][0] // null) as $tweak
-        | if $tweak == null then
-            .
+    def ticket_context_text($ticket):
+      (
+        (
+          try (($ticket.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
+          catch ""
+        ) // ""
+      );
+
+    def ticket_scope_identity($ticket):
+      (if (
+        (($ticket.disciplines // null) | type) == "array"
+        and all($ticket.disciplines[]; type == "string")
+      ) then
+        ($ticket.disciplines | map(ascii_downcase) | sort | join(","))
+      else
+        ""
+      end) as $disciplines
+      | (ticket_context_text($ticket) | ascii_downcase | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "")) as $context
+      | if (($disciplines | length) > 0 and ($context | length) > 0) then
+          $disciplines + "|" + $context
+        else
+          ""
+        end;
+
+    ($tweak_data[0] // []) as $tweaks
+    | ($final_timing_data[0] // []) as $final_timing_tweaks
+    | . as $tickets
+    | map(
+      . as $ticket
+      | (ticket_scope_identity($ticket)) as $scope_identity
+      | [$tweaks[]? | select((.scope_identity // "") == $scope_identity)] as $matching_tweaks
+      | [$final_timing_tweaks[]? | select((.size_only // false) == true and (.scope_identity // "") == $scope_identity)] as $matching_final_tweaks
+      | [$tickets[] | select(ticket_scope_identity(.) == $scope_identity)] as $matching_tickets
+      | ([size_rank($matching_tweaks[0].new_size), 3] | min) as $target_rank
+      | if (
+          ($scope_identity | length) > 0
+          and ($matching_tweaks | length) == 1
+          and ($matching_final_tweaks | length) == 1
+          and ($matching_tickets | length) == 1
+          and size_rank(.size) < $target_rank
+        ) then
+          .size = size_name($target_rank)
+        else
+          .
+        end
+    )
+  ')
+  rm -f "$size_tweaks_file" "$final_timing_tweaks_file"
+
+  printf '%s\n' "$patched_json" > "$tickets_file"
+}
+
+_realign_limited_edit_issues() {
+  local draft_file="$1"
+  local candidate_file="$2"
+  local findings_json="$3"
+  local findings_file=""
+
+  findings_file=$(mktemp)
+  printf '%s' "$findings_json" > "$findings_file"
+
+  jq -nr \
+    --slurpfile draft "$draft_file" \
+    --slurpfile candidate "$candidate_file" \
+    --slurpfile findings "$findings_file" '
+    def without_dependency_gates:
+      if type == "string" then
+        sub("(?s)\\r?\\n## Dependency Gates\\r?\\n.*$"; "")
+      else
+        ""
+      end;
+
+    def limited_edit_finding:
+      ((.size_only // false) == true)
+      or (
+        ((.split_instead_of_upsize // false) != true)
+        and ((.reason // "") | test("Add a dependency on|Add a ## Dependency Gates section"))
+        and (((.reason // "") | test("Verification Contract|Execution Policy|replay|Split this ticket|missing ticket|backing workflow"; "i")) | not)
+      );
+
+    ($draft[0] // []) as $draft_queue
+    | ($candidate[0] // []) as $candidate_queue
+    | ($findings[0].tickets_to_tweak // []) as $tweaks
+    | [
+        $tweaks[]
+        | select(limited_edit_finding)
+        | . as $tweak
+        | .id as $id
+        | ([$draft_queue[] | select(.id == $id)][0] // null) as $before
+        | ([$candidate_queue[] | select(.id == $id)][0] // null) as $after
+        | if $before == null then
+            empty
+          elif $after == null then
+            "Ticket #\($id) was removed even though its findings permit only size, dependency, or dependency-gate edits."
+          elif (($tweak.size_only // false) == true and ($after.size != $before.size and $after.size != ($tweak.new_size // ""))) then
+            "Ticket #\($id) changed size outside its allowed draft or deterministic target size."
+          elif (($before | del(.size, .dependencies, .description)) != ($after | del(.size, .dependencies, .description))) then
+            "Ticket #\($id) changed fields outside its allowed size, dependency, or dependency-gate edit budget."
+          elif (($before.description | without_dependency_gates) != ($after.description | without_dependency_gates)) then
+            "Ticket #\($id) changed description content outside ## Dependency Gates despite a limited edit budget."
           else
-            .size = $tweak.new_size
+            empty
           end
-      )
-    ')
-
-    if [[ "$patched_json" == "$tickets_json" ]]; then
-      break
-    fi
-
-    tickets_json="$patched_json"
-    iteration=$((iteration + 1))
-  done
-
-  printf '%s\n' "$tickets_json" > "$tickets_file"
+      ]
+    | unique
+    | .[]
+  '
+  local status=$?
+  rm -f "$findings_file"
+  return "$status"
 }
 
 _realign_heuristic_recommendations() {
   local run_dir="$1"
   local tickets_json="$2"
+  local include_size_recommendations="${3:-true}"
+  local original_findings_json="${4:-}"
   local classification=""
   local context_text=""
   local missing_json='[]'
   local tweak_json='[]'
   local why_json='[]'
   local timing_tweaks_json='[]'
+  local original_size_scope_ids_json='[]'
+  local safely_applied_size_scope_ids_json='[]'
+  local original_size_scope_ids_file=""
+  local safely_applied_size_scope_ids_file=""
   local proof_sensitive_ids='[]'
   local missing_contract_ids='[]'
   local missing_execution_policy_ids='[]'
@@ -464,6 +619,9 @@ _realign_heuristic_recommendations() {
   local implementation_missing_gate_ids='[]'
   local final_missing_dep_ids='[]'
   local final_gate_ids='[]'
+  local missing_file=""
+  local tweak_file=""
+  local why_file=""
   local bootstrap_needed=0
   local bootstrap_present=0
 
@@ -544,11 +702,72 @@ _realign_heuristic_recommendations() {
 
 
   timing_tweaks_json=$(_realign_timing_risk_recommendations "$tickets_json")
+  if [[ "$include_size_recommendations" != 'true' ]]; then
+    if [[ -n "$original_findings_json" ]]; then
+      original_size_scope_ids_json=$(printf '%s' "$original_findings_json" | jq -c '
+        [.tickets_to_tweak[]? | select((.size_only // false) == true) | (.scope_identity // "") | select(length > 0)]
+        | group_by(.)
+        | map(select(length == 1) | .[0])
+      ')
+      original_size_scope_ids_file=$(mktemp)
+      printf '%s' "$original_size_scope_ids_json" > "$original_size_scope_ids_file"
+      safely_applied_size_scope_ids_json=$(printf '%s' "$tickets_json" | jq -c \
+        --slurpfile original_scope_data "$original_size_scope_ids_file" '
+        def ticket_context_text($ticket):
+          (
+            (
+              try (($ticket.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
+              catch ""
+            ) // ""
+          );
+        def ticket_scope_identity($ticket):
+          (if (
+            (($ticket.disciplines // null) | type) == "array"
+            and all($ticket.disciplines[]; type == "string")
+          ) then
+            ($ticket.disciplines | map(ascii_downcase) | sort | join(","))
+          else
+            ""
+          end) as $disciplines
+          | (ticket_context_text($ticket) | ascii_downcase | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "")) as $context
+          | if (($disciplines | length) > 0 and ($context | length) > 0) then
+              $disciplines + "|" + $context
+            else
+              ""
+            end;
+        ($original_scope_data[0] // []) as $original_scope_ids
+        | . as $tickets
+        | [
+          $original_scope_ids[] as $scope_identity
+          | select(([$tickets[] | select(ticket_scope_identity(.) == $scope_identity)] | length) == 1)
+          | $scope_identity
+        ]
+      ')
+      rm -f "$original_size_scope_ids_file"
+      safely_applied_size_scope_ids_file=$(mktemp)
+      printf '%s' "$safely_applied_size_scope_ids_json" > "$safely_applied_size_scope_ids_file"
+      timing_tweaks_json=$(printf '%s' "$timing_tweaks_json" | jq -c --slurpfile original_scope_data "$safely_applied_size_scope_ids_file" '
+        ($original_scope_data[0] // []) as $original_scope_ids
+        |
+        [
+          .[] as $tweak
+          | select(
+              ($tweak.size_only // false) != true
+              or (($original_scope_ids | index($tweak.scope_identity // "")) == null)
+            )
+          | $tweak
+        ]
+      ')
+      rm -f "$safely_applied_size_scope_ids_file"
+    else
+      timing_tweaks_json=$(printf '%s' "$timing_tweaks_json" | jq -c '[.[] | select((.size_only // false) != true)]')
+    fi
+  fi
   if [[ "$(printf '%s' "$timing_tweaks_json" | jq 'length')" -gt 0 ]]; then
     tweak_json=$(_tickets_merge_arrays "$tweak_json" "$timing_tweaks_json")
     why_json=$(_realign_append_why \
       "$why_json" \
-      "Deterministic check: tickets with timing-risk signals should be upsized by one or more tiers, while tickets spanning multiple workflow endpoints should be split instead of hidden behind a larger size.")
+      "Deterministic check: tickets with owned timing-risk signals may be upsized by one tier, while tickets spanning multiple workflow endpoints should be split instead of hidden behind a larger size.")
   fi
 
   proof_sensitive_ids=$(_realign_ids_for_ticket_filter "$tickets_json" 'requires_phased_proof_coordination')
@@ -628,11 +847,22 @@ _realign_heuristic_recommendations() {
     fi
   fi
 
+  missing_file=$(mktemp)
+  tweak_file=$(mktemp)
+  why_file=$(mktemp)
+  printf '%s' "$missing_json" > "$missing_file"
+  printf '%s' "$tweak_json" > "$tweak_file"
+  printf '%s' "$why_json" > "$why_file"
+
   jq -nc \
-    --argjson missing "$missing_json" \
-    --argjson tweak "$tweak_json" \
-    --argjson why "$why_json" \
-    '{
+    --slurpfile missing_data "$missing_file" \
+    --slurpfile tweak_data "$tweak_file" \
+    --slurpfile why_data "$why_file" \
+    '($missing_data[0] // []) as $missing
+    | ($tweak_data[0] // []) as $tweak
+    | ($why_data[0] // []) as $why
+    |
+    {
       missing_tickets_to_add: ($missing | unique_by(.title + "|" + .discipline)),
       tickets_to_tweak: (
         $tweak
@@ -645,6 +875,8 @@ _realign_heuristic_recommendations() {
                 | if (($item.size_only // false) == true) then
                     .size_only = true
                     | .new_size = ($item.new_size // .new_size)
+                    | .ticket_title = ($item.ticket_title // .ticket_title)
+                    | .scope_identity = ($item.scope_identity // .scope_identity)
                   else
                     .
                   end
@@ -660,4 +892,7 @@ _realign_heuristic_recommendations() {
       ),
       why: ($why | unique)
     }'
+  local status=$?
+  rm -f "$missing_file" "$tweak_file" "$why_file"
+  return "$status"
 }
