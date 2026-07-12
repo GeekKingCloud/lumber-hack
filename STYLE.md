@@ -10,6 +10,7 @@ This guide is for contributors working on lumber-hack itself. `README.md` is the
 - Output mode and rendering live in `funcs/output.sh` and `funcs/prints.sh`.
 - Config loading and config mutation live in `funcs/config.sh`.
 - Run lifecycle and run path helpers live in `funcs/runs.sh`.
+- Run cleanup classification, read-only live-work queries, and archival moves live in `funcs/run_cleanup.sh`.
 - Assessment document parsing and mutation live in `funcs/assessment.sh`.
 - Delivery-target artifact parsing, inference, and validation live in `funcs/delivery_target.sh`.
 - Prompt assembly lives in `funcs/prompt_context.sh`.
@@ -193,6 +194,7 @@ done
 - `ticket` writes the provisional queue to `unapproved_tickets.json`.
 - `realign` is the single semantic approval gate before apply and writes the final `tickets.json`.
 - `apply` imports tickets through the selected adapter and records structured history in `meta.json`.
+- `clean` archives only inactive run directories, validates all selectors and interactive decisions before mutation, and must not invoke adapters, stop processes, clear locks, or mutate tickets.
 - Core lumber-hack must not know about sibling tool internals.
 - Only `validated` is an acceptable delegation state. Budget-reached or undecided assessments must stop before downstream planning.
 - Downstream planning also requires a valid `delivery-target.json`; skip/resume paths must validate or regenerate it from a validated `development_plan.md` before proceeding.

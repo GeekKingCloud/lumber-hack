@@ -144,9 +144,30 @@ _cancel_lock_file() {
   _cancel_add_item "$kind" "$pid" "$action" "$command" "" "$run_id" "" "$lock_file"
 }
 
+_cancel_ownerless_project_lock() {
+  local lock_dir="" lock_file="" attempt=0
+
+  lock_dir="$(_project_lock_dir)"
+  lock_file="$(_project_lock_file)"
+  [[ -d "$lock_dir" && ! -f "$lock_file" ]] || return 0
+
+  # mkdir reserves the lock immediately before its owner file is written. Wait
+  # briefly, then remove only a reservation that remains ownerless and empty.
+  while [[ "$attempt" -lt 20 && ! -f "$lock_file" ]]; do
+    sleep 0.05
+    attempt=$((attempt + 1))
+  done
+  [[ ! -f "$lock_file" ]] || return 0
+  if rmdir "$lock_dir" 2>/dev/null; then
+    rmdir "$(dirname "$lock_dir")" 2>/dev/null || true
+    _cancel_add_item "project_lock" "" "stale_record_removed" "" "" "" "" "$lock_file"
+  fi
+}
+
 _cancel_locks() {
   local run_lock_file="" run_id=""
 
+  _cancel_ownerless_project_lock
   _cancel_lock_file "project_lock" "$(_project_lock_file)"
   if [[ -d "${RUNS_DIR:-}/" ]]; then
     for run_lock_file in "${RUNS_DIR}"/[0-9][0-9][0-9]/.lock/owner; do

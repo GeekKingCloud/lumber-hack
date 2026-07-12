@@ -38,9 +38,11 @@ _project_lock_is_stale() {
   local lock_file="$1"
   local owner_pid=""
 
-  [[ -f "$lock_file" ]] || return 0
+  # mkdir is the atomic reservation. A contender may observe it just before the
+  # owner file is written, so an ownerless directory must never be stolen.
+  [[ -f "$lock_file" ]] || return 1
   owner_pid="$(_project_lock_owner_pid "$lock_file")"
-  [[ -n "$owner_pid" ]] || return 0
+  [[ -n "$owner_pid" ]] || return 1
   if kill -0 "$owner_pid" >/dev/null 2>&1; then
     return 1
   fi
@@ -156,6 +158,7 @@ _project_lock_record_owner() {
 
 _acquire_project_command_lock() {
   local command_name="${1:-unknown}"
+  local allow_related_process="${2:-true}"
   local lock_dir=""
   local lock_file=""
   local acquired_lock=0
@@ -166,7 +169,7 @@ _acquire_project_command_lock() {
   lock_file="$(_project_lock_file)"
   mkdir -p "$(dirname "$lock_dir")"
 
-  if [[ -f "$lock_file" ]] && _project_lock_is_owned_by_related_process "$lock_file"; then
+  if [[ "$allow_related_process" == "true" && -f "$lock_file" ]] && _project_lock_is_owned_by_related_process "$lock_file"; then
     if [[ "$(_project_lock_owner_pid "$lock_file")" == "$$" ]]; then
       _project_lock_record_owner "$lock_dir" "$lock_file" "$command_name"
       return 0

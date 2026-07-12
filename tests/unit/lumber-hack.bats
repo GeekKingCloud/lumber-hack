@@ -13,7 +13,7 @@ setup() {
   EXPECTED_VERSION="$(cat "$LUMBERHACK_DIR/VERSION")"
   chmod +x "$DISPATCHER_DIR/lumber-hack.sh"
 
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
     cat > "$DISPATCHER_DIR/${command_name}.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
@@ -123,10 +123,11 @@ teardown() {
   [[ "$output" == *"ticket     | tag        | map"* ]]
   [[ "$output" == *"resume     | redouble   | unpause"* ]]
   [[ "$output" == *"cancel     | stump      | terminate"* ]]
+  [[ "$output" == *"clean      | mulch      | sweep"* ]]
 }
 
 @test "dispatcher routes every public command to its matching script" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -170,11 +171,13 @@ inspect:check
 ping:check
 stump:cancel
 terminate:cancel
+mulch:clean
+sweep:clean
 CASES
 }
 
 @test "dispatcher forwards --quiet explicitly for every public command" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" --quiet "$command_name" alpha -q beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -186,7 +189,7 @@ CASES
 }
 
 @test "dispatcher leaves json as a command-local argument" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha --json beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -197,7 +200,7 @@ CASES
 }
 
 @test "dispatcher leaves -j as a command-local argument" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel; do
+  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha -j beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]

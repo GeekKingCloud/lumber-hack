@@ -115,6 +115,7 @@ jobs:
               tests/bats/bin/bats --print-output-on-failure
               tests/unit/cancel.bats
               tests/unit/check.bats
+              tests/unit/clean.bats
               tests/unit/pipeline.bats
               tests/unit/process_registry.bats
               tests/unit/project_lock.bats
@@ -211,12 +212,14 @@ jobs:
             | ($paths | index("package.json"))
             and ($paths | index("lumber-hack.sh"))
             and ($paths | index("resume.sh"))
+            and ($paths | index("clean.sh"))
             and ($paths | index("bin/lumberhack.js"))
             and ($paths | index("bin/lumberhack"))
             and ($paths | index("bin/lumber"))
             and ($paths | index("bin/lh"))
             and ($paths | index("bin/lumber-hack"))
             and ($paths | index("funcs/helpers.sh"))
+            and ($paths | index("funcs/run_cleanup.sh"))
             and ($paths | index("prompts/commands/ASSESS.md"))
             and ($paths | index("adapters/coding_agents/codex/adapter.sh"))
             and ($paths | index(".lumber-hack.example/config.env"))
@@ -282,7 +285,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $dryRun = $dryRunJson | ConvertFrom-Json
           $paths = @($dryRun[0].files | ForEach-Object { $_.path })
-          foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'resume.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'prompts/commands/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
+          foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'resume.sh', 'clean.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'funcs/run_cleanup.sh', 'prompts/commands/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
             if ($paths -notcontains $requiredPath) {
               throw "Package dry-run did not include $requiredPath."
             }
@@ -426,6 +429,20 @@ jobs:
           "$bash_bin" ./bin/lumber help >/tmp/lumber-bin-help.out
           "$bash_bin" ./bin/lh help >/tmp/lh-bin-help.out
           "$bash_bin" ./bin/lumber-hack help >/tmp/lumber-hack-bin-dashed-help.out
+
+      - name: macOS clean archive smoke
+        if: ${{ matrix.label == 'macOS' }}
+        run: |
+          bash_bin="$(brew --prefix)/bin/bash"
+          project="$RUNNER_TEMP/lumber-hack-clean-smoke"
+          mkdir -p "$project"
+          cd "$project"
+          "$bash_bin" "$GITHUB_WORKSPACE/init.sh" --quiet
+          mkdir -p .lumber-hack/runs/001
+          printf '{"run_id":"001","status":"scan_complete"}\n' > .lumber-hack/runs/001/meta.json
+          "$bash_bin" "$GITHUB_WORKSPACE/clean.sh" --dangerous --json > clean.json
+          jq -e '.status == "cleaned" and .archived[0].run_id == "001"' clean.json >/dev/null
+          test -d .lumber-hack/aborted-runs/001-*/run
 
       - name: macOS system Bash guidance smoke
         if: ${{ matrix.label == 'macOS' }}

@@ -104,3 +104,15 @@ write_registry_record() {
   [ ! -f "$TEST_PROJECT_DIR/.lumber-hack/.lock/command/owner" ]
   [ ! -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock/owner" ]
 }
+
+@test "cancel recovers an abandoned ownerless project lock reservation" {
+  mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/.lock/command"
+
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" cancel --json
+
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.stale_count' <<< "$output")" = "1" ]
+  [ "$(jq -r '.items[0].kind' <<< "$output")" = "project_lock" ]
+  [ "$(jq -r '.items[0].action' <<< "$output")" = "stale_record_removed" ]
+  [ ! -d "$TEST_PROJECT_DIR/.lumber-hack/.lock/command" ]
+}

@@ -64,7 +64,7 @@ GitHub Actions runs the same unit surface in timeout-visible shards:
 |---|---|
 | `Core/config` | dispatcher, command aliases, config, public boundaries, package metadata, install/update/uninstall, and basic helpers |
 | `Planning/prompts` | scan, assessment, delegation, slicing, ticketing, prompt context, fixtures, and generated examples |
-| `Pipeline/state` | run/resume selection, locks, cancel/check, pipeline orchestration, realign, and ticket contracts |
+| `Pipeline/state` | run/resume selection, locks, cancel/check/clean, pipeline orchestration, realign, and ticket contracts |
 | `Adapters/apply` | adapter registry, coding-agent adapters, ticket-manager adapters, and apply preflight |
 
 The workflow includes a shard coverage guard. When a new unit Bats file is added anywhere under `tests/unit/`, update `.github/workflows/test.yml` in the same change.
@@ -94,6 +94,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/assessment_helpers.bats` owns development-plan parsing, metadata, answers, and assessment helper contracts.
 - `tests/unit/cancel.bats` owns live-process cancellation, lock cleanup, and cancel JSON/human output.
 - `tests/unit/check.bats` owns run status reporting, repair-report generation, and check fix routing.
+- `tests/unit/clean.bats` owns candidate classification, selector validation, prompt decisions, live-work refusal, archival, and monotonic IDs.
 - `tests/unit/resume.bats` owns resume selection and resume-triggered check-fix routing.
 - `tests/unit/cli_flags.bats` owns public flag boundaries, JSON flag placement, and rejected shorthand.
 - `tests/unit/coding_agent.bats` owns coding-agent adapter loading, task invocation, timeout handling, and prompt handoff.

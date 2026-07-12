@@ -32,6 +32,7 @@ Public command surface:
 - `resume`
 - `check`
 - `cancel`
+- `clean`
 - `version`
 
 `ticket` is the canonical ticket-generation command.
@@ -42,7 +43,7 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 
 ## Intended User Path
 
-`run` is the intended fresh-start happy path. Coding agents should default to `lumberhack run` when the user wants a new full workflow, then use `resume` to resume interrupted or failed work, `check` to inspect or repair run state, and `cancel` to stop mistaken or stuck live work. The stage commands are advanced entrypoints for recovery, debugging, reruns, or deliberate manual control; they expect their upstream artifacts to already exist and should fail clearly when prerequisites are missing.
+`run` is the intended fresh-start happy path. Coding agents should default to `lumberhack run` when the user wants a new full workflow, then use `resume` to resume interrupted or failed work, `check` to inspect or repair run state, `cancel` to stop mistaken or stuck live work, and `clean` to archive old runs. The stage commands are advanced entrypoints for recovery, debugging, reruns, or deliberate manual control; they expect their upstream artifacts to already exist and should fail clearly when prerequisites are missing.
 
 ### Main Commands
 
@@ -52,6 +53,7 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 | `resume` | Resume after an interrupted or failed workflow | Existing run artifacts | Corruption preflight, optional check-fix repair, then pipeline resume |
 | `check` | Inspect latest/current run state or ask for repair guidance | Existing run artifacts | Numbered report and optional `--fix` attempt |
 | `cancel` | Stop an active or mistaken run | Active process or lock records | Stops registered work and clears stale runtime records |
+| `clean` | Archive old run directories | Inactive run records; `--dangerous` outside a TTY | Moves selected runs under `aborted-runs` without adapter or ticket mutation |
 
 ### Advanced Stage Commands
 
@@ -82,6 +84,8 @@ There is no separate agent-only command set such as `feasibility`, `disciplines`
 - Configurable lumber-hack behavior belongs in `.lumber-hack/config.env`.
 - Project-scoped workflow commands acquire `.lumber-hack/.lock/command/owner` as runtime state. Do not make this a config option or add a bypass flag.
 - `cancel` is project-scoped and does not acquire the normal command lock. It stops live processes recorded under `.lumber-hack/runtime/processes/`, the project command lock owner, and active run lock owners, then clears stale runtime records. It does not mutate ticket queues or archive runs. Treat it as the manual emergency stop; normal interrupted-run recovery should use `resume`, which performs this preflight automatically.
+- `cancel` also clears an abandoned ownerless project-lock reservation after a short race-safe grace period; ordinary commands continue to fail closed on ownerless reservations.
+- `clean|mulch|sweep` archives default non-completed candidates under `.lumber-hack/aborted-runs/<id>-<UTC>/run`. `--completed` expands the candidate set; `--keep` accepts repeated, comma-separated, and space-separated numeric selectors or `latest`; and non-TTY use requires `--dangerous`. It performs read-only live-work preflight and per-move rechecks, never invokes adapters or changes tickets, and sends live-work users to `cancel`.
 - lumber-hack-launched coding agents must read every applicable project-owned `AGENTS.md`, including nested files and pointer/shared instruction files, before doing task work.
 
 ## Recommended Flow
@@ -92,6 +96,7 @@ lumberhack run
 lumberhack resume
 lumberhack check
 lumberhack cancel --json
+lumberhack clean
 ```
 
 `scan` inspects current-state context only and writes `project_context.md`, `scan_metadata.json`, and the `project-context/` bundle. It requires the configured coding agent; if the coding agent is unavailable or fails, `scan` fails.

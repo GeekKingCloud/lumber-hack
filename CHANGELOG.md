@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Changes
+
+- Added `lumberhack clean` with `mulch` and `sweep` aliases for prompt-first or explicit non-interactive archival of inactive runs, conservative completed-run filtering, keep selectors, live-work refusal, monotonic ID preservation, and structured cleanup reports.
+- Made cleanup archival portable across Linux and macOS, and taught `cancel` to recover abandoned ownerless project-lock reservations safely.
+
 ## [0.9.0] - 2026-06-22
 
 ### Changes

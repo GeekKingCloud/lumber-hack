@@ -4,7 +4,7 @@ lumber-hack turns a repository and a product concept into a durable plan and an 
 
 ## Scope Boundary
 
-`run` is the intended fresh-start path. It guides the project through scan, assessment, planning, ticket generation, review, and adapter import. `resume`, `check`, and `cancel` are the normal support commands. The stage commands are advanced entrypoints for debugging, recovery, reruns, or deliberate manual control. They assume earlier artifacts already exist; if those prerequisites are missing, they fail clearly rather than recreating the whole pipeline implicitly.
+`run` is the intended fresh-start path. It guides the project through scan, assessment, planning, ticket generation, review, and adapter import. `resume`, `check`, `cancel`, and `clean` are the normal support commands. The stage commands are advanced entrypoints for debugging, recovery, reruns, or deliberate manual control. They assume earlier artifacts already exist; if those prerequisites are missing, they fail clearly rather than recreating the whole pipeline implicitly.
 
 lumber-hack stores artifacts under `.lumber-hack/runs/<id>/`. Fresh run IDs are monotonic across active runs and `.lumber-hack/aborted-runs/<id>-.../` archives, so archived logs keep their original number and are not overwritten by later runs.
 
@@ -36,22 +36,23 @@ Run `lumberhack` with no arguments for an interactive menu:
   2) resume      | redouble  | unpause    — Repair clear corruption, then resume a run
   3) check       | inspect   | ping       — Report run status, issues, and next steps
   4) cancel      | stump     | terminate  — Stop live lumber-hack work recorded for this project
-  5) scan        | survey    | probe      — Step 1: scan codebase and gather requirements
-  6) assess      | size      | eval       — Step 2: analyze scope, questions, and requirements
-  7) delegate    | man       | bounce     — Step 3: break project into disciplines
-  8) slice       | chop      | seg        — Step 4: create dependency-ordered ticket slices
-  9) ticket      | tag       | map        — Step 5: generate a draft queue from slices
-  10) realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue
-  11) apply      | haul      | load       — Step 7: import tickets through the selected adapter
-  12) update     | whet      | patch      — Update lumber-hack to the latest version
-  13) install                             — Install lumber-hack on this machine
-  14) uninstall  | leave     | purge      — Remove lumber-hack
-  15) version                             — Print the lumber-hack version
+  5) clean       | mulch     | sweep      — Archive inactive runs without changing tickets
+  6) scan        | survey    | probe      — Step 1: scan codebase and gather requirements
+  7) assess      | size      | eval       — Step 2: analyze scope, questions, and requirements
+  8) delegate    | man       | bounce     — Step 3: break project into disciplines
+  9) slice       | chop      | seg        — Step 4: create dependency-ordered ticket slices
+  10) ticket     | tag       | map        — Step 5: generate a draft queue from slices
+  11) realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue
+  12) apply      | haul      | load       — Step 7: import tickets through the selected adapter
+  13) update     | whet      | patch      — Update lumber-hack to the latest version
+  14) install                             — Install lumber-hack on this machine
+  15) uninstall  | leave     | purge      — Remove lumber-hack
+  16) version                             — Print the lumber-hack version
 ```
 
 After setup, the normal operator loop is `lumberhack run`, `lumberhack resume`
 after a partial or failing run, `lumberhack check`, and `lumberhack cancel` when
-live work needs to stop.
+live work needs to stop. Use `lumberhack clean` to archive old run directories.
 
 ## Install
 
@@ -109,6 +110,7 @@ On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do 
 - Config values are loaded from `.lumber-hack/config.env`; ambient `LUMBERHACK_*` or `LH_*` variables do not override production behavior.
 - The project command lock at `.lumber-hack/.lock/command/owner` is diagnostic runtime state, not user configuration.
 - `cancel` is project-scoped. It stops only registered lumber-hack process trees and lock owners for the current project, removes stale records, and does not scan arbitrary OS processes by name.
+- `clean` never stops processes, invokes adapters, or changes ticket state. Live process or lock records refuse cleanup with `cancel` guidance.
 - Normal output stays focused on guided prompts, stage changes, warnings, errors, and final summaries. Set `VERBOSE_OUTPUT=true` in `.lumber-hack/config.env` when debugging detailed pipeline attempts or per-slice/per-ticket loop chatter.
 - Interactive terminals show lightweight wait indicators while coding-agent tasks are thinking. Colors are auto-detected and disabled for non-TTY output.
 
@@ -306,6 +308,31 @@ lumberhack cancel --json
 | `--quiet`  | `-q`     |         | Suppress human-readable output            |
 
 `cancel` reports registry records, project locks, and run locks with the pid, stage or command, run id when known, action, and log path when available. It sends TERM, waits briefly, then sends KILL to survivors.
+
+---
+
+### `clean`
+Aliases: `mulch`, `sweep`
+
+Archive run directories under `.lumber-hack/aborted-runs/<id>-<UTC>/run`. By default, every active run that cannot be conservatively proven complete is a candidate. `--completed` also includes runs whose metadata records both completed adapter apply states.
+
+```bash
+lumberhack clean
+lumberhack clean --keep latest 7,12
+lumberhack clean --completed --dangerous --json
+```
+
+| Flag          | Aliases  | Values                         | Description                                      |
+|---------------|----------|--------------------------------|--------------------------------------------------|
+| `--completed` |          |                                | Include conservatively completed runs            |
+| `--keep`      |          | run numbers or `latest`        | Keep repeated, comma-, or space-separated runs   |
+| `--dangerous` |          |                                | Bypass prompts; required outside an interactive TTY |
+| `--json`      |          |                                | Emit candidates, decisions, archives, and failures |
+| `--quiet`     | `-q`     |                                | Suppress human-readable output                   |
+
+All keep selectors are normalized, deduplicated, and validated before prompts or moves. Interactive cleanup asks once for each unkept candidate and gathers every answer before mutation. A live project lock, run lock, or registered process causes a read-only preflight refusal; run `lumberhack cancel` deliberately, then retry. Cleanup rechecks live work before each move and never invokes coding-agent or ticket-manager adapters. Archived IDs remain reserved, so future run IDs stay monotonic.
+
+JSON statuses are `cleaned`, `nothing_to_clean`, and `partial_failure`. The summary includes candidate classifications, explicitly kept runs, interactively declined runs, archived paths, and failures.
 
 ---
 

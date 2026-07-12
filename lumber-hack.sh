@@ -17,6 +17,7 @@
 #   resume     | redouble   | unpause    — Repair clear corruption, then resume a run
 #   check      | inspect    | ping       — Report run status, issues, and next steps
 #   cancel     | stump      | terminate  — Stop live lumber-hack work recorded for this project
+#   clean      | mulch      | sweep      — Archive inactive runs without changing tickets
 #   scan       | survey     | probe      — Step 1: scan codebase and gather requirements
 #   assess     | size       | eval       — Step 2: analyze scope, questions, and requirements
 #   delegate   | man        | bounce     — Step 3: break project into disciplines
@@ -78,6 +79,7 @@ _show_help() {
   printf '  resume     | redouble   | unpause    — Repair clear corruption, then resume a run\n'
   printf '  check      | inspect    | ping       — Report run status, issues, and next steps\n'
   printf '  cancel     | stump      | terminate  — Stop live lumber-hack work recorded for this project\n'
+  printf '  clean      | mulch      | sweep      — Archive inactive runs without changing tickets\n'
   printf '  scan       | survey     | probe      — Step 1: scan codebase and gather requirements\n'
   printf '  assess     | size       | eval       — Step 2: analyze scope, questions, and requirements\n'
   printf '  delegate   | man        | bounce     — Step 3: break project into disciplines\n'
@@ -125,20 +127,21 @@ _show_menu() {
   printf '  2) resume      | redouble  | unpause    — Repair clear corruption, then resume a run\n'
   printf '  3) check       | inspect   | ping       — Report run status, issues, and next steps\n'
   printf '  4) cancel      | stump     | terminate  — Stop live lumber-hack work recorded for this project\n'
-  printf '  5) scan        | survey    | probe      — Step 1: scan codebase and gather requirements\n'
-  printf '  6) assess      | size      | eval       — Step 2: analyze scope, questions, and requirements\n'
-  printf '  7) delegate    | man       | bounce     — Step 3: break project into disciplines\n'
-  printf '  8) slice       | chop      | seg        — Step 4: create dependency-ordered ticket slices\n'
-  printf '  9) ticket      | tag       | map        — Step 5: generate a draft queue from slices\n'
-  printf '  10) realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue\n'
-  printf '  11) apply      | haul      | load       — Step 7: import tickets through the selected adapter\n'
-  printf '  12) update     | whet      | patch      — Update lumber-hack to the latest version\n'
-  printf '  13) install                             — Install lumber-hack on this machine\n'
-  printf '  14) uninstall  | leave     | purge      — Remove lumber-hack\n'
-  printf '  15) version                             — Print the lumber-hack version\n'
+  printf '  5) clean       | mulch     | sweep      — Archive inactive runs without changing tickets\n'
+  printf '  6) scan        | survey    | probe      — Step 1: scan codebase and gather requirements\n'
+  printf '  7) assess      | size      | eval       — Step 2: analyze scope, questions, and requirements\n'
+  printf '  8) delegate    | man       | bounce     — Step 3: break project into disciplines\n'
+  printf '  9) slice       | chop      | seg        — Step 4: create dependency-ordered ticket slices\n'
+  printf '  10) ticket     | tag       | map        — Step 5: generate a draft queue from slices\n'
+  printf '  11) realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue\n'
+  printf '  12) apply      | haul      | load       — Step 7: import tickets through the selected adapter\n'
+  printf '  13) update     | whet      | patch      — Update lumber-hack to the latest version\n'
+  printf '  14) install                             — Install lumber-hack on this machine\n'
+  printf '  15) uninstall  | leave     | purge      — Remove lumber-hack\n'
+  printf '  16) version                             — Print the lumber-hack version\n'
   printf '\n'
   local choice
-  _tty_read choice 'Choose a command [0-15]: '
+  _tty_read choice 'Choose a command [0-16]: '
   printf '\n'
   case "$choice" in
     0|init|plant|boot)         CMD="init"       ;;
@@ -146,17 +149,18 @@ _show_menu() {
     2|resume|redouble|unpause) CMD="resume"     ;;
     3|check|inspect|ping)      CMD="check"      ;;
     4|cancel|stump|terminate)  CMD="cancel"     ;;
-    5|scan|survey|probe)       CMD="scan"       ;;
-    6|assess|size|eval)        CMD="assess"     ;;
-    7|delegate|man|bounce)     CMD="delegate"   ;;
-    8|slice|chop|seg)          CMD="slice"      ;;
-    9|ticket|tag|map)          CMD="ticket"     ;;
-    10|realign|stack|sync)     CMD="realign"    ;;
-    11|apply|haul|load)        CMD="apply"      ;;
-    12|update|whet|patch)      CMD="update"     ;;
-    13|install)                CMD="install"    ;;
-    14|uninstall|leave|purge)  CMD="uninstall"  ;;
-    15|version)                CMD="version"    ;;
+    5|clean|mulch|sweep)       CMD="clean"      ;;
+    6|scan|survey|probe)       CMD="scan"       ;;
+    7|assess|size|eval)        CMD="assess"     ;;
+    8|delegate|man|bounce)     CMD="delegate"   ;;
+    9|slice|chop|seg)          CMD="slice"      ;;
+    10|ticket|tag|map)         CMD="ticket"     ;;
+    11|realign|stack|sync)     CMD="realign"    ;;
+    12|apply|haul|load)        CMD="apply"      ;;
+    13|update|whet|patch)      CMD="update"     ;;
+    14|install)                CMD="install"    ;;
+    15|uninstall|leave|purge)  CMD="uninstall"  ;;
+    16|version)                CMD="version"    ;;
     *)
       printf 'Error: unknown choice: %s\n' "$choice" >&2
       exit 1
@@ -196,6 +200,7 @@ case "$CMD" in
   resume|redouble|unpause) CMD="resume"     ;;
   check|inspect|ping)      CMD="check"      ;;
   cancel|stump|terminate)  CMD="cancel"     ;;
+  clean|mulch|sweep)       CMD="clean"      ;;
   version|--version|-v)
     if [[ $# -gt 0 ]]; then
       case "$1" in

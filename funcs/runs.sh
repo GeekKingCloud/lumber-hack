@@ -34,6 +34,16 @@ _latest_existing_run_id() {
   _existing_run_ids | tail -1
 }
 
+_run_has_completed_apply_evidence() {
+  local meta_file="$1"
+
+  [[ -f "$meta_file" ]] || return 1
+  jq -e '
+    ((.status // "") == "adapter_apply_complete" or (.status // "") == "pipeline_complete")
+    and (.apply.status // "") == "completed"
+  ' "$meta_file" >/dev/null 2>&1
+}
+
 _archived_run_ids() {
   local path=""
   local archive_name=""
