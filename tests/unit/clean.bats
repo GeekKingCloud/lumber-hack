@@ -17,10 +17,18 @@ teardown() {
 
 create_completed_run_fixture() {
   local run_id="$1" lifecycle_status="${2:-adapter_apply_complete}"
+  local run_dir="$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}" digest
   create_run_fixture "$run_id"
-  jq --arg status "$lifecycle_status" '.status = $status | .apply.status = "completed"' \
-    "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/meta.json" > "$TEST_PROJECT_DIR/meta.tmp"
-  mv "$TEST_PROJECT_DIR/meta.tmp" "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/meta.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" "$run_dir/tickets.json"
+  digest="$(_run_retry_ticket_digest "$run_dir")"
+  jq --arg status "$lifecycle_status" --arg digest "$digest" '
+    .status = $status
+    | .apply = {status:"completed",attempt_id:"fixture",adapter:"test_ticket_manager",ticket_digest:$digest,
+        started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z"}
+  ' "$run_dir/meta.json" > "$TEST_PROJECT_DIR/meta.tmp"
+  mv "$TEST_PROJECT_DIR/meta.tmp" "$run_dir/meta.json"
+  jq -n --arg digest "$digest" '{status:"completed",attempt_id:"fixture",adapter:"test_ticket_manager",ticket_digest:$digest,
+    started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",adapter_result:{ok:true}}' > "$run_dir/apply-receipt.json"
 }
 
 @test "cleanup completion classification accepts both apply lifecycle statuses" {
@@ -30,6 +38,27 @@ create_completed_run_fixture() {
   result="$(_cleanup_candidates_json 1)"
 
   [ "$(jq -r 'map(select(.completed) | .run_id) | join(",")' <<< "$result")" = "001,002" ]
+}
+
+@test "cleanup completion classification rejects metadata-only completion evidence" {
+  create_run_fixture 001
+  jq '.status="pipeline_complete" | .apply={status:"completed"}' .lumber-hack/runs/001/meta.json > meta.tmp
+  mv meta.tmp .lumber-hack/runs/001/meta.json
+
+  [ "$(_cleanup_run_classification .lumber-hack/runs/001)" = "active:pipeline_complete" ]
+}
+
+@test "cleanup completion classification accepts matching confirmed reconciliation" {
+  create_run_fixture 001
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" .lumber-hack/runs/001/tickets.json
+  digest="$(_run_retry_ticket_digest .lumber-hack/runs/001)"
+  jq --arg digest "$digest" '.status="apply_started" | .apply={status:"started",attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z"}' \
+    .lumber-hack/runs/001/meta.json > meta.tmp
+  mv meta.tmp .lumber-hack/runs/001/meta.json
+  jq -n --arg digest "$digest" '{attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,resolution:"confirmed_complete"}' \
+    > .lumber-hack/runs/001/apply-reconciliation.json
+
+  [ "$(_cleanup_run_classification .lumber-hack/runs/001)" = completed ]
 }
 
 @test "archive revalidation refuses changed classification" {

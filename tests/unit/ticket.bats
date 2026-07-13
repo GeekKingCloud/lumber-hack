@@ -49,7 +49,7 @@ teardown() {
 }
 
 @test "ticket supports command-local json output" {
-  run bash "$LUMBERHACK_DIR/lumber-hack.sh" ticket --run 001 --json
+  run bash "$LUMBERHACK_DIR/ticket.sh" --run 001 --json
   [ "$status" -eq 0 ]
   json_output=$(printf '%s\n' "$output" | sed -n '/^{/,$p')
   [ "$(printf '%s\n' "$json_output" | jq -r '.run_id')" = "001" ]

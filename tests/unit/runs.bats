@@ -64,6 +64,15 @@ teardown() {
   [[ "$output" == "006" ]]
 }
 
+@test "_generate_run_id fails explicitly before allocating run 1000" {
+  create_run_fixture 999
+
+  run _generate_run_id
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Run ID space exhausted at 999"* ]]
+  [ ! -d "$LH_DIR/runs/1000" ]
+}
+
 @test "_setup_run creates directory structure" {
   _setup_run
   
@@ -184,7 +193,7 @@ teardown() {
   _setup_run > /dev/null 2>&1
   printf 'hello\n' > "${RUN_DIR}/development_plan.md"
 
-  run _require_run_file "development_plan.md" "lumberhack assess"
+  run _require_run_file "development_plan.md" "lumberhack resume 001"
   [ "$status" -eq 0 ]
   [[ "$output" == */runs/001/development_plan.md ]]
 }

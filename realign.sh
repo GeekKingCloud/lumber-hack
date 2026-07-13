@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# realign.sh — Step 6: Approve or minimally repair the draft queue into final tickets.json
+# realign.sh — Internal stage 6 contract: approve or minimally repair the draft queue
 #
-# Usage:
-#   lumberhack realign [options]
-#
-# Aliases: stack, sync
+# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+# Internal invocation: bash realign.sh [options]
 #
 # Options:
 #   --run <id|latest>   Use a specific run instead of the latest run
@@ -12,7 +10,7 @@
 # Options (Output):
 #   --json              Output in JSON format
 #   --quiet|-q          Suppress human-readable output
-#   --help|-h           Show realign usage help and exit
+#   --help|-h           Show internal stage usage and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail

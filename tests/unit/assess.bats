@@ -197,7 +197,7 @@ teardown() {
 }
 
 @test "assess works with --json flag" {
-  run bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet assess --json "Build test app"
+  run bash "$LUMBERHACK_DIR/assess.sh" --quiet --json "Build test app"
   [ "$status" -eq 1 ]
 
   echo "$output" | jq -e '.run_id' > /dev/null

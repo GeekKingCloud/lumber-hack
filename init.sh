@@ -86,4 +86,4 @@ GITIGNORE="$project_root/.gitignore"
 grep -qF '.lumber-hack/config.env'      "$GITIGNORE" || printf '.lumber-hack/config.env\n'      >> "$GITIGNORE"
 _outf '  [OK]  .gitignore\n'
 
-_outf '\n  Ready. Run "lumberhack scan" to start.\n\n'
+_outf '\n  Ready. Run "lumberhack run" to start.\n\n'

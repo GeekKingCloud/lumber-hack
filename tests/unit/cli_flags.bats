@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# tests/unit/cli_flags.bats — command-local CLI flag contract tests
+# tests/unit/cli_flags.bats — public CLI and internal-stage flag boundaries
 
 load '../helpers/setup.bash'
 
@@ -21,7 +21,7 @@ assert_rejects() {
   [[ "$output" == *"$expected"* ]]
 }
 
-assert_script_rejects() {
+assert_internal_stage_rejects() {
   local expected="$1"
   local command_name="$2"
   shift 2
@@ -33,48 +33,50 @@ assert_script_rejects() {
 }
 
 @test "command-local flag parser contract" {
-  # Keep this file as focused parser-family coverage for contracts that span
-  # command files.
-  for command_name in scan assess delegate slice ticket realign apply run check cancel clean update version; do
+  for command_name in run resume retry check cancel clean update version; do
     assert_rejects "Error: unknown option for ${command_name}: -j" "$command_name" -j
   done
   for command_name in init install uninstall; do
     assert_rejects 'Error: unknown option "-j".' "$command_name" -j
   done
 
-  for command_name in scan assess delegate slice ticket realign apply run cancel clean; do
-    assert_script_rejects "Error: unknown option for ${command_name}: -j" "$command_name" -j --help
+  for command_name in scan assess delegate slice ticket realign apply; do
+    assert_internal_stage_rejects "Error: unknown option for ${command_name}: -j" "$command_name" -j --help
   done
 
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet help
   [ "$status" -eq 0 ]
 
-  for command_name in scan cancel clean; do
-    run bash "$LUMBERHACK_DIR/${command_name}.sh" --quiet --json --help
+  for command_name in cancel clean; do
+    run bash "$LUMBERHACK_DIR/lumber-hack.sh" "$command_name" --quiet --json --help
     [ "$status" -eq 0 ]
     [[ "$output" == *"Usage:"* ]]
   done
 
   non_project_dir="$TEST_PROJECT_DIR/non-project"
   mkdir -p "$non_project_dir"
-  for command_name in delegate run cancel clean; do
+  for command_name in run resume retry clean check cancel; do
     run bash -c 'cd "$1" && bash "$2/lumber-hack.sh" "$3" --help' _ "$non_project_dir" "$LUMBERHACK_DIR" "$command_name"
     [ "$status" -eq 0 ]
     [[ "$output" == *"Usage:"* ]]
   done
 
-  assert_rejects "Error: unknown option for scan: --deep" scan --deep
-  assert_rejects "Error: unknown option for assess: --force" assess --force
-  assert_rejects "Error: unknown option for delegate: --force" delegate --force
   assert_rejects "Error: unknown option for run: --noapply" run --noapply
-  assert_rejects "Error: unknown option for apply: --adapter" apply --adapter test_ticket_manager
 
-  for command_name in apply delegate slice ticket realign cancel clean; do
+  for command_name in cancel clean; do
     assert_rejects "Error: unexpected argument for ${command_name}: stray" "$command_name" stray
-    assert_script_rejects "Error: unexpected argument for ${command_name}: stray" "$command_name" stray --help
   done
 
-  assert_script_rejects "Error: scan does not accept a concept." scan stray --help
+  assert_internal_stage_rejects "Error: unknown option for scan: --deep" scan --deep
+  assert_internal_stage_rejects "Error: unknown option for assess: --force" assess --force
+  assert_internal_stage_rejects "Error: unknown option for delegate: --force" delegate --force
+  assert_internal_stage_rejects "Error: unknown option for apply: --adapter" apply --adapter test_ticket_manager
+
+  for command_name in apply delegate slice ticket realign; do
+    assert_internal_stage_rejects "Error: unexpected argument for ${command_name}: stray" "$command_name" stray --help
+  done
+
+  assert_internal_stage_rejects "Error: scan does not accept a concept." scan stray --help
 
   for command_name in update; do
     assert_rejects "Error: unexpected argument for ${command_name}: stray" "$command_name" stray

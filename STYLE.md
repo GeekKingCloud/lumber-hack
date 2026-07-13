@@ -5,12 +5,14 @@ This guide is for contributors working on lumber-hack itself. `README.md` is the
 ## Architecture
 
 - `lumber-hack.sh` is the top-level dispatcher and interactive menu.
-- Each user-facing command lives in its own `*.sh` script.
+- Each public command lives in its own `*.sh` script.
+- Planning stage scripts are internal orchestration units and are never routed by the public dispatcher.
 - Shared bootstrap and project resolution helpers live in `funcs/helpers.sh`.
 - Output mode and rendering live in `funcs/output.sh` and `funcs/prints.sh`.
 - Config loading and config mutation live in `funcs/config.sh`.
 - Run lifecycle and run path helpers live in `funcs/runs.sh`.
 - Run cleanup classification, read-only live-work queries, and archival moves live in `funcs/run_cleanup.sh`.
+- Planning-lineage retry validation and copy helpers live in `funcs/run_retry.sh`.
 - Assessment document parsing and mutation live in `funcs/assessment.sh`.
 - Delivery-target artifact parsing, inference, and validation live in `funcs/delivery_target.sh`.
 - Prompt assembly lives in `funcs/prompt_context.sh`.
@@ -28,11 +30,12 @@ This guide is for contributors working on lumber-hack itself. `README.md` is the
   - `bin/lumber-hack`
   - `bin/lumberhack.js`
   - `package.json`
-  - each command file header comment
+  - each public command file header comment
   - `README.md`
   - `AGENTS.md`
   - `tests/README.md`
 - Keep public command aliases in simple, lumber-themed, cyberpunk order.
+- Keep internal stage names and former aliases out of dispatcher, menu, help, and end-user docs.
 - Do not document commands, files, flags, or workflows that do not exist in the current codebase.
 
 ## Shell Standards
@@ -45,7 +48,9 @@ Use this pattern unless the script is truly standalone:
 2. Source `funcs/helpers.sh`.
 3. Call `_setup` before touching project state.
 4. Use banner comments for major sections.
-5. Keep the file header in this order: title line, `Usage:`, then examples/options blocks.
+5. Keep public command headers in this order: title line, `Usage:`, then examples/options blocks.
+
+Internal stage headers instead identify the stage number and contract, state that the file is not a public CLI command, and list only orchestration-facing options. They do not advertise dispatcher usage or aliases.
 
 Standalone scripts such as `install.sh` and `uninstall.sh` may stay self-contained, but should still follow the same header/comment style.
 
@@ -69,7 +74,7 @@ Standalone scripts such as `install.sh` and `uninstall.sh` may stay self-contain
 
 Alignment drifts when it is edited row-by-row and checked by eye. Apply the rules above as a measured, whole-block, whole-surface operation:
 
-1. **Inventory every columnar surface before editing any of them.** For the command family that means the interactive menu `printf` block, the help `printf` block, the dispatcher header comment block, the `case` dispatch arms, and the matching tables and examples in `README.md`, `AGENTS.md`, and `tests/README.md`. They are one shared surface; a row changed in one place must be re-checked in all of them.
+1. **Inventory every columnar surface before editing any of them.** For the public command family that means the interactive menu `printf` block, the help `printf` block, the dispatcher header comment block, the `case` dispatch arms, and the matching tables and examples in `README.md`, `AGENTS.md`, and `tests/README.md`. They are one shared surface; a row changed in one place must be re-checked in all of them.
 2. **Unify wording before aligning.** A command's description must be word-for-word identical across the menu, help output, header comment, and README. Pick the most accurate wording once, propagate it everywhere, then align. Aligning strings that are about to change is wasted work.
 3. **Parse each contiguous block as a grid, not as padded strings.** Split every row into its cells — in the menu, `N) name` is one cell; in help and header listings, the canonical name and each alias position are separate cells; the `— description` is always the final cell. Blocks are scoped: a new block (menu vs help vs header) gets its own measured widths.
 4. **Compute column widths — never eyeball them.** A column starts exactly 2 spaces after the widest cell in the previous column across *all* rows of the block. Include the awkward rows when measuring: double-digit menu numbers, alias cells that are flags, and rows with no aliases at all. When any cell changes width, recompute and rewrite the entire block — one longer item reflows every row.
@@ -89,8 +94,8 @@ Example — simple two-column list:
 
 ```text
 printf '  0) init       — Initialise .lumber-hack/ in current directory\n'
-printf '  1) scan       — Step 1: scan codebase and gather requirements\n'
-printf '  2) slice      — Step 4: create dependency-ordered ticket slices\n'
+printf '  1) run        — Guided full pipeline through apply\n'
+printf '  3) retry      — Create a new run from validated planning lineage\n'
 ```
 
 Example — aligned `case` block:
@@ -98,8 +103,8 @@ Example — aligned `case` block:
 ```bash
 case "$choice" in
   0|init)           CMD="init"       ;;
-  1|scan)           CMD="scan"       ;;
-  4|slice)          CMD="slice"      ;;
+  1|run)            CMD="run"        ;;
+  3|retry)          CMD="retry"      ;;
 esac
 ```
 
@@ -173,7 +178,7 @@ done
 - Keep project resolution behavior consistent:
   - `update --walk` enables parent-directory walking
 - Repo-local `bin/` wrappers are not part of the tracked public contract. Tests must create their own wrappers or use install-generated ones.
-- `--run <id|latest>` is the stage-targeting contract for `assess`, `delegate`, `slice`, `ticket`, `realign`, and `apply`; full pipeline `resume` uses a positional `latest` or run id selector.
+- Internal stage selectors exist only for orchestration and tests. Public lifecycle commands use a positional `latest` or run id selector.
 
 ## Pipeline Expectations
 
@@ -185,12 +190,13 @@ done
 - `assess` writes `delivery-target.json` only for validated assessments and mirrors it under `spec/delivery-target.json`.
 - `run` must operate on one run directory for the whole invocation.
 - `run` always starts a fresh run; `run latest` or `run RUN_ID` must be rejected with `resume` guidance.
+- A fresh `run` executes the full pipeline. Stage skipping is not a public workflow contract.
 - `resume` resumes an existing run through the normal pipeline after corruption preflight; do not duplicate pipeline scheduling there.
+- `retry` allocates a new run from a strictly validated contiguous planning prefix and never mutates its source run.
 - `run` may stop after assessment with a partial status when answers are still needed, and `resume` must resume that interview from the next unanswered question.
 - `development_plan.md` is the canonical planning artifact for assessment findings, questions, answers, and iteration history.
 - `answers.json` is only transient input for non-interactive answering. Partial files must never trigger validation while unanswered questions remain.
 - `spec/spec.md` mirrors the current development plan for downstream tools that ingest future-state/spec bundles. Do not make downstream lumber-hack stages depend on it while `development_plan.md` remains canonical.
-- `run --skip` is artifact-aware and accepts comma-separated and space-separated stage names after a single `--skip`.
 - `ticket` writes the provisional queue to `unapproved_tickets.json`.
 - `realign` is the single semantic approval gate before apply and writes the final `tickets.json`.
 - `apply` imports tickets through the selected adapter and records structured history in `meta.json`.
@@ -226,6 +232,7 @@ Do not rely on `bats tests/` as the primary contributor workflow unless discover
 - Keep raw coding-agent responses separate from synthesized saved artifacts and document the distinction when fixtures are regenerated.
 - Add regression tests for every runtime bug you fix
 - Add regression tests for every new public flag, config contract, or run-selection path
+- Assert that internal stages and their former aliases are rejected by the public dispatcher.
 - Prefer fixtures for stable baseline state, then override inline only for scenario-specific data
 - When testing missing-dependency branches, isolate only the tool under test. Do not accidentally remove `bash` or other approved baseline tools while constructing the fixture environment.
 - Prefer fixtures and mock commands on `PATH` over hidden production env overrides.

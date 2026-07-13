@@ -79,7 +79,7 @@ teardown() {
   run _pipeline_require_delegate_inputs
   [ "$status" -eq 1 ]
   [[ "$output" == *"Missing or invalid delivery-target.json"* ]]
-  [[ "$output" == *"Run: lumberhack assess --run 001"* ]]
+  [[ "$output" == *"lumberhack resume 001"* ]]
 }
 
 @test "downstream stage prerequisites reject budget-reached assessments" {
@@ -227,7 +227,7 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"Invalid disciplines.json"* ]]
   [[ "$output" == *"expected JSON array"* ]]
-  [[ "$output" == *"Run: lumberhack delegate"* ]]
+  [[ "$output" == *"lumberhack resume 001"* ]]
 }
 
 @test "_pipeline_require_ticket_inputs rejects malformed slices.json" {
@@ -237,7 +237,7 @@ EOF
   run _pipeline_require_ticket_inputs
   [ "$status" -eq 1 ]
   [[ "$output" == *"Invalid slices.json"* ]]
-  [[ "$output" == *"Run: lumberhack slice"* ]]
+  [[ "$output" == *"lumberhack resume 001"* ]]
 }
 
 @test "_pipeline_require_ticket_inputs rejects malformed slice-flags.json" {
@@ -247,7 +247,7 @@ EOF
   run _pipeline_require_ticket_inputs
   [ "$status" -eq 1 ]
   [[ "$output" == *"Invalid slice-flags.json"* ]]
-  [[ "$output" == *"Run: lumberhack slice"* ]]
+  [[ "$output" == *"lumberhack resume 001"* ]]
 }
 
 @test "_pipeline_require_realign_inputs rejects malformed draft queues" {
@@ -257,7 +257,7 @@ EOF
   run _pipeline_require_realign_inputs
   [ "$status" -eq 1 ]
   [[ "$output" == *"Invalid unapproved_tickets.json"* ]]
-  [[ "$output" == *"Run: lumberhack ticket"* ]]
+  [[ "$output" == *"lumberhack resume 001"* ]]
 }
 
 @test "_pipeline_require_realign_inputs rejects final tickets without draft queue" {
@@ -268,7 +268,7 @@ EOF
   run _pipeline_require_realign_inputs
   [ "$status" -eq 1 ]
   [[ "$output" == *"Missing unapproved_tickets.json"* ]]
-  [[ "$output" == *"Run: lumberhack ticket"* ]]
+  [[ "$output" == *"lumberhack resume 001"* ]]
 }
 
 @test "_pipeline_require_realign_inputs fails when ticket flags companion artifacts are missing" {
@@ -279,7 +279,7 @@ EOF
   run _pipeline_require_realign_inputs
   [ "$status" -eq 1 ]
   [[ "$output" == *"Missing ticket-flags.md (or ticket-flags.json)"* ]]
-  [[ "$output" == *"Run: lumberhack ticket"* ]]
+  [[ "$output" == *"lumberhack resume 001"* ]]
 }
 
 @test "_pipeline_require_apply_inputs rejects malformed tickets.json" {
@@ -290,5 +290,5 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"Invalid tickets.json"* ]]
   [[ "$output" == *"expected JSON array"* ]]
-  [[ "$output" == *"Run: lumberhack realign"* ]]
+  [[ "$output" == *"lumberhack resume 001"* ]]
 }

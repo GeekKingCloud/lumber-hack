@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # project_lock.sh — project-scoped command lock helpers for lumber-hack
 #
-# Project workflow commands share one foreground lock so two stage-changing
-# commands cannot mutate the same .lumber-hack state at the same time. `cancel`
-# intentionally bypasses this lock so it can stop the current owner.
+# Project lifecycle commands, including retry, share one foreground lock so two
+# state-changing commands cannot mutate the same .lumber-hack state at the same
+# time. `cancel` intentionally bypasses this lock so it can stop the owner.
 
 if [[ -n "${_PROJECT_LOCK_SH_LOADED:-}" ]]; then
   return 0
@@ -83,7 +83,7 @@ _project_lock_is_owned_by_related_process() {
   local current_pgid=""
 
   owner_command="$(_project_lock_owner_field "$lock_file" command)"
-  [[ "$owner_command" == "run" || "$owner_command" == "resume" ]] || return 1
+  [[ "$owner_command" == "run" || "$owner_command" == "resume" || "$owner_command" == "retry" ]] || return 1
 
   _project_lock_is_owned_by_ancestor "$lock_file" && return 0
 

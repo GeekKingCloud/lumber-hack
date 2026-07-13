@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# tests/unit/resume.bats — resume command tests
+# tests/unit/resume.bats - same-run lifecycle continuation tests
 
 load '../helpers/setup.bash'
 
@@ -9,114 +9,187 @@ setup() {
   MOCK_BIN_DIR=$(create_mock_coding_agent)
   _set_config_var "$CONFIG_FILE" "ADAPTER" "test_ticket_manager"
   _set_config_var "$CONFIG_FILE" "LUMBERHACK_ASSESS_MAX_ROUNDS" "8"
-  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_SCAN" "30"
-  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_ASSESS" "30"
-  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_DELEGATE" "30"
-  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_SLICE" "30"
-  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_TICKET" "90"
-  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_REALIGN" "90"
-  _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_APPLY" "30"
+  for stage in SCAN ASSESS DELEGATE SLICE TICKET REALIGN APPLY; do
+    _set_config_var "$CONFIG_FILE" "PIPELINE_TIMEOUT_${stage}" "90"
+  done
   export DELEGATE_MINIMAL=1
 }
 
-teardown() {
-  teardown_project
-}
+teardown() { teardown_project; }
 
 seed_ready_run() {
+  source "$LUMBERHACK_DIR/funcs/helpers.sh"
   create_run_fixture 001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
+  printf '{"classification":"existing prototype","evidence":[],"key_files":[],"missing_foundations":[],"constraints":[],"verification_commands":[]}\n' > .lumber-hack/runs/001/scan_metadata.json
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
+  RUN_ID=001 RUN_DIR=.lumber-hack/runs/001 _delivery_target_write_from_plan .lumber-hack/runs/001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines-minimal.json" .lumber-hack/runs/001/disciplines.json
+  jq '.status="delegation_complete" | .discipline_count=1' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
+  mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
 }
 
-@test "resume defaults to the latest run and resumes the pipeline" {
+seed_apply_boundary_run() {
+  local run_id="${1:-001}" run_dir=".lumber-hack/runs/${1:-001}" source_dir digest
+  source "$LUMBERHACK_DIR/funcs/helpers.sh"
+  source_dir="$LUMBERHACK_REPO_DIR/.lumber-hack.example/runs/001"
+  create_run_fixture "$run_id"
+  for name in project_context.md scan_metadata.json development_plan.md disciplines.json slices.json slice-flags.json unapproved_tickets.json ticket-flags.json tickets.json; do
+    cp "$source_dir/$name" "$run_dir/$name"
+  done
+  RUN_ID="$run_id" RUN_DIR="$run_dir" _delivery_target_write_from_plan "$run_dir"
+  jq -n --slurpfile slices "$run_dir/slices.json" '
+    [$slices[0] | to_entries[] | {id:(.key + 1),discipline:.value.discipline,slice:.value.slice}]
+  ' > "$run_dir/ticket-sources.json"
+  digest="$(_run_retry_ticket_digest "$run_dir")"
+  jq --arg digest "$digest" '
+    .status="apply_started"
+    | .apply={status:"started",attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z"}
+  ' "$run_dir/meta.json" > "$run_dir/meta.tmp"
+  mv "$run_dir/meta.tmp" "$run_dir/meta.json"
+}
+
+@test "resume rejects source injection because it resumes recorded state" {
+  create_run_fixture 001
+  for option in --scan-from --assess-from; do
+    run bash "$LUMBERHACK_DIR/resume.sh" 001 "$option" value
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"unknown option for resume: $option"* ]]
+  done
+}
+
+@test "resume refuses to replay an ambiguous apply attempt" {
+  create_run_fixture 001
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" .lumber-hack/runs/001/tickets.json
+  source "$LUMBERHACK_DIR/funcs/helpers.sh"
+  digest="$(_run_retry_ticket_digest .lumber-hack/runs/001)"
+  jq --arg digest "$digest" '.status="apply_started" | .apply={status:"started",attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z"}' \
+    .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
+  mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
+
+  run bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"apply will not be replayed"* ]]
+  [ ! -f adapter-apply.log ]
+  [ ! -d .lumber-hack/runs/002 ]
+}
+
+@test "resume applies after confirmed no-side-effects reconciliation without rerunning planning" {
+  seed_apply_boundary_run 001
+  digest="$(_run_retry_ticket_digest .lumber-hack/runs/001)"
+  before="$(_run_retry_tree_hash .lumber-hack/runs/001)"
+  jq -n --arg digest "$digest" '{attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,resolution:"confirmed_no_side_effects"}' \
+    > .lumber-hack/runs/001/apply-reconciliation.json
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | jq -r '.executed_steps | join(",")')" = apply ]
+  [ "$(printf '%s\n' "$output" | jq -r '.status')" = pipeline_complete ]
+  [ ! -d .lumber-hack/runs/002 ]
+  [ -f adapter-apply.log ]
+  after="$(_run_retry_tree_hash .lumber-hack/runs/001)"
+  [ "$before" != "$after" ]
+  cmp "$LUMBERHACK_REPO_DIR/.lumber-hack.example/runs/001/project_context.md" .lumber-hack/runs/001/project_context.md
+  cmp "$LUMBERHACK_REPO_DIR/.lumber-hack.example/runs/001/disciplines.json" .lumber-hack/runs/001/disciplines.json
+}
+
+@test "resume finishes confirmed-complete reconciliation without rerunning stages" {
+  seed_apply_boundary_run 001
+  digest="$(_run_retry_ticket_digest .lumber-hack/runs/001)"
+  jq -n --arg digest "$digest" '{attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,resolution:"confirmed_complete"}' \
+    > .lumber-hack/runs/001/apply-reconciliation.json
+
+  run bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | jq -r '.executed_steps | length')" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | jq -r '.status')" = pipeline_complete ]
+  jq -e '.status == "pipeline_complete" and .apply.status == "completed"
+    and .apply.attempt_id == "a1" and .apply.adapter == "test_ticket_manager"
+    and .apply.reconciled == true and .apply.reconciliation_resolution == "confirmed_complete"' \
+    .lumber-hack/runs/001/meta.json >/dev/null
+  [ ! -f adapter-apply.log ]
+}
+
+@test "resume recognizes a completed receipt written before final metadata status" {
+  seed_apply_boundary_run 001
+  digest="$(_run_retry_ticket_digest .lumber-hack/runs/001)"
+  jq -n --arg digest "$digest" '{status:"completed",attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,
+    started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",adapter_result:{ok:true}}' \
+    > .lumber-hack/runs/001/apply-receipt.json
+
+  run bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | jq -r '.executed_steps | length')" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | jq -r '.status')" = pipeline_complete ]
+  jq -e '.status == "pipeline_complete" and .apply.status == "completed"
+    and .apply.attempt_id == "a1" and .apply.adapter == "test_ticket_manager"
+    and .apply.adapter_result.ok == true' .lumber-hack/runs/001/meta.json >/dev/null
+  [ ! -f adapter-apply.log ]
+}
+
+@test "resume defaults to latest and does not allocate another run" {
+  create_run_fixture 001
+  run bash "$LUMBERHACK_DIR/resume.sh" --no-fix
+  [ "$status" -ne 0 ]
+  [ ! -d .lumber-hack/runs/002 ]
+}
+
+@test "resume rejects skip and removed run selector flags" {
   seed_ready_run
+  run bash "$LUMBERHACK_DIR/resume.sh" --skip scan
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"unknown option for resume: --skip"* ]]
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet resume --json
-  [ "$status" -eq 0 ]
-
-  [[ "$(printf '%s\n' "$output" | jq -r '.run_id')" == "001" ]]
-  [[ "$(printf '%s\n' "$output" | jq -r '.status')" == "pipeline_complete" ]]
-  [[ "$(printf '%s\n' "$output" | jq -r '.executed_steps | join(",")')" == "slice,ticket,realign,apply" ]]
-  [[ "$(printf '%s\n' "$output" | jq -r '.skipped_steps | join(",")')" == "scan,assess,delegate" ]]
+  run bash "$LUMBERHACK_DIR/resume.sh" --run latest
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"unknown option for resume: --run"* ]]
 }
 
-@test "redouble is an alias for resume" {
-  seed_ready_run
-
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet redouble 1 --json
-  [ "$status" -eq 0 ]
-
-  [[ "$(printf '%s\n' "$output" | jq -r '.run_id')" == "001" ]]
-  [[ "$(printf '%s\n' "$output" | jq -r '.status')" == "pipeline_complete" ]]
+@test "resume aliases preserve same-run continuation" {
+  for alias_name in redouble unpause; do
+    rm -rf .lumber-hack/runs/001
+    seed_ready_run
+    run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet "$alias_name" 1 --no-fix --json
+    [ "$status" -eq 0 ]
+    [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = 001 ]
+    [ "$(printf '%s\n' "$output" | jq -r '.status')" = pipeline_complete ]
+    [ ! -d .lumber-hack/runs/002 ]
+  done
 }
 
-@test "unpause is an alias for resume" {
-  seed_ready_run
-
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet unpause 1 --json
+@test "resume assume completes unanswered assessment in place" {
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/run.sh" --quiet --json "Build test app"
   [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | jq -r '.status')" = assessment_needs_answers ]
 
-  [[ "$(printf '%s\n' "$output" | jq -r '.run_id')" == "001" ]]
-  [[ "$(printf '%s\n' "$output" | jq -r '.status')" == "pipeline_complete" ]]
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --assume --no-fix --quiet --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = 001 ]
+  [ "$(printf '%s\n' "$output" | jq -r '.status')" = pipeline_complete ]
 }
 
-@test "resume assume defaults to latest and resumes unanswered assessment" {
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet run --json "Build test app"
-  [ "$status" -eq 0 ]
-  [[ "$(printf '%s\n' "$output" | jq -r '.status')" == "assessment_needs_answers" ]]
-
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet resume --assume --json
-  [ "$status" -eq 0 ]
-
-  [[ "$(printf '%s\n' "$output" | jq -r '.run_id')" == "001" ]]
-  [[ "$(printf '%s\n' "$output" | jq -r '.status')" == "pipeline_complete" ]]
-  grep -q '^VALIDATED$' .lumber-hack/runs/001/agent-tasks/assess-validation/001/output.md
-}
-
-@test "resume preflights cancel so stale locks do not block resume" {
+@test "resume preflight clears stale command and run locks" {
   seed_ready_run
   mkdir -p .lumber-hack/.lock/command .lumber-hack/runs/001/.lock
-  printf 'pid=999999 command=run started=2026-04-28T00:00:00Z cwd=%s\n' "$TEST_PROJECT_DIR" > .lumber-hack/.lock/command/owner
-  printf 'pid=999998 started=2026-04-28T00:00:00Z cwd=%s\n' "$TEST_PROJECT_DIR" > .lumber-hack/runs/001/.lock/owner
+  printf 'pid=999999 command=run started=now cwd=%s\n' "$TEST_PROJECT_DIR" > .lumber-hack/.lock/command/owner
+  printf 'pid=999998 started=now cwd=%s\n' "$TEST_PROJECT_DIR" > .lumber-hack/runs/001/.lock/owner
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet resume --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --no-fix --quiet --json
   [ "$status" -eq 0 ]
-
-  [[ "$(printf '%s\n' "$output" | jq -r '.status')" == "pipeline_complete" ]]
-  [[ -f ".lumber-hack/runs/001/resume-cancel.json" ]]
-  jq -e '.stale_count == 2 and .cancelled_count == 0' .lumber-hack/runs/001/resume-cancel.json > /dev/null
-  [[ ! -f ".lumber-hack/.lock/command/owner" ]]
+  jq -e '.stale_count == 2 and .cancelled_count == 0' .lumber-hack/runs/001/resume-cancel.json >/dev/null
+  [ ! -f .lumber-hack/.lock/command/owner ]
 }
 
-@test "resume rejects the removed run flag" {
+@test "resume explicit and automatic check fixes are retained" {
   seed_ready_run
-
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" resume --run latest
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"unknown option for resume: --run"* ]]
-  [[ "$output" == *"lumberhack resume latest"* ]]
-}
-
-@test "resume --fix runs check repair before resuming" {
-  seed_ready_run
-
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet resume --fix --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --fix --quiet --json
   [ "$status" -eq 0 ]
+  jq -e '.fix.fix_file | endswith("/fix.md")' .lumber-hack/runs/001/resume-check-fix.json >/dev/null
 
-  [[ -f ".lumber-hack/runs/001/resume-check-fix.json" ]]
-  jq -e '.fix.fix_file | endswith("/fix.md")' .lumber-hack/runs/001/resume-check-fix.json > /dev/null
-}
-
-@test "resume auto-runs check repair for clear metadata corruption" {
+  rm -rf .lumber-hack/runs/001
   seed_ready_run
   rm .lumber-hack/runs/001/meta.json
-
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet resume --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --quiet --json
   [ "$status" -eq 0 ]
-
-  [[ -f ".lumber-hack/runs/001/resume-check-fix.json" ]]
-  jq -e '.status == "missing_meta"' .lumber-hack/runs/001/resume-check-fix.json > /dev/null
-  [[ "$(printf '%s\n' "$output" | jq -r '.run_id')" == "001" ]]
+  jq -e '.status == "missing_meta"' .lumber-hack/runs/001/resume-check-fix.json >/dev/null
 }

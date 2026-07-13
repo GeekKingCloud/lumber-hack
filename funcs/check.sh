@@ -203,38 +203,26 @@ _check_next_step_for_status() {
   local run_dir="${RUNS_DIR}/${run_id}"
 
   case "$status" in
-    assessment_needs_answers|questions_generated)
-      printf 'lumberhack assess --answer --run %s' "$run_id"
-      ;;
-    scan_complete|validated|assess_complete)
-      printf 'lumberhack run %s --skip scan,assess' "$run_id"
-      ;;
-    delegate_complete)
-      printf 'lumberhack run %s --skip scan,assess,delegate' "$run_id"
-      ;;
-    slice_complete)
-      printf 'lumberhack ticket --run %s' "$run_id"
-      ;;
-    ticket_complete)
-      printf 'lumberhack realign --run %s' "$run_id"
+    assessment_needs_answers|questions_generated|scan_complete|validated|assess_complete|delegate_complete|delegation_complete|slice_complete|ticket_complete)
+      printf 'lumberhack resume %s' "$run_id"
       ;;
     realign_failed)
-      printf 'Fix the reported ticket issue, then lumberhack realign --run %s' "$run_id"
+      printf 'Fix the reported ticket issue, then lumberhack resume %s' "$run_id"
       ;;
     realign_complete)
-      printf 'lumberhack apply --run %s' "$run_id"
+      printf 'lumberhack resume %s' "$run_id"
       ;;
     adapter_apply_complete|pipeline_complete)
       printf 'Review tickets in %s/tickets.json' "$run_dir"
       ;;
     invalid_meta|missing_meta)
-      printf 'Inspect %s and rerun the failed stage.' "$run_dir"
+      printf 'Inspect %s, then run lumberhack check %s --fix and lumberhack resume %s.' "$run_dir" "$run_id" "$run_id"
       ;;
     *)
       if [[ -f "${run_dir}/tickets.json" ]]; then
         printf 'Review tickets in %s/tickets.json' "$run_dir"
       else
-        printf 'lumberhack run %s' "$run_id"
+        printf 'lumberhack resume %s' "$run_id"
       fi
       ;;
   esac
@@ -307,7 +295,7 @@ _check_report_ticket_contract_failures() {
       "$summary" \
       "$path" \
       "$ticket_ids_json" \
-      "Run lumberhack realign --run ${RUN_ID:-latest} or regenerate the affected ticket.")"
+      "Repair the affected ticket, then run lumberhack resume ${RUN_ID:-latest}.")"
     issues_json="$(_check_append_json "$issues_json" "$issue_json")"
   done < <(jq -c '.[]?' "$path")
 
@@ -342,7 +330,7 @@ _check_report_ticket_contract_issues() {
       "$issue_line" \
       "$path" \
       "$ticket_ids_json" \
-      "Run lumberhack realign --run ${RUN_ID:-latest} or repair ${path}.")"
+      "Repair ${path}, then run lumberhack resume ${RUN_ID:-latest}.")"
     issues_json="$(_check_append_json "$issues_json" "$issue_json")"
   done < <(_tickets_queue_contract_issues "$(cat "$path")")
 
@@ -375,7 +363,7 @@ _check_report_ticket_dependency_issues() {
       "$summary" \
       "$path" \
       "$(jq -nc --argjson id "$ticket_id" '[$id]')" \
-      "Run lumberhack realign --run ${RUN_ID:-latest} or repair ${path}.")"
+      "Repair ${path}, then run lumberhack resume ${RUN_ID:-latest}.")"
     issues_json="$(_check_append_json "$issues_json" "$issue_json")"
   done < <(jq -c '
     [.[].id] as $ids
@@ -493,7 +481,7 @@ _check_report_json() {
   issues_json="$(_check_file_json_type "$run_id" "unapproved_tickets.json" "array" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "ticket-flags.json" "array" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "ticket-contract-failures.json" "array" "$issues_json")"
-  issues_json="$(_check_required_file_json_type "$run_id" "tickets.json" "array" "lumberhack realign --run ${run_id}" "$issues_json")"
+  issues_json="$(_check_required_file_json_type "$run_id" "tickets.json" "array" "lumberhack resume ${run_id}" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "realign-flags.json" "array" "$issues_json")"
 
   issues_json="$(_check_report_flag_issues slice "${run_dir}/slice-flags.json" "$issues_json")"

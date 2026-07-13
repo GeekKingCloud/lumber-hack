@@ -93,7 +93,7 @@ _build_assess_source_context_prompt() {
     printf 'Requirements:\n'
     printf -- '- Read the request JSON exactly as written.\n'
     printf -- '- Inspect every explicit source path listed in `source_paths`; files and folders are both valid.\n'
-    printf -- '- Treat these sources as future-state product, design, architecture, schema, Figma/link, proof, or concept material for `lumberhack assess`.\n'
+    printf -- '- Treat these sources as future-state product, design, architecture, schema, Figma/link, proof, or concept material for the current lumber-hack lifecycle assessment.\n'
     printf -- '- Summarize what downstream planning agents need to know in concise markdown.\n'
     printf -- '- Preserve references that should remain inspectable later by returning local paths or URLs in `references`.\n'
     printf -- '- Do not inline raw binary/image content.\n'

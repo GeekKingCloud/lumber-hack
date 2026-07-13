@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# slice.sh — Step 4: Expand discipline briefs into ticket-sized slices
+# slice.sh — Internal stage 4 contract: expand discipline briefs into ticket-sized slices
 #
-# Usage:
-#   lumberhack slice [options]
-#
-# Aliases: chop, seg
+# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+# Internal invocation: bash slice.sh [options]
 #
 # Options:
 #   --run <id|latest>   Use a specific run instead of the latest run
@@ -13,7 +11,7 @@
 # Options (Output):
 #   --json              Output in JSON format
 #   --quiet|-q          Suppress human-readable output
-#   --help|-h           Show slice usage help and exit
+#   --help|-h           Show internal stage usage and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -270,7 +268,7 @@ else
   _outf '  File: %s/slices.json\n\n' "$RUN_DIR"
   _outf '  Flags JSON: %s/slice-flags.json\n\n' "$RUN_DIR"
   _outf '  Flags: %s/slice-flags.md\n\n' "$RUN_DIR"
-  _outf '  Next step: lumberhack ticket\n\n'
+  _outf '  Continue the lifecycle with: lumberhack resume %s\n\n' "$RUN_ID"
 fi
 
 exit 0

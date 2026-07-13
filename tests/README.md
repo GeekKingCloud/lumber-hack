@@ -48,7 +48,7 @@ These examples use the Windows `bats.cmd` wrapper; on Unix-like shells, use `bat
 ```bash
 bats.cmd --print-output-on-failure tests/unit/package.bats
 bats.cmd --print-output-on-failure tests/unit/assess.bats
-bats.cmd --print-output-on-failure tests/unit/run.bats tests/unit/resume.bats
+bats.cmd --print-output-on-failure tests/unit/run.bats tests/unit/resume.bats tests/unit/retry.bats
 bats.cmd --print-output-on-failure tests/unit/lumber-hack.bats
 bats.cmd --print-output-on-failure tests/unit/style.bats
 git diff --check
@@ -62,9 +62,9 @@ GitHub Actions runs the same unit surface in timeout-visible shards:
 
 | Job label | Coverage |
 |---|---|
-| `Core/config` | dispatcher, command aliases, config, public boundaries, package metadata, install/update/uninstall, and basic helpers |
+| `Core/config` | dispatcher, public aliases, removed-stage rejection, config boundaries, package metadata, install/update/uninstall, and basic helpers |
 | `Planning/prompts` | scan, assessment, delegation, slicing, ticketing, prompt context, fixtures, and generated examples |
-| `Pipeline/state` | run/resume selection, locks, cancel/check/clean, pipeline orchestration, realign, and ticket contracts |
+| `Pipeline/state` | run/resume/retry selection, locks, cancel/check/clean, pipeline orchestration, realign, and ticket contracts |
 | `Adapters/apply` | adapter registry, coding-agent adapters, ticket-manager adapters, and apply preflight |
 
 The workflow includes a shard coverage guard. When a new unit Bats file is added anywhere under `tests/unit/`, update `.github/workflows/test.yml` in the same change.
@@ -76,11 +76,12 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 ## Coverage
 
 - `tests/unit/` covers helpers, run management, the dispatcher, the pipeline scripts, coding-agent task helpers, and JSON extraction utilities.
-- Public commands should each have a dedicated unit test file.
+- Public lifecycle commands should each have a dedicated unit test file.
 - `tests/unit/adapters/ticket_managers/<adapter>/` covers ticket-manager adapter contracts.
 - `tests/unit/adapters/coding_agents/<adapter>/` covers coding-agent adapter contracts.
 - Adapter test directories may include a mock CLI so the suite can validate adapter behavior without a real install or external services.
-- Help text and human-facing CLI output should stay aligned with the shipped scripts, including ASCII banner and section formatting.
+- Help text and human-facing CLI output should stay aligned with the public dispatcher, including ASCII banner and section formatting.
+- Internal stages and their former aliases must have functional dispatcher-rejection coverage; do not replace that boundary with README-shape assertions.
 - Command-local flag behavior belongs in `tests/unit/cli_flags.bats`: `--json` is only for structured-output workflow commands, and `-j` is rejected everywhere.
 - Public config boundary coverage belongs in `tests/unit/public_config_boundaries.bats`. Production behavior must not be controlled by ambient `LH_*`, `LUMBERHACK_RUN_ID`, or `LUMBERHACK_DEP_*` values.
 
@@ -96,6 +97,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/check.bats` owns run status reporting, repair-report generation, and check fix routing.
 - `tests/unit/clean.bats` owns candidate classification, selector validation, prompt decisions, live-work refusal, archival, and monotonic IDs.
 - `tests/unit/resume.bats` owns resume selection and resume-triggered check-fix routing.
+- `tests/unit/retry.bats` owns immutable planning-lineage selection, prefix validation, source safety, apply reconciliation, and retry summaries.
 - `tests/unit/cli_flags.bats` owns public flag boundaries, JSON flag placement, and rejected shorthand.
 - `tests/unit/coding_agent.bats` owns coding-agent adapter loading, task invocation, timeout handling, and prompt handoff.
 - `tests/unit/delegate.bats` owns discipline generation and delegate output contracts.
@@ -117,11 +119,11 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/prompts.bats` owns prompt asset presence and task prompt contract checks.
 - `tests/unit/public_config_boundaries.bats` owns public config names and rejection of hidden ambient env controls.
 - `tests/unit/realign_heuristics.bats` owns deterministic realign repair and flag heuristics.
-- `tests/unit/realign.bats` owns realign command behavior, review output, approval gates, and final queue writing.
-- `tests/unit/run.bats` owns guided pipeline control, skip/resume behavior, source routing, and run JSON summaries.
+- `tests/unit/realign.bats` owns internal realign stage behavior, review output, approval gates, and final queue writing.
+- `tests/unit/run.bats` owns guided full-pipeline control, fresh-run behavior, source routing, and run JSON summaries.
 - `tests/unit/runs.bats` owns run id allocation, latest-run resolution, and run directory helpers.
 - `tests/unit/scan_context.bats` owns scan source context preservation, reference indexing, and scan prompt inputs.
-- `tests/unit/scan.bats` owns scan command behavior, project context updates, metadata, and JSON output.
+- `tests/unit/scan.bats` owns internal scan stage behavior, project context updates, metadata, and JSON output.
 - `tests/unit/slice.bats` owns slice generation, discipline filters, repair loops, and slice flags.
 - `tests/unit/style.bats` owns shell section-header attachment, common banner casing, and dispatcher alias alignment.
 - `tests/unit/ticket.bats` owns draft ticket generation, filters, repair loops, and ticket contract failures.

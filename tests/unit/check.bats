@@ -112,7 +112,7 @@ JSON
   [[ "$output" == *"Reason: invalid_ticket_contract"* ]]
   [[ "$output" == *"WARNING realign tickets #2"* ]]
   [[ "$output" == *"Ticket #2"* ]]
-  [[ "$output" == *"lumberhack realign --run 002"* ]]
+  [[ "$output" == *"lumberhack resume 002"* ]]
 }
 
 @test "check json reports issues and next steps" {
@@ -128,7 +128,7 @@ JSON
   [ -f "$(jq -r '.check_report.report_file' <<< "$output")" ]
   [ "$(jq -r '.error_count > 0' <<< "$output")" = "true" ]
   [ "$(jq -r 'any(.issues[]; .ticket_ids == [2])' <<< "$output")" = "true" ]
-  [ "$(jq -r '.next_steps[0].command' <<< "$output")" = "Fix the reported ticket issue, then lumberhack realign --run 002" ]
+  [ "$(jq -r '.next_steps[0].command' <<< "$output")" = "Fix the reported ticket issue, then lumberhack resume 002" ]
 }
 
 @test "check reports missing final tickets instead of inspecting draft queue" {
@@ -141,6 +141,20 @@ JSON
   [ "$(jq -r 'any(.issues[]; .reason == "missing_artifact" and (.summary | contains("Missing tickets.json")))' <<< "$output")" = "true" ]
   [ "$(jq -r 'any(.issues[]; .artifact | endswith("/tickets.json"))' <<< "$output")" = "true" ]
   [ "$(jq -r 'any(.issues[]; .reason == "invalid_ticket_contract" and (.artifact | endswith("/unapproved_tickets.json")))' <<< "$output")" = "false" ]
+}
+
+@test "check recommends the public resume command for an incomplete run without tickets" {
+  create_run_fixture 001
+
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 1 --json
+
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.next_steps[0].command' <<< "$output")" = "Run lumberhack resume 001." ]
+  [[ "$output" != *"lumberhack run 001"* ]]
+
+  run bash -c 'source "$1/funcs/helpers.sh"; _check_next_step_for_status 001 run_created' _ "$LUMBERHACK_DIR"
+  [ "$status" -eq 0 ]
+  [ "$output" = "lumberhack resume 001" ]
 }
 
 @test "check fix reuses existing report and writes fix report" {

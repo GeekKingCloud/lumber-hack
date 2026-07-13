@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
-# assess.sh — Step 2: Readiness-based assessment interview
+# assess.sh — Internal stage 2 contract: run the readiness-based assessment interview
 #
-# Usage:
-#   lumberhack assess [concept]
-#   lumberhack assess --from <path> [--from <path>] [concept]
-#   lumberhack assess --answer
-#   lumberhack assess --assume
-#
-# Aliases: size, eval
+# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+# Internal invocation: bash assess.sh [concept] [options]
 #
 # Options:
 #   --from <path>      Use a file or folder as future-state/spec source material; repeat for multiple sources
@@ -19,7 +14,7 @@
 # Options (Output):
 #   --json             Output in JSON format
 #   --quiet|-q         Suppress human-readable output
-#   --help|-h          Show assess usage help and exit
+#   --help|-h          Show internal stage usage and exit
 #
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -199,7 +194,7 @@ run_assess_answer_cycle() {
   local question_recommended=""
   local question_scope=""
 
-  _require_run_file "development_plan.md" "lumberhack assess --run ${RUN_ID}" > /dev/null
+  _require_run_file "development_plan.md" "lumberhack resume ${RUN_ID}" > /dev/null
   print_section "Processing answers (interview round $iteration)"
   prepare_future_sources_once
 
@@ -430,14 +425,14 @@ else
 
   if [[ "$status" == "validated" ]]; then
     _outf '\n  Assessment is ready for delegation.\n'
-    _outf '  Next: lumberhack delegate --run %s\n\n' "$RUN_ID"
+    _outf '  Continue the lifecycle with: lumberhack resume %s\n\n' "$RUN_ID"
   elif [[ "$status" == "assessment_budget_reached" ]]; then
     _outf '\n  Assessment reached its interview budget before validation.\n'
     _outf '  Configured budget: %s round(s)\n' "$assessment_round_budget"
     _outf '  Questions remaining: %s\n' "$unanswered"
     _outf '\n  Next steps:\n'
     _outf '    lumberhack resume                      # Resume guided answering if interactive\n'
-    _outf '    lumberhack assess --answer --run %s    # Direct stage command\n' "$RUN_ID"
+    _outf '    lumberhack resume %s\n' "$RUN_ID"
     _outf '    Increase LUMBERHACK_ASSESS_MAX_ROUNDS in .lumber-hack/config.env if more automatic interview rounds are needed.\n'
   elif [[ "$status" == "assessment_needs_decision" ]]; then
     _outf '\n  Assessment did not validate and did not return parseable follow-up questions.\n'
@@ -447,7 +442,7 @@ else
     _outf '\n  Next steps:\n'
     _outf '    lumberhack resume                      # Resume guided answering if interactive\n'
     _outf '    lumberhack resume --assume             # Let a coding agent answer\n'
-    _outf '    lumberhack assess --answer --run %s    # Direct stage command\n' "$RUN_ID"
+    _outf '    lumberhack resume %s\n' "$RUN_ID"
   fi
 
   _outf '  Development plan: %s\n' "$development_plan_file"

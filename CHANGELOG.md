@@ -4,6 +4,13 @@
 
 ### Changes
 
+- Reduced the public workflow surface to `run`, `resume`, `retry`, `clean`, `check`, and `cancel`, plus setup/admin commands and their supported aliases.
+- Added `retry|salvage|stim` as immutable planning-lineage recovery into a new monotonic run.
+- Hardened retry preparation with source/destination link checks, before-and-after lineage hashing, automatic archival of rejected provisional runs, and explicit inherited apply provenance across repeated no-op retries.
+- Made apply attempts use unique request/result artifacts so a fresh adapter attempt cannot accept stale output from an earlier side-effect boundary.
+- Made `run --json` emit one clean machine-readable document without decorative terminal output.
+- Removed dispatcher, menu, help, alias, and documentation paths for the internal scan, assess, delegate, slice, ticket, realign, and apply stages.
+- Made fresh `run` a full-pipeline contract and removed public stage-skipping guidance from run and resume.
 - Added `lumberhack clean` with `mulch` and `sweep` aliases for prompt-first or explicit non-interactive archival of inactive runs, conservative completed-run filtering, keep selectors, live-work refusal, monotonic ID preservation, and structured cleanup reports.
 - Made cleanup archival portable across Linux and macOS, and taught `cancel` to recover abandoned ownerless project-lock reservations safely.
 
@@ -51,7 +58,7 @@
 - Moved `ADAPTER` and `CODING_AGENT` to the top of generated config examples so adapter selectors match their importance in the workflow.
 - Made `scan` coding-agent-only current-state discovery, with no deterministic fallback, no concept input, and no `--deep` flag.
 - Moved the build concept to `assess [concept]` and `run [concept]`, removed `--force`, and tightened assessment around a moderated planning interview with recommended defaults.
-- Replaced `run` stage suppression flags with single-use `--skip`, which accepts comma-separated and space-separated stage names and validates required artifacts before continuing.
+- Replaced public stage suppression with lifecycle-driven `resume` and immutable-lineage `retry` continuation.
 - Removed `apply --adapter`; adapter import now uses only `ADAPTER` from `.lumber-hack/config.env`.
 - Moved `apply` to the ticket-manager adapter boundary using deterministic request/response JSON instead of asking a coding agent to interpret adapter instructions.
 - Added deterministic `adapter.sh` entrypoints for coding-agent adapters under `adapters/coding_agents/<adapter>/` and ticket-manager adapters under `adapters/ticket_managers/<adapter>/`.

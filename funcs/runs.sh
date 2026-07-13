@@ -72,7 +72,15 @@ _latest_reserved_run_id() {
 }
 
 _generate_run_id() {
-  local last_id
+  local last_id path run_name
+
+  for path in "${LH_DIR}/runs"/[0-9]*; do
+    [[ -d "$path" ]] || continue
+    run_name="$(basename "$path")"
+    if [[ "$run_name" =~ ^[0-9]+$ ]] && (( 10#$run_name > 999 )); then
+      _error "Run ID space exhausted: non-canonical run ${run_name} exists beyond 999. Migrate project run history before starting another run."
+    fi
+  done
 
   last_id="$(_latest_reserved_run_id)"
   
@@ -80,7 +88,11 @@ _generate_run_id() {
     # No runs yet, start at 001
     printf "001"
   else
-    # Increment and zero-pad to 3 digits
+    if (( 10#$last_id >= 999 )); then
+      _error "Run ID space exhausted at 999. Archive or migrate project run history before starting another run."
+    fi
+    # Run IDs are intentionally fixed-width until the whole persistence contract
+    # can be migrated atomically.
     printf "%03d" $((10#$last_id + 1))
   fi
 }
@@ -331,7 +343,7 @@ _use_latest_run() {
   latest_id="$(_latest_existing_run_id)"
   
   if [[ -z "$latest_id" ]]; then
-    _error "No runs found. Run 'lumberhack scan' first."
+    _error "No runs found. Run 'lumberhack run' first."
     exit 1
   fi
   
@@ -349,7 +361,7 @@ _select_run() {
       _use_latest_run
       ;;
     [0-9][0-9][0-9])
-      run_path=$(_get_run_dir "$selector") || _error "Run ${selector} not found. Use 'lumberhack scan' or choose an existing run."
+      run_path=$(_get_run_dir "$selector") || _error "Run ${selector} not found. Use 'lumberhack run' or choose an existing run."
       RUN_ID="$selector"
       RUN_DIR="$run_path"
       ;;

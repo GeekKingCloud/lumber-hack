@@ -19,7 +19,7 @@ If `atoshell` is not found, stop and report — do not attempt to install it.
 
 ### 2 — Project must be initialised
 
-The project must already contain `.atoshell/`. If it does not, stop and tell the operator to run `atoshell init` from the project root before retrying `lumberhack apply`. The adapter must not initialize Atoshell implicitly during import.
+The project must already contain `.atoshell/`. If it does not, stop and tell the operator to run `atoshell init` from the project root before continuing with `lumberhack resume`. The adapter must not initialize Atoshell implicitly during import.
 
 ---
 

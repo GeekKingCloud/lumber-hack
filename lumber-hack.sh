@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lumber-hack — staged planning and ticket-generation CLI
+# lumber-hack — guided planning and ticket-generation CLI
 #
 # Usage:
 #   lumberhack <command> [options]  Run a command
@@ -15,16 +15,10 @@
 # Usage:
 #   run        | hew        | execute    — Guided full pipeline through apply
 #   resume     | redouble   | unpause    — Repair clear corruption, then resume a run
+#   retry      | salvage    | stim       — Create a new run from validated planning lineage
+#   clean      | mulch      | sweep      — Archive inactive runs without changing tickets
 #   check      | inspect    | ping       — Report run status, issues, and next steps
 #   cancel     | stump      | terminate  — Stop live lumber-hack work recorded for this project
-#   clean      | mulch      | sweep      — Archive inactive runs without changing tickets
-#   scan       | survey     | probe      — Step 1: scan codebase and gather requirements
-#   assess     | size       | eval       — Step 2: analyze scope, questions, and requirements
-#   delegate   | man        | bounce     — Step 3: break project into disciplines
-#   slice      | chop       | seg        — Step 4: create dependency-ordered ticket slices
-#   ticket     | tag        | map        — Step 5: generate a draft queue from slices
-#   realign    | stack      | sync       — Step 6: approve or minimally repair the draft queue
-#   apply      | haul       | load       — Step 7: import tickets through the selected adapter
 #
 # Help:
 #   help       | --help     | -h         — Print the command menu
@@ -77,16 +71,10 @@ _show_help() {
   printf '  init       | plant      | boot       — Initialise .lumber-hack/ in current directory\n'
   printf '  run        | hew        | execute    — Guided full pipeline through apply\n'
   printf '  resume     | redouble   | unpause    — Repair clear corruption, then resume a run\n'
+  printf '  retry      | salvage    | stim       — Create a new run from validated planning lineage\n'
+  printf '  clean      | mulch      | sweep      — Archive inactive runs without changing tickets\n'
   printf '  check      | inspect    | ping       — Report run status, issues, and next steps\n'
   printf '  cancel     | stump      | terminate  — Stop live lumber-hack work recorded for this project\n'
-  printf '  clean      | mulch      | sweep      — Archive inactive runs without changing tickets\n'
-  printf '  scan       | survey     | probe      — Step 1: scan codebase and gather requirements\n'
-  printf '  assess     | size       | eval       — Step 2: analyze scope, questions, and requirements\n'
-  printf '  delegate   | man        | bounce     — Step 3: break project into disciplines\n'
-  printf '  slice      | chop       | seg        — Step 4: create dependency-ordered ticket slices\n'
-  printf '  ticket     | tag        | map        — Step 5: generate a draft queue from slices\n'
-  printf '  realign    | stack      | sync       — Step 6: approve or minimally repair the draft queue\n'
-  printf '  apply      | haul       | load       — Step 7: import tickets through the selected adapter\n'
   printf '  update     | whet       | patch      — Update lumber-hack to the latest version\n'
   printf '  uninstall  | leave      | purge      — Remove lumber-hack\n'
   printf '  install                              — Install lumber-hack on this machine\n'
@@ -125,42 +113,30 @@ _show_menu() {
   printf '  0) init        | plant     | boot       — Initialise .lumber-hack/ in current directory\n'
   printf '  1) run         | hew       | execute    — Guided full pipeline through apply\n'
   printf '  2) resume      | redouble  | unpause    — Repair clear corruption, then resume a run\n'
-  printf '  3) check       | inspect   | ping       — Report run status, issues, and next steps\n'
-  printf '  4) cancel      | stump     | terminate  — Stop live lumber-hack work recorded for this project\n'
-  printf '  5) clean       | mulch     | sweep      — Archive inactive runs without changing tickets\n'
-  printf '  6) scan        | survey    | probe      — Step 1: scan codebase and gather requirements\n'
-  printf '  7) assess      | size      | eval       — Step 2: analyze scope, questions, and requirements\n'
-  printf '  8) delegate    | man       | bounce     — Step 3: break project into disciplines\n'
-  printf '  9) slice       | chop      | seg        — Step 4: create dependency-ordered ticket slices\n'
-  printf '  10) ticket     | tag       | map        — Step 5: generate a draft queue from slices\n'
-  printf '  11) realign    | stack     | sync       — Step 6: approve or minimally repair the draft queue\n'
-  printf '  12) apply      | haul      | load       — Step 7: import tickets through the selected adapter\n'
-  printf '  13) update     | whet      | patch      — Update lumber-hack to the latest version\n'
-  printf '  14) install                             — Install lumber-hack on this machine\n'
-  printf '  15) uninstall  | leave     | purge      — Remove lumber-hack\n'
-  printf '  16) version                             — Print the lumber-hack version\n'
+  printf '  3) retry       | salvage   | stim       — Create a new run from validated planning lineage\n'
+  printf '  4) clean       | mulch     | sweep      — Archive inactive runs without changing tickets\n'
+  printf '  5) check       | inspect   | ping       — Report run status, issues, and next steps\n'
+  printf '  6) cancel      | stump     | terminate  — Stop live lumber-hack work recorded for this project\n'
+  printf '  7) update      | whet      | patch      — Update lumber-hack to the latest version\n'
+  printf '  8) install                              — Install lumber-hack on this machine\n'
+  printf '  9) uninstall   | leave     | purge      — Remove lumber-hack\n'
+  printf '  10) version                             — Print the lumber-hack version\n'
   printf '\n'
   local choice
-  _tty_read choice 'Choose a command [0-16]: '
+  _tty_read choice 'Choose a command [0-10]: '
   printf '\n'
   case "$choice" in
     0|init|plant|boot)         CMD="init"       ;;
     1|run|hew|execute)         CMD="run"        ;;
     2|resume|redouble|unpause) CMD="resume"     ;;
-    3|check|inspect|ping)      CMD="check"      ;;
-    4|cancel|stump|terminate)  CMD="cancel"     ;;
-    5|clean|mulch|sweep)       CMD="clean"      ;;
-    6|scan|survey|probe)       CMD="scan"       ;;
-    7|assess|size|eval)        CMD="assess"     ;;
-    8|delegate|man|bounce)     CMD="delegate"   ;;
-    9|slice|chop|seg)          CMD="slice"      ;;
-    10|ticket|tag|map)         CMD="ticket"     ;;
-    11|realign|stack|sync)     CMD="realign"    ;;
-    12|apply|haul|load)        CMD="apply"      ;;
-    13|update|whet|patch)      CMD="update"     ;;
-    14|install)                CMD="install"    ;;
-    15|uninstall|leave|purge)  CMD="uninstall"  ;;
-    16|version)                CMD="version"    ;;
+    3|retry|salvage|stim)      CMD="retry"      ;;
+    4|clean|mulch|sweep)       CMD="clean"      ;;
+    5|check|inspect|ping)      CMD="check"      ;;
+    6|cancel|stump|terminate)  CMD="cancel"     ;;
+    7|update|whet|patch)       CMD="update"     ;;
+    8|install)                 CMD="install"    ;;
+    9|uninstall|leave|purge)   CMD="uninstall"  ;;
+    10|version)                CMD="version"    ;;
     *)
       printf 'Error: unknown choice: %s\n' "$choice" >&2
       exit 1
@@ -189,18 +165,12 @@ case "$CMD" in
   uninstall|leave|purge)   CMD="uninstall"  ;;
   init|plant|boot)         CMD="init"       ;;
   update|whet|patch)       CMD="update"     ;;
-  scan|survey|probe)       CMD="scan"       ;;
-  assess|size|eval)        CMD="assess"     ;;
-  delegate|man|bounce)     CMD="delegate"   ;;
-  slice|chop|seg)          CMD="slice"      ;;
-  ticket|tag|map)          CMD="ticket"     ;;
-  realign|stack|sync)      CMD="realign"    ;;
-  apply|haul|load)         CMD="apply"      ;;
   run|hew|execute)         CMD="run"        ;;
   resume|redouble|unpause) CMD="resume"     ;;
+  retry|salvage|stim)      CMD="retry"      ;;
+  clean|mulch|sweep)       CMD="clean"      ;;
   check|inspect|ping)      CMD="check"      ;;
   cancel|stump|terminate)  CMD="cancel"     ;;
-  clean|mulch|sweep)       CMD="clean"      ;;
   version|--version|-v)
     if [[ $# -gt 0 ]]; then
       case "$1" in

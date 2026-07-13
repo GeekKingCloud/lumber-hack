@@ -122,6 +122,7 @@ jobs:
               tests/unit/realign.bats
               tests/unit/realign_heuristics.bats
               tests/unit/resume.bats
+              tests/unit/retry.bats
               tests/unit/run.bats
               tests/unit/runs.bats
               tests/unit/tickets.bats
@@ -212,6 +213,7 @@ jobs:
             | ($paths | index("package.json"))
             and ($paths | index("lumber-hack.sh"))
             and ($paths | index("resume.sh"))
+            and ($paths | index("retry.sh"))
             and ($paths | index("clean.sh"))
             and ($paths | index("bin/lumberhack.js"))
             and ($paths | index("bin/lumberhack"))
@@ -220,6 +222,7 @@ jobs:
             and ($paths | index("bin/lumber-hack"))
             and ($paths | index("funcs/helpers.sh"))
             and ($paths | index("funcs/run_cleanup.sh"))
+            and ($paths | index("funcs/run_retry.sh"))
             and ($paths | index("prompts/commands/ASSESS.md"))
             and ($paths | index("adapters/coding_agents/codex/adapter.sh"))
             and ($paths | index(".lumber-hack.example/config.env"))
@@ -245,6 +248,15 @@ jobs:
           lh version
           lumber-hack version
           lumberhack help >/tmp/lumberhack-npm-help.out
+          for command in retry salvage stim; do
+            lumberhack "$command" --help | grep -Fq 'Usage:'
+          done
+          for removed in scan survey apply; do
+            if lumberhack "$removed" --help >/dev/null 2>&1; then
+              echo "[ERROR] Removed command remained available: $removed"
+              exit 1
+            fi
+          done
 
           project="$(mktemp -d)"
           cd "$project"
@@ -267,6 +279,15 @@ jobs:
           lh version
           lumber-hack version
           lumberhack help >/tmp/lumberhack-bun-help.out
+          for command in retry salvage stim; do
+            lumberhack "$command" --help | grep -Fq 'Usage:'
+          done
+          for removed in scan survey apply; do
+            if lumberhack "$removed" --help >/dev/null 2>&1; then
+              echo "[ERROR] Removed command remained available: $removed"
+              exit 1
+            fi
+          done
 
           project="$(mktemp -d)"
           cd "$project"
@@ -285,7 +306,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $dryRun = $dryRunJson | ConvertFrom-Json
           $paths = @($dryRun[0].files | ForEach-Object { $_.path })
-          foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'resume.sh', 'clean.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'funcs/run_cleanup.sh', 'prompts/commands/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
+          foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'resume.sh', 'retry.sh', 'clean.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'funcs/run_cleanup.sh', 'funcs/run_retry.sh', 'prompts/commands/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
             if ($paths -notcontains $requiredPath) {
               throw "Package dry-run did not include $requiredPath."
             }
@@ -326,6 +347,14 @@ jobs:
           }
           & $lumberhack help
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($command in @('retry', 'salvage', 'stim')) {
+            & $lumberhack $command --help
+            if ($LASTEXITCODE -ne 0) { throw "Installed command failed: $command" }
+          }
+          foreach ($removed in @('scan', 'survey', 'apply')) {
+            & $lumberhack $removed --help *> $null
+            if ($LASTEXITCODE -eq 0) { throw "Removed command remained available: $removed" }
+          }
 
           $project = Join-Path $env:RUNNER_TEMP 'lumber-hack-package-project'
           New-Item -ItemType Directory -Force -Path $project | Out-Null
@@ -443,6 +472,27 @@ jobs:
           "$bash_bin" "$GITHUB_WORKSPACE/clean.sh" --dangerous --json > clean.json
           jq -e '.status == "cleaned" and .archived[0].run_id == "001"' clean.json >/dev/null
           test -d .lumber-hack/aborted-runs/001-*/run
+
+      - name: macOS retry digest smoke
+        if: ${{ matrix.label == 'macOS' }}
+        run: |
+          bash_bin="$(brew --prefix)/bin/bash"
+          project="$RUNNER_TEMP/lumber-hack-retry-digest-smoke"
+          mkdir -p "$project/run" "$project/source" "$project/002"
+          printf '{"run_id":"001"}\n' > "$project/run/meta.json"
+          printf '[]\n' > "$project/run/tickets.json"
+          cp "$GITHUB_WORKSPACE/.lumber-hack.example/runs/001/development_plan.md" "$project/source/development_plan.md"
+          "$bash_bin" -c '
+            set -euo pipefail
+            source "$1/funcs/helpers.sh"
+            tree_digest="$(_run_retry_tree_hash "$2/run")"
+            ticket_digest="$(_run_retry_ticket_digest "$2/run")"
+            test -n "$tree_digest"
+            test -n "$ticket_digest"
+            _run_retry_copy_assessment "$2/source" "$2/002"
+            grep -Fq -- "- **Run ID**: 002" "$2/002/development_plan.md"
+            test ! -e "$2/002/development_plan.md-E"
+          ' _ "$GITHUB_WORKSPACE" "$project"
 
       - name: macOS system Bash guidance smoke
         if: ${{ matrix.label == 'macOS' }}

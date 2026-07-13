@@ -8,7 +8,7 @@ _RUN_CLEANUP_SH_LOADED=1
 
 _cleanup_run_classification() {
   local run_dir="$1"
-  local status=""
+  local status="" apply_state=""
 
   if [[ ! -f "${run_dir}/meta.json" ]]; then
     printf 'missing_metadata'
@@ -18,7 +18,8 @@ _cleanup_run_classification() {
     printf 'invalid_metadata'
     return 0
   fi
-  if _run_has_completed_apply_evidence "${run_dir}/meta.json"; then
+  apply_state="$(_run_retry_classify_apply "$run_dir")"
+  if [[ "$apply_state" == "completed" ]]; then
     printf 'completed'
     return 0
   fi

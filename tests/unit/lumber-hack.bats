@@ -13,7 +13,7 @@ setup() {
   EXPECTED_VERSION="$(cat "$LUMBERHACK_DIR/VERSION")"
   chmod +x "$DISPATCHER_DIR/lumber-hack.sh"
 
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
+  for command_name in install uninstall init update run resume retry clean check cancel; do
     cat > "$DISPATCHER_DIR/${command_name}.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
@@ -84,29 +84,10 @@ teardown() {
   [[ "$output" == *"Usage:"* ]]
 }
 
-@test "repo ticket script exposes canonical help" {
-  run bash "$LUMBERHACK_DIR/ticket.sh" --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"lumberhack ticket"* ]]
-}
-
 @test "unknown command exits 1" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" notacommand
   [ "$status" -eq 1 ]
   [[ "$output" == *"unknown command"* ]]
-}
-
-@test "removed ticket-generation names are not accepted" {
-  run bash "$DISPATCHER_DIR/lumber-hack.sh" ticketer
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"unknown command"* ]]
-}
-
-@test "removed retry command is not accepted" {
-  run bash "$DISPATCHER_DIR/lumber-hack.sh" retry
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"unknown command: retry"* ]]
-  [[ "$output" == *"Run \"lumberhack help\" for available commands."* ]]
 }
 
 @test "removed continue alias is not accepted" {
@@ -116,18 +97,46 @@ teardown() {
   [[ "$output" == *"Run \"lumberhack help\" for available commands."* ]]
 }
 
-@test "help command advertises thematic and cyberpunk aliases" {
+@test "removed internal stages and their former aliases are rejected" {
+  for command_name in \
+    scan survey probe \
+    assess size eval \
+    delegate man bounce \
+    slice chop seg \
+    ticket tag map ticketer \
+    realign stack sync \
+    apply haul load; do
+    run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: unknown command: $command_name"* ]]
+    [[ "$output" == *"Run \"lumberhack help\" for available commands."* ]]
+  done
+}
+
+@test "help command advertises only public workflow aliases" {
   run bash "$DISPATCHER_DIR/lumber-hack.sh" help
   [ "$status" -eq 0 ]
   [[ "$output" == *"init       | plant      | boot"* ]]
-  [[ "$output" == *"ticket     | tag        | map"* ]]
+  [[ "$output" == *"run        | hew        | execute"* ]]
   [[ "$output" == *"resume     | redouble   | unpause"* ]]
-  [[ "$output" == *"cancel     | stump      | terminate"* ]]
+  [[ "$output" == *"retry      | salvage    | stim"* ]]
   [[ "$output" == *"clean      | mulch      | sweep"* ]]
+  [[ "$output" == *"check      | inspect    | ping"* ]]
+  [[ "$output" == *"cancel     | stump      | terminate"* ]]
+  for removed_row in \
+    "scan       | survey" \
+    "assess     | size" \
+    "delegate   | man" \
+    "slice      | chop" \
+    "ticket     | tag" \
+    "realign    | stack" \
+    "apply      | haul"; do
+    [[ "$output" != *"$removed_row"* ]]
+  done
 }
 
 @test "dispatcher routes every public command to its matching script" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
+  for command_name in install uninstall init update run resume retry clean check cancel; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -149,35 +158,39 @@ whet:update
 patch:update
 leave:uninstall
 purge:uninstall
-survey:scan
-probe:scan
-size:assess
-eval:assess
-man:delegate
-bounce:delegate
-chop:slice
-seg:slice
-tag:ticket
-map:ticket
-stack:realign
-sync:realign
-haul:apply
-load:apply
 hew:run
 execute:run
 redouble:resume
 unpause:resume
+salvage:retry
+stim:retry
+mulch:clean
+sweep:clean
 inspect:check
 ping:check
 stump:cancel
 terminate:cancel
-mulch:clean
-sweep:clean
 CASES
 }
 
+@test "interactive menu renders the public surface and dispatches retry" {
+  case "$(uname -s)" in MSYS*|MINGW*|CYGWIN*) skip "util-linux script PTY is unavailable" ;; esac
+  command -v script >/dev/null 2>&1 || skip "util-linux script PTY is unavailable"
+
+  run bash -c 'printf "3\n" | script -q -e -c "bash \"$1\"" /dev/null' _ "$DISPATCHER_DIR/lumber-hack.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"lumber-hack — Menu"* ]]
+  [[ "$output" == *"10) version"* ]]
+  [[ "$output" == *"Choose a command [0-10]"* ]]
+  [[ "$output" == *"command=retry"* ]]
+
+  run bash -c 'printf "scan\n" | script -q -e -c "bash \"$1\"" /dev/null' _ "$DISPATCHER_DIR/lumber-hack.sh"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"unknown choice: scan"* ]]
+}
+
 @test "dispatcher forwards --quiet explicitly for every public command" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
+  for command_name in install uninstall init update run resume retry clean check cancel; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" --quiet "$command_name" alpha -q beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -189,7 +202,7 @@ CASES
 }
 
 @test "dispatcher leaves json as a command-local argument" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
+  for command_name in install uninstall init update run resume retry clean check cancel; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha --json beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -200,7 +213,7 @@ CASES
 }
 
 @test "dispatcher leaves -j as a command-local argument" {
-  for command_name in install uninstall init update scan assess delegate slice ticket realign apply run resume check cancel clean; do
+  for command_name in install uninstall init update run resume retry clean check cancel; do
     run bash "$DISPATCHER_DIR/lumber-hack.sh" "$command_name" alpha -j beta
     [ "$status" -eq 0 ]
     [[ "$output" == *"command=$command_name"* ]]
@@ -211,14 +224,14 @@ CASES
 }
 
 @test "dispatcher rejects leading json as an unknown command" {
-  run bash "$DISPATCHER_DIR/lumber-hack.sh" --json scan
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" --json run
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown command: --json"* ]]
   [[ "$output" == *"Run \"lumberhack help\" for available commands."* ]]
 }
 
 @test "dispatcher rejects leading -j as an unknown command" {
-  run bash "$DISPATCHER_DIR/lumber-hack.sh" -j scan
+  run bash "$DISPATCHER_DIR/lumber-hack.sh" -j run
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown command: -j"* ]]
   [[ "$output" == *"Run \"lumberhack help\" for available commands."* ]]

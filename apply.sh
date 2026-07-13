@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# apply.sh — Step 7: Apply generated tickets through the selected adapter
+# apply.sh — Internal stage 7 contract: import approved tickets through the selected adapter
 #
-# Usage:
-#   lumberhack apply [options]
-#
-# Aliases: haul, load
+# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+# Internal invocation: bash apply.sh [options]
 #
 # Options:
 #   --run <id|latest>   Use a specific run instead of the latest run
@@ -12,7 +10,7 @@
 # Options (Output):
 #   --json              Output in JSON format
 #   --quiet|-q          Suppress human-readable output
-#   --help|-h           Show apply usage help and exit
+#   --help|-h           Show internal stage usage and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -59,6 +57,13 @@ _acquire_project_command_lock "apply"
 # ── Validate run inputs ───────────────────────────────────────────────────────
 _use_run "${run_selector:-latest}"
 _pipeline_require_apply_inputs
+existing_apply_state="$(_run_retry_classify_apply "$RUN_DIR")"
+case "$existing_apply_state" in
+  completed)
+    _error "Apply already completed for run ${RUN_ID}" ;;
+  ambiguous|partial)
+    _error "Run ${RUN_ID} has an ambiguous or partial apply attempt. Record apply-reconciliation.json before apply can continue." ;;
+esac
 
 # ── Resolve adapter execution ─────────────────────────────────────────────────
 adapter_name="${ADAPTER:-}"
@@ -67,9 +72,9 @@ adapter_runner="$(_ticket_manager_adapter_runner_path "$adapter_name")"
 apply_timeout="$(_pipeline_stage_timeout_seconds apply)"
 apply_wrapup="$(_pipeline_wrapup_timeout_seconds)"
 
-# Adapter runners receive a request file and should write a result file. Stdout
-# and stderr are still captured because failing adapters often report useful
-# diagnostics there before structured output exists.
+# Adapter runners receive an attempt-specific request file and should write its
+# attempt-specific result file. Canonical copies preserve the existing run
+# artifact contract without allowing an earlier result to satisfy this attempt.
 adapter_request_file="${RUN_DIR}/adapter-request.json"
 adapter_result_file="${RUN_DIR}/adapter-output.json"
 adapter_stdout_file="$(mktemp)"
@@ -79,6 +84,17 @@ apply_result=""
 apply_error=""
 had_errexit=0
 ticket_count=$(_tickets_count "$(cat "${RUN_DIR}/tickets.json")")
+ticket_digest="$(_run_retry_ticket_digest "$RUN_DIR")"
+apply_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+apply_attempt_id="${RUN_ID}-${apply_started_at//[:T-]/}-$$-${RANDOM}"
+apply_attempts_dir="${RUN_DIR}/apply-attempts"
+apply_attempt_dir="${apply_attempts_dir}/${apply_attempt_id}"
+attempt_request_file="${apply_attempt_dir}/adapter-request.json"
+attempt_result_file="${apply_attempt_dir}/adapter-output.json"
+mkdir -p "$apply_attempts_dir"
+if ! mkdir "$apply_attempt_dir"; then
+  _error "Could not allocate fresh adapter artifacts for apply attempt ${apply_attempt_id}"
+fi
 
 # ── Build adapter request ─────────────────────────────────────────────────────
 jq -n \
@@ -86,10 +102,37 @@ jq -n \
   --arg project_root "$PWD" \
   --arg run_id "$RUN_ID" \
   --arg run_dir "$RUN_DIR" \
-  --arg output_path "$adapter_result_file" \
+  --arg attempt_id "$apply_attempt_id" \
+  --arg adapter "$adapter_name" \
+  --arg ticket_digest "$ticket_digest" \
+  --arg output_path "$attempt_result_file" \
   --slurpfile tickets "${RUN_DIR}/tickets.json" \
-  '{operation:$operation,project_root:$project_root,run_id:$run_id,run_dir:$run_dir,output_path:$output_path,tickets:$tickets[0]}' \
-  > "$adapter_request_file"
+  '{operation:$operation,project_root:$project_root,run_id:$run_id,run_dir:$run_dir,
+    attempt_id:$attempt_id,adapter:$adapter,ticket_digest:$ticket_digest,
+    output_path:$output_path,tickets:$tickets[0]}' \
+  > "$attempt_request_file"
+cp "$attempt_request_file" "$adapter_request_file"
+
+# Persist the side-effect boundary before the adapter process starts. Any exit
+# after this write is ambiguous until an operator records reconciliation.
+jq -n \
+  --arg attempt_id "$apply_attempt_id" \
+  --arg adapter "$adapter_name" \
+  --arg ticket_digest "$ticket_digest" \
+  --arg started_at "$apply_started_at" \
+  --arg request_file "$attempt_request_file" \
+  --arg result_file "$attempt_result_file" \
+  '{status:"started",attempt_id:$attempt_id,adapter:$adapter,ticket_digest:$ticket_digest,started_at:$started_at,request_file:$request_file,result_file:$result_file}' \
+  > "${RUN_DIR}/apply-attempt.json"
+tmp="$(mktemp)"
+jq \
+  --arg attempt_id "$apply_attempt_id" \
+  --arg adapter "$adapter_name" \
+  --arg ticket_digest "$ticket_digest" \
+  --arg started_at "$apply_started_at" \
+  '.status = "apply_started"
+   | .apply = {status:"started",attempt_id:$attempt_id,adapter:$adapter,ticket_digest:$ticket_digest,started_at:$started_at}' \
+  "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 
 # ── Execute adapter ───────────────────────────────────────────────────────────
 print_section "Applying tickets"
@@ -97,7 +140,7 @@ if _spinner_enabled; then
   _spinner_start "Applying tickets through ${adapter_name}..."
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
-    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$adapter_request_file"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$attempt_request_file"
   apply_status=$?
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
   _spinner_stop
@@ -105,7 +148,7 @@ else
   [[ "$quiet" == "1" ]] || _outf '  Adapter: %s\n' "$adapter_name"
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
-    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$adapter_request_file"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$attempt_request_file"
   apply_status=$?
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
 fi
@@ -116,11 +159,11 @@ if [[ "$apply_status" -eq 124 ]]; then
   _error "Adapter '${adapter_name}' timed out after ${apply_timeout}s"
 fi
 
-if [[ -s "$adapter_result_file" ]]; then
-  apply_result="$(cat "$adapter_result_file")"
+if [[ -s "$attempt_result_file" ]]; then
+  apply_result="$(cat "$attempt_result_file")"
 else
   apply_result="$(cat "$adapter_stdout_file")"
-  printf '%s' "$apply_result" > "$adapter_result_file"
+  printf '%s' "$apply_result" > "$attempt_result_file"
 fi
 
 if ! printf '%s' "$apply_result" | jq -e 'type == "object" and (.ok | type == "boolean") and (.status | type == "string")' >/dev/null 2>&1; then
@@ -139,15 +182,31 @@ if [[ "$apply_status" -ne 0 || "$(printf '%s' "$apply_result" | jq -r '.ok')" !=
 fi
 
 rm -f "$adapter_stdout_file" "$adapter_stderr_file"
+cp "$attempt_result_file" "$adapter_result_file"
 
 # ── Persist apply metadata ────────────────────────────────────────────────────
+apply_completed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+jq -n \
+  --arg attempt_id "$apply_attempt_id" \
+  --arg adapter "$adapter_name" \
+  --arg ticket_digest "$ticket_digest" \
+  --arg started_at "$apply_started_at" \
+  --arg completed_at "$apply_completed_at" \
+  --argjson ticket_count "$ticket_count" \
+  --slurpfile adapter_result "$attempt_result_file" \
+  '{status:"completed",attempt_id:$attempt_id,adapter:$adapter,ticket_digest:$ticket_digest,started_at:$started_at,completed_at:$completed_at,ticket_count:$ticket_count,adapter_result:$adapter_result[0]}' \
+  > "${RUN_DIR}/apply-receipt.json"
 if [[ -f "${RUN_DIR}/meta.json" ]]; then
   tmp=$(mktemp)
-  jq     --arg adapter "$adapter_name"     --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)"     --slurpfile adapter_result "$adapter_result_file"     --argjson ticket_count "$ticket_count"     '.adapter = $adapter
+  jq     --arg adapter "$adapter_name"     --arg timestamp "$apply_completed_at"     --arg attempt_id "$apply_attempt_id"     --arg ticket_digest "$ticket_digest"     --arg started_at "$apply_started_at"     --slurpfile adapter_result "$attempt_result_file"     --argjson ticket_count "$ticket_count"     '.adapter = $adapter
      | .status = "adapter_apply_complete"
      | .apply = {
          status: "completed",
+         attempt_id: $attempt_id,
          adapter: $adapter,
+         ticket_digest: $ticket_digest,
+         started_at: $started_at,
+         completed_at: $timestamp,
          ticket_count: $ticket_count,
          adapter_result: $adapter_result[0],
          timestamp: $timestamp
@@ -160,7 +219,7 @@ if [[ "$json" == "1" ]]; then
     --arg run_id "$RUN_ID" \
     --arg adapter "$adapter_name" \
     --arg status "adapter_apply_complete" \
-    --slurpfile adapter_result "$adapter_result_file" \
+    --slurpfile adapter_result "$attempt_result_file" \
     --argjson startup_checkpoints "$(_startup_checkpoint_dump_json)" \
     '{run_id:$run_id,adapter:$adapter,status:$status,adapter_result:$adapter_result[0],startup_checkpoints:$startup_checkpoints}'
 else

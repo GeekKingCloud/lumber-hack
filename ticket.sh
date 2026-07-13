@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# ticket.sh — Step 5: Turn slices into tickets one slice at a time
+# ticket.sh — Internal stage 5 contract: turn slices into provisional tickets
 #
-# Usage:
-#   lumberhack ticket [options]
-#
-# Aliases: tag, map
+# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+# Internal invocation: bash ticket.sh [options]
 #
 # Options:
 #   --run <id|latest>   Use a specific run instead of the latest run
@@ -14,7 +12,7 @@
 # Options (Output):
 #   --json              Output in JSON format
 #   --quiet|-q          Suppress human-readable output
-#   --help|-h           Show ticket usage help and exit
+#   --help|-h           Show internal stage usage and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -384,7 +382,7 @@ else
   _outf '  Draft queue: %s/unapproved_tickets.json\n\n' "$RUN_DIR"
   _outf '  Flags JSON: %s/ticket-flags.json\n\n' "$RUN_DIR"
   _outf '  Flags: %s/ticket-flags.md\n\n' "$RUN_DIR"
-  _outf '  Next step: lumberhack realign\n\n'
+  _outf '  Continue the lifecycle with: lumberhack resume %s\n\n' "$RUN_ID"
 fi
 
 exit 0

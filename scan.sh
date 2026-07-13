@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# scan.sh — Step 1: Inspect the codebase and update project context
+# scan.sh — Internal stage 1 contract: inspect the codebase and update project context
 #
-# Usage:
-#   lumberhack scan [options]
-#
-# Aliases: survey, probe
+# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+# Internal invocation: bash scan.sh [options]
 #
 # Options:
 #   --from <path>      Use a file or folder as current-state context source material; repeat for multiple sources
@@ -13,7 +11,7 @@
 # Options (Output):
 #   --json             Output JSON format
 #   --quiet|-q         Suppress human-readable output
-#   --help|-h          Show scan usage help and exit
+#   --help|-h          Show internal stage usage and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -23,6 +21,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 # ── Parse flags ───────────────────────────────────────────────────────────────
 json=0
 quiet=0
+internal_target_run=""
 context_source_inputs=()
 
 while [[ $# -gt 0 ]]; do
@@ -34,10 +33,14 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
       context_source_inputs+=("$2")
       shift 2 ;;
+    --lumberhack-internal-target-run)
+      [[ $# -ge 2 && "${2:-}" != --* ]] || _error "missing internal scan target run"
+      internal_target_run="$2"
+      shift 2 ;;
     -j)                 _error "unknown option for scan: $1" ;;
     --deep)             _error "unknown option for scan: $1" ;;
     -*)                 _error "unknown option for scan: $1" ;;
-    *)                  _error "scan does not accept a concept. Run: lumberhack assess \"Build X\"" ;;
+    *)                  _error "scan does not accept a concept. Start a fresh lifecycle with: lumberhack run \"Build X\"" ;;
   esac
 done
 
@@ -46,7 +49,13 @@ _configure_output_mode "$quiet" "$json"
 # ── Resolve target run ────────────────────────────────────────────────────────
 _setup
 _acquire_project_command_lock "scan"
-if [[ "${#context_source_inputs[@]}" -gt 0 && -n "$(_latest_existing_run_id)" ]]; then
+if [[ -n "$internal_target_run" ]]; then
+  internal_lock_file="$(_project_lock_file)"
+  if [[ ! -f "$internal_lock_file" ]] || ! _project_lock_is_owned_by_related_process "$internal_lock_file"; then
+    _error "internal scan target requires an active run, resume, or retry owner"
+  fi
+  _use_run "$internal_target_run"
+elif [[ "${#context_source_inputs[@]}" -gt 0 && -n "$(_latest_existing_run_id)" ]]; then
   _use_run latest
 else
   _setup_run
@@ -195,5 +204,5 @@ else
   _outf "  File: %s/project_context.md\n" "$RUN_DIR"
   _outf "  Context bundle: %s/project-context\n" "$RUN_DIR"
   [[ -n "$scan_summary" ]] && _outf "  Scan summary: %s\n" "$scan_summary"
-  _outf "  Next: edit project_context.md if you need to add intent or constraints before assess\n"
+  _outf "  The lifecycle continues automatically. After interruption, use lumberhack resume ${RUN_ID}.\n"
 fi

@@ -181,12 +181,12 @@ _config_template() {
 # .lumber-hack/runs/ and can be reviewed separately.
 
 # ── Adapters ──────────────────────────────────────────────────────────────────
-# Ticket-manager adapter used by \`lumberhack apply\`.
+# Ticket-manager adapter used at the apply boundary of \`lumberhack run\`,
+# \`lumberhack resume\`, and \`lumberhack retry\`.
 # Available: ${ticket_manager_adapters:-none found}
 ADAPTER=${ADAPTER}
 
-# Coding-agent adapter used by scan, assess, delegate, slice, ticket, realign,
-# check --fix, and any other stage that needs project interpretation.
+# Coding-agent adapter used by lifecycle planning and \`lumberhack check --fix\`.
 # Available: ${coding_agent_adapters:-none found}
 CODING_AGENT=${CODING_AGENT}
 

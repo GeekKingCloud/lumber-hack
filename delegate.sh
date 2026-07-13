@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# delegate.sh — Step 3: Break project into disciplines
+# delegate.sh — Internal stage 3 contract: break project context into disciplines
 #
-# Usage:
-#   lumberhack delegate [options]
-#
-# Aliases: man, bounce
+# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+# Internal invocation: bash delegate.sh [options]
 #
 # Options:
 #   --run <id|latest>  Use a specific run instead of the latest run
@@ -12,7 +10,7 @@
 # Options (Output):
 #   --json             Output in JSON format
 #   --quiet|-q         Suppress human-readable output
-#   --help|-h          Show delegate usage help and exit
+#   --help|-h          Show internal stage usage and exit
 #
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -155,5 +153,5 @@ else
   _outf '  Disciplines identified: %s\n' "$discipline_count"
   _outf '\n  Assessment state: validated\n\n'
   _outf '  File: %s/disciplines.json\n\n' "$RUN_DIR"
-  _outf '  Next step: lumberhack slice\n\n'
+  _outf '  Continue the lifecycle with: lumberhack resume %s\n\n' "$RUN_ID"
 fi

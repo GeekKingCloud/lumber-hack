@@ -8,7 +8,6 @@
 # Aliases: hew, execute
 #
 # Options:
-#   --skip <stages>    Skip existing stages; accepts comma and space separated stage names
 #   --scan-from <path> Add local current-state source material for scan; repeat for multiple sources
 #   --assess-from <path>
 #                      Add local future-state source material for assess; repeat for multiple sources
@@ -37,32 +36,6 @@ _run_valid_stage() {
     scan|assess|delegate|slice|ticket|realign|apply) return 0 ;;
     *) return 1 ;;
   esac
-}
-
-_run_normalize_stage() {
-  printf '%s' "$1"
-}
-
-_run_split_stage_token() {
-  local token="$1"
-  tr ',' '\n' <<< "$token" | awk 'NF'
-}
-
-_run_token_is_stage_list() {
-  local part
-  while IFS= read -r part; do
-    _run_valid_stage "$part" || return 1
-  done < <(_run_split_stage_token "$1")
-}
-
-_run_add_skip_token() {
-  local token="$1"
-  local part
-  while IFS= read -r part; do
-    [[ -n "$part" ]] || continue
-    _run_valid_stage "$part" || _error "Unknown stage for --skip: $part"
-    SKIP_MAP["$(_run_normalize_stage "$part")"]=1
-  done < <(_run_split_stage_token "$token")
 }
 
 _run_normalize_selector() {
@@ -188,24 +161,24 @@ _run_require_skip_artifact() {
 
   case "$stage" in
     scan)
-      _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
+      _require_run_artifact "project_context.md" "lumberhack resume ${RUN_ID}" > /dev/null
       ;;
     assess)
-      _require_run_artifact "development_plan.md" "lumberhack assess --run ${RUN_ID}" > /dev/null
+      _require_run_artifact "development_plan.md" "lumberhack resume ${RUN_ID}" > /dev/null
       ;;
     delegate)
-      _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate --run ${RUN_ID}" "array" > /dev/null
+      _pipeline_require_json_artifact "disciplines.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
       ;;
     slice)
-      _pipeline_require_json_artifact "slices.json" "lumberhack slice --run ${RUN_ID}" "array" > /dev/null
-      _pipeline_require_json_artifact "slice-flags.json" "lumberhack slice --run ${RUN_ID}" "array" > /dev/null
+      _pipeline_require_json_artifact "slices.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
+      _pipeline_require_json_artifact "slice-flags.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
       ;;
     ticket)
-      _pipeline_require_json_artifact "unapproved_tickets.json" "lumberhack ticket --run ${RUN_ID}" "array" > /dev/null
+      _pipeline_require_json_artifact "unapproved_tickets.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
       _pipeline_require_ticket_flags_artifact
       ;;
     realign)
-      _pipeline_require_json_artifact "tickets.json" "lumberhack realign --run ${RUN_ID}" "array" > /dev/null
+      _pipeline_require_json_artifact "tickets.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
       ;;
     apply)
       :
@@ -257,9 +230,20 @@ _run_stage_artifact_complete() {
 _run_stage_meta_complete() {
   local stage="$1"
   local status=""
+  local retry_first=""
+  local stage_index=""
+  local retry_first_index=""
 
   [[ -f "${RUN_DIR}/meta.json" ]] || return 1
   status="$(_jq_text '.status // empty' "${RUN_DIR}/meta.json" 2>/dev/null || true)"
+  retry_first="$(_jq_text '.retry.first_incomplete_stage // empty' "${RUN_DIR}/meta.json" 2>/dev/null || true)"
+  if [[ -n "$retry_first" && "$retry_first" != "pipeline_complete" ]]; then
+    stage_index="$(_run_retry_stage_index "$stage" 2>/dev/null || true)"
+    retry_first_index="$(_run_retry_stage_index "$retry_first" 2>/dev/null || true)"
+    if [[ -n "$stage_index" && -n "$retry_first_index" ]] && (( stage_index < retry_first_index )); then
+      return 0
+    fi
+  fi
 
   case "$stage" in
     assess)
@@ -272,7 +256,7 @@ _run_stage_meta_complete() {
           # artifacts without stage metadata. Trust the artifact validator there,
           # but do not treat an explicit pre-delegate status as complete.
           return 0 ;;
-        delegation_complete|slice_complete|ticket_complete|realign_complete|adapter_apply_complete)
+        delegation_complete|slice_complete|ticket_complete|realign_complete|adapter_apply_complete|pipeline_complete)
           return 0 ;;
         *)
           return 1 ;;
@@ -280,24 +264,24 @@ _run_stage_meta_complete() {
       ;;
     slice)
       case "$status" in
-        slice_complete|ticket_complete|realign_complete|adapter_apply_complete) return 0 ;;
+        slice_complete|ticket_complete|realign_complete|adapter_apply_complete|pipeline_complete) return 0 ;;
         *) return 1 ;;
       esac
       ;;
     ticket)
       case "$status" in
-        ticket_complete|realign_complete|adapter_apply_complete) return 0 ;;
+        ticket_complete|realign_complete|adapter_apply_complete|pipeline_complete) return 0 ;;
         *) return 1 ;;
       esac
       ;;
     realign)
       case "$status" in
-        realign_complete|adapter_apply_complete) return 0 ;;
+        realign_complete|adapter_apply_complete|pipeline_complete) return 0 ;;
         *) return 1 ;;
       esac
       ;;
     apply)
-      [[ "$status" == "adapter_apply_complete" ]] && jq -e '.apply.status == "completed"' "${RUN_DIR}/meta.json" > /dev/null 2>&1
+      [[ "$status" == "adapter_apply_complete" || "$status" == "pipeline_complete" ]] && jq -e '.apply.status == "completed"' "${RUN_DIR}/meta.json" > /dev/null 2>&1
       ;;
     *)
       return 1
@@ -498,13 +482,13 @@ _run_answer_assessment_interactive() {
 
 declare -A SKIP_MAP=()
 run_selector=""
-internal_resume=0
+internal_target_run=""
+internal_start_stage=""
 run_selector_candidate=""
 concept_parts=()
 assume_mode=0
 json=0
 quiet=0
-skip_seen=0
 scan_source_inputs=()
 assess_source_inputs=()
 
@@ -515,25 +499,14 @@ while [[ $# -gt 0 ]]; do
       exit 0 ;;
     --run)
       _error "unknown option for run: --run. Use 'lumberhack resume latest' or 'lumberhack resume RUN_ID'." ;;
-    --lumberhack-internal-resume)
-      internal_resume=1
-      shift ;;
-    --skip)
-      [[ "$skip_seen" -eq 1 ]] && _error "--skip may only be provided once"
-      skip_seen=1
-      shift
-      consumed=0
-      while [[ $# -gt 0 && "$1" != --* ]]; do
-        if _run_token_is_stage_list "$1"; then
-          _run_add_skip_token "$1"
-          consumed=$((consumed + 1))
-          shift
-        else
-          break
-        fi
-      done
-      [[ "$consumed" -eq 0 ]] && _error "--skip requires at least one stage"
-      ;;
+    --lumberhack-internal-target-run)
+      [[ $# -ge 2 ]] || _error "missing internal target run"
+      internal_target_run="$2"
+      shift 2 ;;
+    --lumberhack-internal-start-stage)
+      [[ $# -ge 2 ]] || _error "missing internal start stage"
+      internal_start_stage="$2"
+      shift 2 ;;
     --scan-from)
       [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
       scan_source_inputs+=("$2")
@@ -559,10 +532,7 @@ while [[ $# -gt 0 ]]; do
       _error "unknown option for run: $1" ;;
     *)
       if [[ -z "$run_selector" && "${#concept_parts[@]}" -eq 0 ]] && run_selector_candidate="$(_run_normalize_selector "$1" 2>/dev/null)"; then
-        if [[ "$internal_resume" != "1" ]]; then
-          _error "Run ids are resumed with lumberhack resume [latest|RUN_ID]. Use lumberhack run to start a fresh run."
-        fi
-        run_selector="$run_selector_candidate"
+        _error "Run ids are resumed with lumberhack resume [latest|RUN_ID]. Use lumberhack run to start a fresh run."
       else
         concept_parts+=("$1")
       fi
@@ -570,8 +540,32 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "$internal_target_run" || -n "$internal_start_stage" ]]; then
+  [[ -n "$internal_target_run" && -n "$internal_start_stage" ]] || _error "incomplete internal lifecycle target"
+  run_selector="$(_run_normalize_selector "$internal_target_run")" || _error "invalid internal target run"
+  _run_valid_stage "$internal_start_stage" || [[ "$internal_start_stage" == "pipeline_complete" ]] || _error "invalid internal start stage"
+  if [[ "$internal_start_stage" != "pipeline_complete" ]]; then
+    internal_start_index="$(_run_retry_stage_index "$internal_start_stage")"
+    for internal_stage_index in "${!_run_retry_stages[@]}"; do
+      (( internal_stage_index < internal_start_index )) && SKIP_MAP["${_run_retry_stages[$internal_stage_index]}"]=1
+    done
+  else
+    for internal_stage in "${_run_retry_stages[@]}"; do SKIP_MAP["$internal_stage"]=1; done
+  fi
+fi
+
 _setup
-_configure_output_mode "$quiet" "$json"
+if [[ "$json" == "1" ]]; then
+  _configure_output_mode 1 1
+else
+  _configure_output_mode "$quiet" 0
+fi
+if [[ -n "$internal_target_run" ]]; then
+  internal_lock_file="$(_project_lock_file)"
+  if [[ ! -f "$internal_lock_file" ]] || ! _project_lock_is_owned_by_related_process "$internal_lock_file"; then
+    _error "internal lifecycle target requires an active resume or retry owner"
+  fi
+fi
 
 concept="${concept_parts[*]:-}"
 executed_steps=()
@@ -615,7 +609,6 @@ if [[ "$run_is_interactive" == "1" && -z "$run_selector" && "${SKIP_MAP[scan]:-0
     source_path="$(ask "Current project/source")"
     if [[ -z "${source_path//[[:space:]]/}" ]]; then
       greenfield_without_scan=1
-      SKIP_MAP[scan]=1
     else
       while IFS= read -r resolved_source_path; do
         [[ -n "$resolved_source_path" ]] && scan_source_inputs+=("$resolved_source_path")
@@ -623,7 +616,6 @@ if [[ "$run_is_interactive" == "1" && -z "$run_selector" && "${SKIP_MAP[scan]:-0
       if [[ "${#scan_source_inputs[@]}" -eq 0 ]]; then
         printf 'No scan source was resolved; continuing as a greenfield project in this folder.\n' >&2
         greenfield_without_scan=1
-        SKIP_MAP[scan]=1
       fi
     fi
   fi
@@ -655,17 +647,25 @@ fi
 
 _acquire_project_command_lock "run"
 
-if [[ -n "$run_selector" ]]; then
+if [[ -n "$run_selector" && "$internal_start_stage" == "scan" ]]; then
+  scan_args=(--lumberhack-internal-target-run "$run_selector")
+  _run_stage_start "scan"
+  if ! _pipeline_stage_cmd "scan" "${scan_args[@]}"; then
+    _error "Scan failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumber-hack/runs/${run_selector}/logs/scan.log}"
+  fi
+  _select_run "$run_selector"
+  executed_steps+=("scan")
+  _run_stage_finish "scan"
+elif [[ -n "$run_selector" ]]; then
   _select_run "$run_selector"
 else
-  if _run_is_skipped scan; then
-    if [[ "$greenfield_without_scan" == "1" ]]; then
-      _setup_greenfield_run "$concept"
-      _outf '  Step 1: Scan\n'
-      _outf '    SKIP scan: greenfield project context created (run %s)\n\n' "$RUN_ID"
-    else
-      _use_run latest
-    fi
+  if [[ "$greenfield_without_scan" == "1" ]]; then
+    _setup_greenfield_run "$concept"
+    _outf '  Step 1: Scan\n'
+    _outf '    Greenfield project context created (run %s)\n\n' "$RUN_ID"
+    executed_steps+=("scan")
+  elif _run_is_skipped scan; then
+    _use_run latest
   else
     scan_args=()
     for source_path in "${scan_source_inputs[@]}"; do
@@ -681,9 +681,14 @@ else
   fi
 fi
 
-if _run_is_skipped scan || [[ -n "$run_selector" ]]; then
+if _run_is_skipped scan || { [[ -n "$run_selector" ]] && [[ "$internal_start_stage" != "scan" ]]; }; then
   _run_require_skip_artifact scan
   skipped_steps+=("scan")
+fi
+
+if [[ -n "${concept//[[:space:]]/}" && -f "${RUN_DIR}/meta.json" ]]; then
+  concept_meta_tmp="$(mktemp)"
+  jq --arg concept "$concept" '.concept = $concept' "${RUN_DIR}/meta.json" > "$concept_meta_tmp" && mv "$concept_meta_tmp" "${RUN_DIR}/meta.json"
 fi
 
 if [[ "${#assess_source_inputs[@]}" -gt 0 ]]; then
@@ -745,16 +750,16 @@ if ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
   assessment_status=$(_assessment_status "${RUN_DIR}/development_plan.md")
   if [[ "$assessment_status" == "assessment_budget_reached" ]]; then
     pipeline_status="assessment_budget_reached"
-    _outf '  Assessment reached its interview budget. Review saved questions with: lumberhack assess --answer --run %s\n\n' "$RUN_ID"
+    _outf '  Assessment reached its interview budget. Review saved questions, then run: lumberhack resume %s\n\n' "$RUN_ID"
   elif [[ "$assessment_status" == "assessment_needs_decision" ]]; then
     pipeline_status="assessment_needs_decision"
-    _outf '  Assessment needs review before downstream planning. Next: lumberhack assess --run %s\n\n' "$RUN_ID"
+    _outf '  Assessment needs review before downstream planning. Next: lumberhack resume %s\n\n' "$RUN_ID"
   elif [[ "$unanswered" -gt 0 ]]; then
     pipeline_status="assessment_needs_answers"
     _outf '  Assessment needs %s answer(s). Next: lumberhack resume, or lumberhack resume --assume\n\n' "$unanswered"
   else
     pipeline_status="assessment_not_ready"
-    _outf '  Assessment is not validated yet. Next: lumberhack assess --run %s\n\n' "$RUN_ID"
+    _outf '  Assessment is not validated yet. Next: lumberhack resume %s\n\n' "$RUN_ID"
   fi
 fi
 
@@ -839,6 +844,17 @@ else
     _run_stage "apply" --run "$RUN_ID"
     executed_steps+=("apply")
   fi
+fi
+
+if [[ "$pipeline_status" == "pipeline_complete" && -f "${RUN_DIR}/meta.json" ]]; then
+  if [[ "$(_run_retry_classify_apply "$RUN_DIR")" == "completed" ]]; then
+    _run_retry_reconcile_completed_apply_metadata "$RUN_DIR" || \
+      _error "Validated apply completion could not be reconciled into ${RUN_DIR}/meta.json"
+  fi
+  pipeline_meta_tmp="$(mktemp)"
+  jq --arg completed_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '.status = "pipeline_complete" | .completed_at = $completed_at' \
+    "${RUN_DIR}/meta.json" > "$pipeline_meta_tmp" && mv "$pipeline_meta_tmp" "${RUN_DIR}/meta.json"
 fi
 
 development_plan_file=$(_pipeline_json_file_value "${RUN_DIR}/development_plan.md")

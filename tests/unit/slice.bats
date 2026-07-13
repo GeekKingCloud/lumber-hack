@@ -94,7 +94,7 @@ Wire Preview and Export Controls"
 }
 
 @test "slice supports --json output" {
-  run bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet slice --run 001 --json
+  run bash "$LUMBERHACK_DIR/slice.sh" --quiet --run 001 --json
   [ "$status" -eq 0 ]
 
   echo "$output" | jq -e '.run_id == "001"' > /dev/null

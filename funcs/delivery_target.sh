@@ -403,7 +403,7 @@ _delivery_target_require_validated() {
   fi
 
   if ! _delivery_target_is_validated "$file"; then
-    _error "Missing or invalid delivery-target.json in run ${RUN_ID}. Run: lumberhack assess --run ${RUN_ID}"
+    _error "Missing or invalid delivery-target.json in run ${RUN_ID}. Continue with: lumberhack resume ${RUN_ID}"
   fi
 
   mkdir -p "$(dirname "$spec_file")"

@@ -36,7 +36,7 @@ json_output() {
 }
 
 @test "realign updates tickets.json with the coding agent and records history in meta.json" {
-  run env REALIGN_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  run env REALIGN_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ $(json_output | jq -r '.status') == "realign_complete" ]]
@@ -66,7 +66,7 @@ json_output() {
 
   run env REALIGN_PATCH=1 REALIGN_PROOF_OVERLAP_REPORT=1 REALIGN_APPROVED_FILE="$approved_file" \
     PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
-    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+    bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(jq 'length' .lumber-hack/runs/001/tickets.json)" == "3" ]]
@@ -93,7 +93,7 @@ json_output() {
 
   run env REALIGN_JUSTIFIED_REPROOF_REPORT=1 REALIGN_APPROVED_FILE="$approved_file" \
     PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
-    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+    bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(jq 'length' .lumber-hack/runs/001/tickets.json)" == "5" ]]
@@ -128,7 +128,7 @@ json_output() {
 
   run env REALIGN_STALE_OVERLAP_REPORT=1 REALIGN_APPROVED_FILE="$approved_file" \
     PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
-    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+    bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(jq 'length' .lumber-hack/runs/001/tickets.json)" == "3" ]]
@@ -146,7 +146,7 @@ json_output() {
   printf '[{"kind":"stale","summary":"old warning","details":"superseded"}]\n' > .lumber-hack/runs/001/realign-flags.json
   printf '# Realign Flags\n\n- stale warning\n' > .lumber-hack/runs/001/realign-flags.md
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(json_output | jq -r '.realign_flags_json')" == "null" ]]
@@ -156,7 +156,7 @@ json_output() {
 }
 
 @test "realign records large coding-agent reports without hitting argv limits" {
-  run env REALIGN_REPORT_BYTES=3000000 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  run env REALIGN_REPORT_BYTES=3000000 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   jq -e '.status == "realign_complete"' .lumber-hack/runs/001/meta.json > /dev/null
@@ -172,7 +172,7 @@ json_output() {
   run env \
     PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
     TIMEOUT_DURATION_LOG="$timeout_duration_log" \
-    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+    bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
   [[ "$(cat "$timeout_duration_log")" == "2s" ]]
 }
@@ -183,7 +183,7 @@ json_output() {
   run env \
     PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
     REALIGN_CWD_LOG="$cwd_log" \
-    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+    bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
   [[ "$(cat "$cwd_log")" == "$TEST_PROJECT_DIR/.lumber-hack/runs/001" ]]
 }
@@ -207,7 +207,7 @@ EOF
   approved_file="$TEST_PROJECT_DIR/timing-size-approved.json"
   cp .lumber-hack/runs/001/unapproved_tickets.json "$approved_file"
 
-  run env REALIGN_APPROVED_FILE="$approved_file" PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  run env REALIGN_APPROVED_FILE="$approved_file" PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(jq -r '.[0].title' .lumber-hack/runs/001/tickets.json)" == "Design and Implement Export Controls/Status UI" ]]
@@ -236,7 +236,7 @@ EOF
 
   run env REALIGN_UNAUTHORIZED_MUTATION=1 REALIGN_APPROVED_FILE="$approved_file" \
     PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
-    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+    bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(cat .lumber-hack/runs/001/.realign_unauthorized_attempt)" == "2" ]]
@@ -265,7 +265,7 @@ EOF
 
   run env REALIGN_MALFORMED_CANDIDATE=1 REALIGN_APPROVED_FILE="$approved_file" \
     PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" \
-    bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+    bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(cat .lumber-hack/runs/001/.realign_malformed_attempt)" == "2" ]]
@@ -323,7 +323,7 @@ EOF
 ]
 EOF
 
-  run env REALIGN_WEAK_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  run env REALIGN_WEAK_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   run jq -r '.[0].id' .lumber-hack/runs/001/tickets.json
@@ -337,7 +337,7 @@ EOF
 }
 
 @test "realign restores the original queue if the coding agent deletes tickets.json" {
-  run env REALIGN_DELETE_TICKETS=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  run env REALIGN_DELETE_TICKETS=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 1 ]
   [[ "$output" == *"Realign removed tickets.json without writing a replacement"* ]]
 
@@ -348,7 +348,7 @@ EOF
 }
 
 @test "realign restores the original queue and records failure when the coding agent exits nonzero" {
-  run env REALIGN_AGENT_FAIL=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  run env REALIGN_AGENT_FAIL=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 1 ]
   [[ "$output" == *"Realign failed: Error: Coding agent adapter 'test_coding_agent' failed with exit code 23: test coding-agent realign failed"* ]]
 
@@ -394,7 +394,7 @@ EOF
 ]
 EOF
 
-  run env REALIGN_DEPENDENCY_ORDER_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  run env REALIGN_DEPENDENCY_ORDER_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(jq -r '.[0].title' .lumber-hack/runs/001/tickets.json)" == "Bootstrap Runnable App Shell" ]]
@@ -431,7 +431,7 @@ EOF
 ]
 EOF
 
-  run env REALIGN_RETRY_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" realign --run 001 --json
+  run env REALIGN_RETRY_PATCH=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 0 ]
 
   [[ "$(jq -r '.status' .lumber-hack/runs/001/meta.json)" == "realign_complete" ]]

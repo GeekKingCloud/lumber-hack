@@ -9,10 +9,6 @@
 # Options:
 #   --fix              Always run `lumberhack check --fix` before resuming
 #   --no-fix           Do not auto-repair clear corruption before resuming
-#   --skip <stages>    Skip existing stages; accepts comma and space separated stage names
-#   --scan-from <path> Add local current-state source material for scan
-#   --assess-from <path>
-#                      Add local future-state source material for assess
 #   --assume           Let assess auto-answer its own questions during resume
 #
 # Options (Output):
@@ -74,7 +70,6 @@ assume=0
 fix_mode="auto"
 run_requested="latest"
 run_selector_seen=false
-run_passthrough_args=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -87,20 +82,6 @@ while [[ $# -gt 0 ]]; do
     --assume)
       assume=1
       shift ;;
-    --skip)
-      run_passthrough_args+=("$1")
-      shift
-      consumed=0
-      while [[ $# -gt 0 && "${1:-}" != --* ]]; do
-        run_passthrough_args+=("$1")
-        consumed=$((consumed + 1))
-        shift
-      done
-      [[ "$consumed" -gt 0 ]] || _error "--skip requires at least one stage" ;;
-    --scan-from|--assess-from)
-      [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
-      run_passthrough_args+=("$1" "$2")
-      shift 2 ;;
     --json)
       json=1
       shift ;;
@@ -160,11 +141,13 @@ elif [[ "$fix_mode" == "auto" ]]; then
   _outf '  Preflight found no clear artifact corruption for run %s\n' "$RUN_ID"
 fi
 
-run_args=(--lumberhack-internal-resume "$RUN_ID")
-[[ "$assume" == "1" ]] && run_args+=(--assume)
-if [[ "${#run_passthrough_args[@]}" -gt 0 ]]; then
-  run_args+=("${run_passthrough_args[@]}")
+first_incomplete_stage="$(_run_retry_first_incomplete_stage "$RUN_DIR" 1)"
+if [[ "$first_incomplete_stage" == "retry_blocked_partial_apply" ]]; then
+  _error "Run ${RUN_ID} has an ambiguous or partial apply attempt. Record apply-reconciliation.json before resume; apply will not be replayed."
 fi
+
+run_args=(--lumberhack-internal-target-run "$RUN_ID" --lumberhack-internal-start-stage "$first_incomplete_stage")
+[[ "$assume" == "1" ]] && run_args+=(--assume)
 [[ "$json" == "1" ]] && run_args+=(--json)
 [[ "$quiet" == "1" ]] && run_args+=(--quiet)
 

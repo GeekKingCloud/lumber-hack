@@ -28,7 +28,7 @@ teardown() {
 }
 
 @test "delegate supports command-local json output" {
-  run bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet delegate --json
+  run bash "$LUMBERHACK_DIR/delegate.sh" --quiet --json
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = "001" ]
   [ "$(printf '%s\n' "$output" | jq -r '.next')" = "slice" ]

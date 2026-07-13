@@ -154,7 +154,7 @@ teardown() {
 }
 
 @test "scan JSON output includes correct fields" {
-  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/lumber-hack.sh" scan --json
+  run env PATH="$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/scan.sh" --json
   [ "$status" -eq 0 ]
 
   json_output="$(printf '%s\n' "$output" | awk 'found || /^\{/ { found=1; print }')"
@@ -184,7 +184,7 @@ teardown() {
   while IFS= read -r copied_path; do
     [[ -e "$copied_path" ]]
     [[ "$copied_path" == "$TEST_PROJECT_DIR/.lumber-hack/runs/001/project-context/references/"* ]]
-  done < <(jq -r '.[].copied_path' ".lumber-hack/runs/001/project-context/references.json")
+  done < <(_jq_text '.[].copied_path' ".lumber-hack/runs/001/project-context/references.json")
 }
 
 @test "scan --from reruns merge into latest run by default" {
