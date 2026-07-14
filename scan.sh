@@ -48,12 +48,14 @@ _configure_output_mode "$quiet" "$json"
 
 # ── Resolve target run ────────────────────────────────────────────────────────
 _setup
-_acquire_project_command_lock "scan"
 if [[ -n "$internal_target_run" ]]; then
   internal_lock_file="$(_project_lock_file)"
   if [[ ! -f "$internal_lock_file" ]] || ! _project_lock_is_owned_by_related_process "$internal_lock_file"; then
     _error "internal scan target requires an active run, resume, or retry owner"
   fi
+fi
+_acquire_project_command_lock "scan"
+if [[ -n "$internal_target_run" ]]; then
   _use_run "$internal_target_run"
 elif [[ "${#context_source_inputs[@]}" -gt 0 && -n "$(_latest_existing_run_id)" ]]; then
   _use_run latest

@@ -15,7 +15,21 @@ setup() {
   export DELEGATE_MINIMAL=1
 }
 
-teardown() { teardown_project; }
+teardown() {
+  if [[ -n "${RESUME_TEST_PID:-}" ]]; then
+    kill "$RESUME_TEST_PID" >/dev/null 2>&1 || true
+    wait "$RESUME_TEST_PID" 2>/dev/null || true
+  fi
+  teardown_project
+}
+
+require_resume_symlinks() {
+  mkdir -p "$TEST_PROJECT_DIR/symlink-probe-target" "$TEST_PROJECT_DIR/symlink-probe"
+  ln -s "$TEST_PROJECT_DIR/symlink-probe-target" "$TEST_PROJECT_DIR/symlink-probe/link" 2>/dev/null ||
+    skip "symbolic links are unavailable"
+  [[ -L "$TEST_PROJECT_DIR/symlink-probe/link" ]] || skip "symbolic links are not represented as links by this shell"
+  rm "$TEST_PROJECT_DIR/symlink-probe/link"
+}
 
 seed_ready_run() {
   source "$LUMBERHACK_DIR/funcs/helpers.sh"
@@ -96,8 +110,8 @@ seed_apply_boundary_run() {
 @test "resume finishes confirmed-complete reconciliation without rerunning stages" {
   seed_apply_boundary_run 001
   digest="$(_run_retry_ticket_digest .lumber-hack/runs/001)"
-  jq -n --arg digest "$digest" '{attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,resolution:"confirmed_complete"}' \
-    > .lumber-hack/runs/001/apply-reconciliation.json
+  write_confirmed_complete_reconciliation \
+    .lumber-hack/runs/001 a1 test_ticket_manager "$digest"
 
   run bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
   [ "$status" -eq 0 ]
@@ -105,17 +119,46 @@ seed_apply_boundary_run() {
   [ "$(printf '%s\n' "$output" | jq -r '.status')" = pipeline_complete ]
   jq -e '.status == "pipeline_complete" and .apply.status == "completed"
     and .apply.attempt_id == "a1" and .apply.adapter == "test_ticket_manager"
-    and .apply.reconciled == true and .apply.reconciliation_resolution == "confirmed_complete"' \
+    and .apply.reconciled == true and .apply.reconciliation_resolution == "confirmed_complete"
+    and .apply.ticket_count == 2 and .apply.adapter_result.status == "imported"
+    and .apply.verifier.method == "test_adapter_query"' \
     .lumber-hack/runs/001/meta.json >/dev/null
   [ ! -f adapter-apply.log ]
 }
 
 @test "resume recognizes a completed receipt written before final metadata status" {
   seed_apply_boundary_run 001
-  digest="$(_run_retry_ticket_digest .lumber-hack/runs/001)"
-  jq -n --arg digest "$digest" '{status:"completed",attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,
-    started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",adapter_result:{ok:true}}' \
+  run_dir="$(cd -P .lumber-hack/runs/001 && pwd -P)"
+  attempt_dir="$run_dir/apply-attempts/a1"
+  digest="$(_run_retry_ticket_digest "$run_dir")"
+  ticket_count="$(jq 'length' "$run_dir/tickets.json")"
+  mkdir -p "$attempt_dir"
+  cp "$run_dir/tickets.json" "$attempt_dir/tickets.json"
+  jq -n --arg project_root "$TEST_PROJECT_DIR" --arg run_dir "$run_dir" --arg digest "$digest" \
+    --arg output "$attempt_dir/adapter-output.json" --slurpfile tickets "$run_dir/tickets.json" '
+      {operation:"import_tickets",project_root:$project_root,run_id:"001",run_dir:$run_dir,attempt_id:"a1",
+       adapter:"test_ticket_manager",ticket_digest:$digest,output_path:$output,tickets:$tickets[0]}
+    ' > "$attempt_dir/adapter-request.json"
+  cp "$attempt_dir/adapter-request.json" "$run_dir/adapter-request.json"
+  jq -n --argjson count "$ticket_count" '{ok:true,status:"imported",imported_count:$count}' \
+    > "$attempt_dir/adapter-output.json"
+  cp "$attempt_dir/adapter-output.json" "$run_dir/adapter-output.json"
+  jq -n --arg run_dir "$run_dir" --arg digest "$digest" '
+    {status:"started",attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,
+     started_at:"2026-01-01T00:00:00Z",request_file:($run_dir + "/apply-attempts/a1/adapter-request.json"),
+     result_file:($run_dir + "/apply-attempts/a1/adapter-output.json")}
+    ' > "$run_dir/apply-attempt.json"
+  jq -n --arg digest "$digest" --argjson count "$ticket_count" --slurpfile result "$run_dir/adapter-output.json" '
+    {status:"completed",attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,
+     started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",ticket_count:$count,
+     adapter_result:$result[0]}
+    ' \
     > .lumber-hack/runs/001/apply-receipt.json
+
+  run _run_retry_apply_artifacts_match_identity "$run_dir" a1 test_ticket_manager "$digest"
+  [ "$status" -eq 0 ]
+  run _run_retry_receipt_completion_matches "$run_dir" a1 test_ticket_manager "$digest"
+  [ "$status" -eq 0 ]
 
   run bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
   [ "$status" -eq 0 ]
@@ -180,16 +223,51 @@ seed_apply_boundary_run() {
   [ ! -f .lumber-hack/.lock/command/owner ]
 }
 
+@test "resume rejects a linked runtime registry without signaling outside work" {
+  require_resume_symlinks
+  seed_ready_run
+  mkdir -p .lumber-hack/runtime "$TEST_PROJECT_DIR/outside-resume-processes"
+  rm -rf .lumber-hack/runtime/processes
+  sleep 30 &
+  RESUME_TEST_PID=$!
+  jq -n --arg pid "$RESUME_TEST_PID" --arg project_root "$TEST_PROJECT_DIR" \
+    '{pid:($pid|tonumber),project_root:$project_root,command:"outside",stage:"scan"}' \
+    > "$TEST_PROJECT_DIR/outside-resume-processes/${RESUME_TEST_PID}.json"
+  ln -s "$TEST_PROJECT_DIR/outside-resume-processes" .lumber-hack/runtime/processes
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
+
+  [ "$status" -ne 0 ]
+  kill -0 "$RESUME_TEST_PID" >/dev/null 2>&1
+  [ -f "$TEST_PROJECT_DIR/outside-resume-processes/${RESUME_TEST_PID}.json" ]
+  [ ! -e .lumber-hack/.lock/command/owner ]
+}
+
 @test "resume explicit and automatic check fixes are retained" {
   seed_ready_run
   run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --fix --quiet --json
   [ "$status" -eq 0 ]
-  jq -e '.fix.fix_file | endswith("/fix.md")' .lumber-hack/runs/001/resume-check-fix.json >/dev/null
+  jq -e '.fix.attempted == false and .fix.outcome == "not_needed" and .fix.fix_file == null' .lumber-hack/runs/001/resume-check-fix.json >/dev/null
 
   rm -rf .lumber-hack/runs/001
   seed_ready_run
   rm .lumber-hack/runs/001/meta.json
   run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --quiet --json
   [ "$status" -eq 0 ]
-  jq -e '.status == "missing_meta"' .lumber-hack/runs/001/resume-check-fix.json >/dev/null
+  jq -e '.fix.outcome == "repaired" and .fix.method == "deterministic_bounded" and .fix.before.status == "missing_meta" and .status == "delegation_complete"' .lumber-hack/runs/001/resume-check-fix.json >/dev/null
+  [ ! -e .lumber-hack/.lock/command/owner ]
+}
+
+@test "ordinary resume sends realign failures back through the realign stage" {
+  seed_apply_boundary_run 001
+  rm .lumber-hack/runs/001/tickets.json
+  jq '.status="realign_failed" | del(.apply) | .realign={status:"failed",reason:"invalid_ticket_contract",error:"retry realign"}' \
+    .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
+  mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
+
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
+
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.executed_steps | join(",")' <<< "$output")" = "realign,apply" ]
+  [ ! -f .lumber-hack/runs/001/resume-check-fix.json ]
 }

@@ -9,6 +9,37 @@ LUMBERHACK_DIR="$LUMBERHACK_REPO_DIR"
 # Expose config mutation helpers to test files that adjust config.env fixtures.
 source "$LUMBERHACK_REPO_DIR/funcs/config.sh"
 
+write_confirmed_complete_reconciliation() {
+  local run_dir="$1" attempt_id="$2" adapter="$3" digest="$4"
+  local ticket_count=""
+
+  ticket_count="$(jq 'length' "$run_dir/tickets.json")"
+  jq -n \
+    --arg attempt "$attempt_id" \
+    --arg adapter "$adapter" \
+    --arg digest "$digest" \
+    --argjson ticket_count "$ticket_count" '
+      {
+        attempt_id: $attempt,
+        adapter: $adapter,
+        ticket_digest: $digest,
+        resolution: "confirmed_complete",
+        completed_at: "2026-01-01T00:01:00Z",
+        ticket_count: $ticket_count,
+        adapter_result: {
+          ok: true,
+          status: "imported",
+          imported_count: $ticket_count
+        },
+        verifier: {
+          method: "test_adapter_query",
+          verified_at: "2026-01-01T00:02:00Z",
+          evidence: "Fixture adapter confirmed the imported ticket count."
+        }
+      }
+    ' > "$run_dir/apply-reconciliation.json"
+}
+
 copy_adapter_tree_without_test_only_entries() {
   local source_root="$1"
   local dest_root="$2"
@@ -363,6 +394,10 @@ if [[ "$prompt" == *"Task kind: slice_repair"* ]]; then
 fi
 
 if [[ "$prompt" == *"Task kind: check_report"* ]]; then
+  if [[ "${CHECK_REPORT_AGENT_FAIL:-0}" == "1" ]]; then
+    printf 'test coding-agent check report failed\n' >&2
+    exit 23
+  fi
   run_id=$(printf '%s' "$prompt" | awk -F': ' '/^- Run ID: /{print $2; exit}')
   cat > "$output_file" <<REPORT
 # lumber-hack Check Report
@@ -371,19 +406,6 @@ if [[ "$prompt" == *"Task kind: check_report"* ]]; then
 - Status: diagnosed
 - Summary: test coding-agent check report created.
 - Next: use the recommended command from deterministic check JSON.
-REPORT
-  exit 0
-fi
-
-if [[ "$prompt" == *"Task kind: check_fix"* ]]; then
-  run_id=$(printf '%s' "$prompt" | awk -F': ' '/^- Run ID: /{print $2; exit}')
-  cat > "$output_file" <<REPORT
-# lumber-hack Check Fix
-
-- Run: ${run_id}
-- Status: attempted
-- Summary: test coding-agent fix path executed.
-- Next: rerun lumberhack check ${run_id}.
 REPORT
   exit 0
 fi
@@ -656,6 +678,12 @@ setup_test_lh_install() {
 # Create a temp project dir with a minimal .lumber-hack/ for each test
 setup_project() {
   TEST_PROJECT_DIR="$(mktemp -d)"
+  TEST_ORIGINAL_XDG_RUNTIME_DIR_SET="${XDG_RUNTIME_DIR+x}"
+  TEST_ORIGINAL_XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}"
+  TEST_USER_RUNTIME_DIR="${TEST_PROJECT_DIR}.user-runtime"
+  export XDG_RUNTIME_DIR="$TEST_USER_RUNTIME_DIR"
+  mkdir -p "$XDG_RUNTIME_DIR"
+  chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
   setup_test_lh_install
   mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runs"
   cp "$LUMBERHACK_DIR/tests/fixtures/config.env" \
@@ -666,13 +694,23 @@ setup_project() {
   export LH_DIR="$TEST_PROJECT_DIR/.lumber-hack"
   export RUNS_DIR="$LH_DIR/runs"
   export CONFIG_FILE="$LH_DIR/config.env"
+  PROJECT_ROOT="$(cd -P -- "$TEST_PROJECT_DIR" && pwd -P)"
+  export PROJECT_ROOT
   export LH_TEST_MODE=1
 }
 
 teardown_project() {
-  unset LH_DIR RUNS_DIR CONFIG_FILE TEST_LH_INSTALL_DIR
+  unset LH_DIR RUNS_DIR CONFIG_FILE PROJECT_ROOT TEST_LH_INSTALL_DIR
+  if [[ "${TEST_ORIGINAL_XDG_RUNTIME_DIR_SET:-}" == "x" ]]; then
+    export XDG_RUNTIME_DIR="${TEST_ORIGINAL_XDG_RUNTIME_DIR:-}"
+  else
+    unset XDG_RUNTIME_DIR
+  fi
+  unset TEST_ORIGINAL_XDG_RUNTIME_DIR_SET TEST_ORIGINAL_XDG_RUNTIME_DIR
   export LUMBERHACK_DIR="$LUMBERHACK_REPO_DIR"
   [[ -n "${TEST_PROJECT_DIR:-}" ]] && rm -rf "$TEST_PROJECT_DIR"
+  [[ -n "${TEST_USER_RUNTIME_DIR:-}" ]] && rm -rf "$TEST_USER_RUNTIME_DIR"
+  unset TEST_USER_RUNTIME_DIR
 }
 
 create_mock_coding_agent() {

@@ -99,17 +99,22 @@ _cleanup_lock_field() {
 # Query only. Stale records are deliberately left for `lumberhack cancel`.
 _cleanup_live_conflicts_json() {
   local conflicts='[]'
-  local record_file="" lock_file="" pid="" run_id="" kind="" command=""
+  local record_file="" auth_file="" lock_file="" pid="" run_id="" kind="" command=""
+  local process_identity="" identity_state=""
   local registry_root=""
 
   registry_root="$(_process_registry_root)"
   if [[ -d "$registry_root" ]]; then
     for record_file in "$registry_root"/*.json; do
       [[ -f "$record_file" ]] || continue
-      pid="$(_jq_text '.pid // empty' "$record_file" 2>/dev/null || true)"
-      _pid_is_live "$pid" || continue
-      run_id="$(_jq_text '.run_id // empty' "$record_file" 2>/dev/null || true)"
-      command="$(_jq_text '.command // .stage // empty' "$record_file" 2>/dev/null || true)"
+      auth_file="$(_runtime_watchdog_auth_record_for_project_record "$record_file" 2>/dev/null || true)"
+      [[ -n "$auth_file" ]] || continue
+      pid="$(_jq_text '.pid // empty' "$auth_file" 2>/dev/null || true)"
+      process_identity="$(_jq_text '.process_identity // empty' "$auth_file" 2>/dev/null || true)"
+      identity_state="$(_process_identity_state "$pid" "$process_identity")"
+      [[ "$identity_state" == "match" || "$identity_state" == "unknown" ]] || continue
+      run_id="$(_jq_text '.run_id // empty' "$auth_file" 2>/dev/null || true)"
+      command="$(_jq_text '.command // .stage // empty' "$auth_file" 2>/dev/null || true)"
       conflicts="$(jq -nc --argjson existing "$conflicts" --arg kind registry \
         --arg pid "$pid" --arg run_id "$run_id" --arg command "$command" --arg path "$record_file" \
         '$existing + [{kind:$kind,pid:($pid|tonumber),run_id:(if $run_id=="" then null else $run_id end),command:(if $command=="" then null else $command end),path:$path}]')"

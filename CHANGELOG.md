@@ -13,6 +13,8 @@
 - Made fresh `run` a full-pipeline contract and removed public stage-skipping guidance from run and resume.
 - Added `lumberhack clean` with `mulch` and `sweep` aliases for prompt-first or explicit non-interactive archival of inactive runs, conservative completed-run filtering, keep selectors, live-work refusal, monotonic ID preservation, and structured cleanup reports.
 - Made cleanup archival portable across Linux and macOS, and taught `cancel` to recover abandoned ownerless project-lock reservations safely.
+- Hardened `check` with deterministic diagnosis independent of coding-agent report availability, redacted report-agent failures, stage-owned semantic recovery, fail-closed apply evidence identity, link-free run/report paths, structured lock contention, identity-bound numbered reports, and project-locked metadata-only repair with truthful before/after/remaining state.
+- Hardened adapter and lifecycle boundaries with canonical link-free adapter slugs, exact imported-count receipts, complete inherited retry evidence, token-bound project-lock adoption, stable process and record identities for cancellation, terminal control sanitization, and preserved malformed metadata before bounded repair.
 
 ## [0.9.0] - 2026-06-22
 

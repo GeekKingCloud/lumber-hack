@@ -57,6 +57,15 @@ _wait_for_pid_until() {
 
 # Run a stage-like command with combined log output. The registry record lets
 # `lumberhack cancel` stop only lumber-hack-owned live work for this project.
+_watchdog_job_is_running() {
+  local expected_pid="$1" active_pid=""
+
+  while IFS= read -r active_pid; do
+    [[ "$active_pid" == "$expected_pid" ]] && return 0
+  done < <(jobs -pr)
+  return 1
+}
+
 _watchdog_run_to_log() {
   local timeout_seconds="$1"
   local wrapup_seconds="$2"
@@ -65,6 +74,10 @@ _watchdog_run_to_log() {
 
   local pid=""
   local record_file=""
+  local record_id=""
+  local record_ref=""
+  local auth_file=""
+  local process_identity=""
   local status=0
   local deadline_epoch=0
   local wrapup_deadline_epoch=0
@@ -80,9 +93,11 @@ _watchdog_run_to_log() {
 
   (
     _watchdog_child_pid=""
+    _watchdog_child_identity=""
     _watchdog_forward_signal() {
       local signal_name="$1"
-      if [[ -n "$_watchdog_child_pid" ]]; then
+      if [[ -n "$_watchdog_child_pid" && -n "$_watchdog_child_identity" ]] &&
+          _process_identity_matches "$_watchdog_child_pid" "$_watchdog_child_identity"; then
         kill -s "$signal_name" "$_watchdog_child_pid" >/dev/null 2>&1 || true
       fi
     }
@@ -93,32 +108,43 @@ _watchdog_run_to_log() {
     export LUMBERHACK_ACTIVE_WRAPUP_SECONDS="$wrapup_seconds"
     "$@" &
     _watchdog_child_pid=$!
+    _watchdog_child_identity="$(_process_identity_snapshot "$_watchdog_child_pid" 2>/dev/null || true)"
     wait "$_watchdog_child_pid"
   ) >>"$log_file" 2>&1 &
   pid=$!
-  record_file="$(_register_watchdog_process "$pid" "$log_file" "" "" "$@")"
+  if ! record_ref="$(_register_watchdog_process "$pid" "$log_file" "" "" "$@")"; then
+    if ! _watchdog_job_is_running "$pid"; then
+      wait "$pid"
+      return $?
+    fi
+    process_identity="$(_process_identity_snapshot "$pid" 2>/dev/null || true)"
+    [[ -z "$process_identity" ]] || _signal_pid_tree "$pid" TERM "$process_identity" || true
+    wait "$pid" 2>/dev/null || true
+    _error "Could not create authoritative cancellation state for cancellable work."
+  fi
+  IFS=$'\t' read -r record_file record_id auth_file process_identity <<< "$record_ref"
   deadline_epoch=$(( $(date +%s) + timeout_seconds ))
 
   if _wait_for_pid_until "$pid" "$deadline_epoch"; then
     wait "$pid"
     status=$?
-    _unregister_watchdog_process "$record_file"
+    _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
     return $status
   fi
 
-  kill -TERM "$pid" >/dev/null 2>&1 || true
+  _signal_pid_tree "$pid" TERM "$process_identity" || true
   if _timeout_is_positive_integer "$wrapup_seconds"; then
     wrapup_deadline_epoch=$(( $(date +%s) + wrapup_seconds ))
     if _wait_for_pid_until "$pid" "$wrapup_deadline_epoch"; then
       wait "$pid" 2>/dev/null || true
-      _unregister_watchdog_process "$record_file"
+      _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
       return 124
     fi
   fi
 
-  kill -KILL "$pid" >/dev/null 2>&1 || true
+  _process_identity_matches "$pid" "$process_identity" && _signal_pid_tree "$pid" KILL "$process_identity" || true
   wait "$pid" 2>/dev/null || true
-  _unregister_watchdog_process "$record_file"
+  _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
   return 124
 }
 
@@ -134,6 +160,10 @@ _watchdog_run_to_files() {
 
   local pid=""
   local record_file=""
+  local record_id=""
+  local record_ref=""
+  local auth_file=""
+  local process_identity=""
   local deadline_epoch=0
   local wrapup_deadline_epoch=0
   local rc=0
@@ -153,9 +183,11 @@ _watchdog_run_to_files() {
 
   (
     _watchdog_child_pid=""
+    _watchdog_child_identity=""
     _watchdog_forward_signal() {
       local signal_name="$1"
-      if [[ -n "$_watchdog_child_pid" ]]; then
+      if [[ -n "$_watchdog_child_pid" && -n "$_watchdog_child_identity" ]] &&
+          _process_identity_matches "$_watchdog_child_pid" "$_watchdog_child_identity"; then
         kill -s "$signal_name" "$_watchdog_child_pid" >/dev/null 2>&1 || true
       fi
     }
@@ -170,32 +202,43 @@ _watchdog_run_to_files() {
       "$@" &
     fi
     _watchdog_child_pid=$!
+    _watchdog_child_identity="$(_process_identity_snapshot "$_watchdog_child_pid" 2>/dev/null || true)"
     wait "$_watchdog_child_pid"
   ) >"$stdout_file" 2>"$stderr_file" &
   pid=$!
-  record_file="$(_register_watchdog_process "$pid" "" "$stdout_file" "$stderr_file" "$@")"
+  if ! record_ref="$(_register_watchdog_process "$pid" "" "$stdout_file" "$stderr_file" "$@")"; then
+    if ! _watchdog_job_is_running "$pid"; then
+      wait "$pid"
+      return $?
+    fi
+    process_identity="$(_process_identity_snapshot "$pid" 2>/dev/null || true)"
+    [[ -z "$process_identity" ]] || _signal_pid_tree "$pid" TERM "$process_identity" || true
+    wait "$pid" 2>/dev/null || true
+    _error "Could not create authoritative cancellation state for cancellable work."
+  fi
+  IFS=$'\t' read -r record_file record_id auth_file process_identity <<< "$record_ref"
   deadline_epoch=$(( $(date +%s) + timeout_seconds ))
 
   if _wait_for_pid_until "$pid" "$deadline_epoch"; then
     wait "$pid"
     rc=$?
-    _unregister_watchdog_process "$record_file"
+    _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
     return $rc
   fi
 
-  kill -TERM "$pid" >/dev/null 2>&1 || true
+  _signal_pid_tree "$pid" TERM "$process_identity" || true
   if _timeout_is_positive_integer "$wrapup_seconds"; then
     wrapup_deadline_epoch=$(( $(date +%s) + wrapup_seconds ))
     if _wait_for_pid_until "$pid" "$wrapup_deadline_epoch"; then
       wait "$pid" 2>/dev/null || true
-      _unregister_watchdog_process "$record_file"
+      _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
       return 124
     fi
   fi
 
-  kill -KILL "$pid" >/dev/null 2>&1 || true
+  _process_identity_matches "$pid" "$process_identity" && _signal_pid_tree "$pid" KILL "$process_identity" || true
   wait "$pid" 2>/dev/null || true
-  _unregister_watchdog_process "$record_file"
+  _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
   return 124
 }
 
@@ -241,7 +284,8 @@ _pipeline_stage_cmd() {
     trap '_pipeline_stage_progress_stop; trap - INT TERM; kill -s TERM $$' TERM
     _spinner_start "$(_pipeline_stage_progress_message "$stage")"
   fi
-  LUMBERHACK_WATCHDOG_STAGE="$stage" _watchdog_run_to_log "$command_timeout_seconds" "$wrapup_seconds" "$log_file" \
+  LH_PROJECT_LOCK_HANDOFF_TOKEN="${LH_PROJECT_LOCK_TOKEN:-}" LUMBERHACK_WATCHDOG_STAGE="$stage" \
+    _watchdog_run_to_log "$command_timeout_seconds" "$wrapup_seconds" "$log_file" \
     "${BASH:-bash}" "$LUMBERHACK_DIR/${stage}.sh" "${stage_args[@]}"
   stage_status=$?
   _pipeline_stage_progress_stop

@@ -49,6 +49,7 @@ These examples use the Windows `bats.cmd` wrapper; on Unix-like shells, use `bat
 bats.cmd --print-output-on-failure tests/unit/package.bats
 bats.cmd --print-output-on-failure tests/unit/assess.bats
 bats.cmd --print-output-on-failure tests/unit/run.bats tests/unit/resume.bats tests/unit/retry.bats
+bats.cmd --print-output-on-failure tests/unit/check.bats tests/unit/apply.bats tests/unit/project_lock.bats
 bats.cmd --print-output-on-failure tests/unit/lumber-hack.bats
 bats.cmd --print-output-on-failure tests/unit/style.bats
 git diff --check
@@ -94,7 +95,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/assess.bats` owns assessment rounds, source ingestion, named-reference research, answers, and budget stopping.
 - `tests/unit/assessment_helpers.bats` owns development-plan parsing, metadata, answers, and assessment helper contracts.
 - `tests/unit/cancel.bats` owns live-process cancellation, lock cleanup, and cancel JSON/human output.
-- `tests/unit/check.bats` owns run status reporting, repair-report generation, and check fix routing.
+- `tests/unit/check.bats` owns deterministic and human diagnosis schemas, recorded-status versus contiguous-prefix boundaries, stage-aware guidance, report-agent redaction/no-agent fallback, apply fail-closed behavior, live-work and lock-contention guidance, arbitrary-width report IDs, atomic report publication, path containment, deterministic report identity, bounded metadata repair/no-op outcomes, and post-fix rechecks.
 - `tests/unit/clean.bats` owns candidate classification, selector validation, prompt decisions, live-work refusal, archival, and monotonic IDs.
 - `tests/unit/resume.bats` owns resume selection and resume-triggered check-fix routing.
 - `tests/unit/retry.bats` owns immutable planning-lineage selection, prefix validation, source safety, apply reconciliation, and retry summaries.
@@ -138,7 +139,8 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 
 - Use `tests/helpers/setup.bash` to create isolated temp projects.
 - Stub `_coding_agent_run` or use the test coding-agent adapter for sourced helper tests that exercise agent-backed helpers.
-- Use the test coding-agent adapter in tests that invoke `scan`, coding-agent repair/check paths, or full `run`; use a test ticket-manager adapter for `apply`.
+- Use the test coding-agent adapter in tests that invoke `scan`, optional check narration, or full `run`; use a test ticket-manager adapter for `apply`.
+- Check repair tests must prove the bounded changed-path set and artifact state before and after deterministic mutation. A generated `fix.md` alone is not repair evidence; assert `attempted`, `outcome`, `method`, `changed_paths`, `before`, `after`, and `remaining`, plus lock release or refusal as appropriate. Every non-mutating branch must retain `method: null` and `changed_paths: []`.
 - Source `funcs/json_extract.sh` or `funcs/helpers.sh` when a subprocess needs JSON extraction helpers.
 - `tests/fixtures/sample_project/` is the realistic TrackShift planning seed used to generate the captured AI fixtures.
 - `tests/fixtures/ai_responses/` contains captured live TrackShift run artifacts plus documented derived and scenario fixtures.

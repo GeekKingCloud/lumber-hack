@@ -55,8 +55,8 @@ create_completed_run_fixture() {
   jq --arg digest "$digest" '.status="apply_started" | .apply={status:"started",attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z"}' \
     .lumber-hack/runs/001/meta.json > meta.tmp
   mv meta.tmp .lumber-hack/runs/001/meta.json
-  jq -n --arg digest "$digest" '{attempt_id:"a1",adapter:"test_ticket_manager",ticket_digest:$digest,resolution:"confirmed_complete"}' \
-    > .lumber-hack/runs/001/apply-reconciliation.json
+  write_confirmed_complete_reconciliation \
+    .lumber-hack/runs/001 a1 test_ticket_manager "$digest"
 
   [ "$(_cleanup_run_classification .lumber-hack/runs/001)" = completed ]
 }

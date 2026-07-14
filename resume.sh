@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# resume.sh — Repair clear run corruption, then resume the lumber-hack pipeline
+# resume.sh — Reconstruct bounded lifecycle metadata, then resume the pipeline
 #
 # Usage:
 #   lumberhack resume [latest|RUN_ID] [options]
@@ -8,7 +8,7 @@
 #
 # Options:
 #   --fix              Always run `lumberhack check --fix` before resuming
-#   --no-fix           Do not auto-repair clear corruption before resuming
+#   --no-fix           Do not reconstruct missing or malformed metadata
 #   --assume           Let assess auto-answer its own questions during resume
 #
 # Options (Output):
@@ -41,8 +41,7 @@ _resume_report_needs_auto_fix() {
   local report_json="$1"
 
   printf '%s\n' "$report_json" | jq -e '
-    (.status == "invalid_meta" or .status == "missing_meta")
-    or any(.issues[]?; .reason == "invalid_meta" or .reason == "missing_meta" or .reason == "invalid_json")
+    any(.issues[]?; .auto_fixable == true and (.reason == "missing_meta" or .reason == "invalid_meta"))
   ' >/dev/null
 }
 
@@ -50,8 +49,15 @@ _resume_run_check_fix() {
   local run_id="$1"
   local output_file="$2"
 
-  if ! "${BASH:-bash}" "$LUMBERHACK_DIR/check.sh" "$run_id" --fix --quiet --json > "$output_file"; then
+  if ! LH_PROJECT_LOCK_HANDOFF_TOKEN="${LH_PROJECT_LOCK_TOKEN:-}" \
+    "${BASH:-bash}" "$LUMBERHACK_DIR/check.sh" "$run_id" --fix --quiet --json > "$output_file"; then
     _error "check --fix failed for run ${run_id}. Inspect the latest check report under .lumber-hack/runs/${run_id}/check_reports/."
+  fi
+  if jq -e '.fix.outcome == "blocked"' "$output_file" >/dev/null 2>&1; then
+    _error "check --fix refused an unsafe repair for run ${run_id}. Inspect ${output_file} and follow its exact next command."
+  fi
+  if jq -e '(.fix.outcome != "repaired" and .fix.outcome != "not_needed") and .auto_fixable_count > 0' "$output_file" >/dev/null 2>&1; then
+    _error "check --fix left auto-fixable issues unresolved for run ${run_id}. Inspect ${output_file} before resuming."
   fi
 }
 
@@ -122,17 +128,19 @@ fi
 RUN_ID="$(_check_select_run_readonly "$run_requested")"
 RUN_DIR="${RUNS_DIR}/${RUN_ID}"
 export RUN_ID RUN_DIR
+_run_retry_validate_selected_run_paths "$RUN_DIR"
 
 cancel_output_file="${RUN_DIR}/resume-cancel.json"
+_run_retry_require_path_within_run "$RUN_DIR" "$cancel_output_file" || _error "Resume cancellation report resolves outside run ${RUN_ID}"
 _resume_cancel_recorded_work "$cancel_output_file"
 
-# `resume` holds the project lock while any optional repair runs, then execs the
-# normal pipeline. Related child processes can re-enter the lock, but the owner
-# remains visibly `resume` until run.sh takes over.
+# Hold resume ownership across diagnosis, optional child repair, and the exec
+# handoff into run.sh. The child check process re-enters this related lock.
 _acquire_project_command_lock "resume"
 
 CHECK_REPORT_JSON="$(_check_report_json "$RUN_ID")"
 repair_output_file="${RUN_DIR}/resume-check-fix.json"
+_run_retry_require_path_within_run "$RUN_DIR" "$repair_output_file" || _error "Resume repair report resolves outside run ${RUN_ID}"
 
 if [[ "$fix_mode" == "always" ]] || { [[ "$fix_mode" == "auto" ]] && _resume_report_needs_auto_fix "$CHECK_REPORT_JSON"; }; then
   _outf '  Repairing run %s with check --fix before resume\n' "$RUN_ID"
@@ -145,10 +153,22 @@ first_incomplete_stage="$(_run_retry_first_incomplete_stage "$RUN_DIR" 1)"
 if [[ "$first_incomplete_stage" == "retry_blocked_partial_apply" ]]; then
   _error "Run ${RUN_ID} has an ambiguous or partial apply attempt. Record apply-reconciliation.json before resume; apply will not be replayed."
 fi
+if [[ "$first_incomplete_stage" == "pipeline_complete" ]]; then
+  _run_retry_reconcile_completed_apply_metadata "$RUN_DIR" "pipeline_complete" ||
+    _error "Run ${RUN_ID} has completed apply evidence but its metadata could not be reconciled safely."
+  if [[ "$json" == "1" ]]; then
+    jq -n --arg run_id "$RUN_ID" --arg run_dir "$RUN_DIR" \
+      '{run_id:$run_id,run_dir:$run_dir,status:"pipeline_complete",executed_steps:[],skipped_steps:[]}'
+  else
+    _outf 'Run %s is already pipeline complete; no stages executed.\n' "$RUN_ID"
+  fi
+  exit 0
+fi
 
 run_args=(--lumberhack-internal-target-run "$RUN_ID" --lumberhack-internal-start-stage "$first_incomplete_stage")
 [[ "$assume" == "1" ]] && run_args+=(--assume)
 [[ "$json" == "1" ]] && run_args+=(--json)
 [[ "$quiet" == "1" ]] && run_args+=(--quiet)
 
-exec "${BASH:-bash}" "$LUMBERHACK_DIR/run.sh" "${run_args[@]}"
+LH_PROJECT_LOCK_HANDOFF_TOKEN="${LH_PROJECT_LOCK_TOKEN:-}" \
+  exec "${BASH:-bash}" "$LUMBERHACK_DIR/run.sh" "${run_args[@]}"

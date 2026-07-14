@@ -191,7 +191,7 @@ done
 - `run` must operate on one run directory for the whole invocation.
 - `run` always starts a fresh run; `run latest` or `run RUN_ID` must be rejected with `resume` guidance.
 - A fresh `run` executes the full pipeline. Stage skipping is not a public workflow contract.
-- `resume` resumes an existing run through the normal pipeline after corruption preflight; do not duplicate pipeline scheduling there.
+- `resume` resumes an existing run through the normal pipeline after bounded metadata preflight; do not duplicate pipeline scheduling there.
 - `retry` allocates a new run from a strictly validated contiguous planning prefix and never mutates its source run.
 - `run` may stop after assessment with a partial status when answers are still needed, and `resume` must resume that interview from the next unanswered question.
 - `development_plan.md` is the canonical planning artifact for assessment findings, questions, answers, and iteration history.
@@ -199,7 +199,13 @@ done
 - `spec/spec.md` mirrors the current development plan for downstream tools that ingest future-state/spec bundles. Do not make downstream lumber-hack stages depend on it while `development_plan.md` remains canonical.
 - `ticket` writes the provisional queue to `unapproved_tickets.json`.
 - `realign` is the single semantic approval gate before apply and writes the final `tickets.json`.
-- `apply` imports tickets through the selected adapter and records structured history in `meta.json`.
+- `apply` imports tickets through the selected adapter and records structured history in `meta.json`; all active request, output, attempt, receipt, and reconciliation evidence must match one identity, and consumed no-side-effects attempts move under `apply-history/` before replacement.
+- Adapter names are lowercase simple slugs and adapter discovery must remain inside one canonical link-free immediate child of the correct adapter root. Successful apply evidence must record `status: imported` and an integer imported count exactly equal to the validated ticket count.
+- `cancel` must validate contained link-free runtime and lock records, stable process identity, and record generation before signaling or removing state. Internal lock reentry requires both verified ancestry and the unexported handoff token issued by the owning lifecycle command; process-group membership is never authorization.
+- Sanitize untrusted artifact text only at the human terminal boundary; preserve exact JSON and local evidence for diagnosis.
+- `check --fix` is deterministic and metadata-only. Compare stable recorded status with the validated contiguous artifact prefix, preserve completed artifacts, and keep every non-mutating result at `method: null` with `changed_paths: []`. Semantic stage failures resume through `run.sh`; never hand an execute-capable coding agent the project root for generic repair.
+- Optional check narration must receive only a strict untrusted projection with run-relative artifact paths and no process IDs, command text, host paths, or raw artifact content. A blank documented `CODING_AGENT` value is deterministic no-agent mode.
+- Lifecycle mutation and report publication must reject symlinked state, run, artifact, and report paths, revalidate destinations inside the selected run, use exclusive numeric allocation, publish files atomically, and expose only reports carrying a final completion marker.
 - `clean` archives only inactive run directories, validates all selectors and interactive decisions before mutation, and must not invoke adapters, stop processes, clear locks, or mutate tickets.
 - Core lumber-hack must not know about sibling tool internals.
 - Only `validated` is an acceptable delegation state. Budget-reached or undecided assessments must stop before downstream planning.
@@ -223,7 +229,7 @@ Do not rely on `bats tests/` as the primary contributor workflow unless discover
 - Keep tests isolated with `tests/helpers/setup.bash`
 - Tests should assert both exit status and user-visible behavior
 - Stub the test coding-agent adapter for agent-backed stages (`assess`, `delegate`, `slice`, `ticket`, and `run` when those stages execute)
-- Use a test coding-agent adapter for `scan`, coding-agent repair/check paths, and `run` tests that cover those stages. Use a test ticket-manager adapter for `apply`.
+- Use a test coding-agent adapter for `scan`, optional read-only check narration, and `run` tests that cover agent-backed stages. Use a test ticket-manager adapter for `apply`.
 - Source `funcs/json_extract.sh` when a subprocess needs JSON extraction helpers
 - Prefer fixtures in `tests/fixtures/ai_responses/`
 - Keep prompt and adapter fixtures where their scope lives. Runtime prompt assets used by lumber-hack belong in `prompts/`; prompts created only for tests belong under `tests/`.

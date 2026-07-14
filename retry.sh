@@ -98,7 +98,7 @@ if [[ "$first_stage" == "retry_blocked_partial_apply" ]]; then
   _error "Run ${source_id} has an ambiguous or partial apply attempt. Record apply-reconciliation.json before retry; apply will not be replayed."
 fi
 
-if ! source_hash_before="$(_run_retry_tree_hash "$source_dir")"; then
+if ! source_hash_before="$(_run_retry_lineage_hash "$source_dir")"; then
   _error "Retry source run ${source_id} could not be hashed safely."
 fi
 _setup_run
@@ -116,40 +116,23 @@ _run_retry_write_meta "$source_dir" "$destination_dir" "$source_id" "$destinatio
 
 if [[ "$first_stage" == "pipeline_complete" ]]; then
   inherited_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  if [[ -f "$source_dir/apply-receipt.json" ]]; then
-    jq --arg source_run_id "$source_id" --arg inherited_at "$inherited_at" \
-      '.origin_run_id = (.origin_run_id // $source_run_id)
-       | .origin_attempt_id = (.origin_attempt_id // .attempt_id)
-       | .origin_evidence_type = (.origin_evidence_type // "receipt")
-       | .inheritance_chain = ((.inheritance_chain // []) + [$source_run_id])
-       | . + {inherited_from_run:$source_run_id,inherited_at:$inherited_at}' \
-      "$source_dir/apply-receipt.json" > "$destination_dir/apply-receipt.json"
-    inherited_apply="$(cat "$destination_dir/apply-receipt.json")"
-  else
-    jq --arg source_run_id "$source_id" --arg inherited_at "$inherited_at" \
-      '.origin_run_id = (.origin_run_id // $source_run_id)
-       | .origin_attempt_id = (.origin_attempt_id // .attempt_id)
-       | .origin_evidence_type = (.origin_evidence_type // "reconciliation")
-       | .inheritance_chain = ((.inheritance_chain // []) + [$source_run_id])
-       | . + {inherited_from_run:$source_run_id,inherited_at:$inherited_at}' \
-      "$source_dir/apply-reconciliation.json" > "$destination_dir/apply-reconciliation.json"
-    inherited_apply="$(jq -c --arg source_run_id "$source_id" --arg inherited_at "$inherited_at" \
-      '.apply
-       | .origin_run_id = (.origin_run_id // $source_run_id)
-       | .origin_attempt_id = (.origin_attempt_id // .attempt_id)
-       | .origin_evidence_type = (.origin_evidence_type // "reconciliation")
-       | .inheritance_chain = ((.inheritance_chain // []) + [$source_run_id])
-       | . + {status:"completed",inherited_from_run:$source_run_id,inherited_at:$inherited_at,reconciled:true}' \
-      "$source_dir/meta.json")"
-  fi
+  inherited_apply="$(_run_retry_inherit_completed_apply \
+    "$source_dir" "$destination_dir" "$source_id" "$destination_id" "$inherited_at")" ||
+    _error "Retry could not preserve the completed apply evidence from run ${source_id}."
   meta_tmp="$(mktemp)"
   jq --argjson apply "$inherited_apply" \
     '.status = "pipeline_complete" | .apply = $apply' \
     "$destination_dir/meta.json" > "$meta_tmp" && mv "$meta_tmp" "$destination_dir/meta.json"
+  _run_retry_validate_tree_no_links "$destination_dir" >/dev/null ||
+    _error "Retry destination ${destination_id} contains unsafe inherited apply evidence."
+  [[ "$(_run_retry_classify_apply "$destination_dir")" == "completed" ]] ||
+    _error "Retry destination ${destination_id} failed strict completed-apply evidence validation."
+  [[ "$(_run_retry_first_incomplete_stage "$destination_dir")" == "pipeline_complete" ]] ||
+    _error "Retry destination ${destination_id} did not remain pipeline complete."
 fi
 
 _write_execution_memory "$destination_dir"
-if ! source_hash_after="$(_run_retry_tree_hash "$source_dir")"; then
+if ! source_hash_after="$(_run_retry_lineage_hash "$source_dir")"; then
   source_hash_after="unreadable"
 fi
 _run_retry_validate_source_path "$source_dir"
@@ -192,11 +175,13 @@ run_args=(--lumberhack-internal-target-run "$destination_id" --lumberhack-intern
 [[ "$assume" -eq 1 ]] && run_args+=(--assume)
 [[ "$quiet" -eq 1 ]] && run_args+=(--quiet)
 if [[ "$json" -eq 1 ]]; then
-  pipeline_output="$("${BASH:-bash}" "$LUMBERHACK_DIR/run.sh" "${run_args[@]}" --json --quiet)"
+  pipeline_output="$(LH_PROJECT_LOCK_HANDOFF_TOKEN="${LH_PROJECT_LOCK_TOKEN:-}" \
+    "${BASH:-bash}" "$LUMBERHACK_DIR/run.sh" "${run_args[@]}" --json --quiet)"
   printf '%s\n' "$pipeline_output" | jq \
     --arg source_run_id "$source_id" --arg first_incomplete_stage "$first_stage" \
     --arg lineage "$destination_dir/retry-lineage.json" \
     '. + {source_run_id:$source_run_id,first_incomplete_stage:$first_incomplete_stage,lineage:$lineage}'
 else
-  "${BASH:-bash}" "$LUMBERHACK_DIR/run.sh" "${run_args[@]}"
+  LH_PROJECT_LOCK_HANDOFF_TOKEN="${LH_PROJECT_LOCK_TOKEN:-}" \
+    "${BASH:-bash}" "$LUMBERHACK_DIR/run.sh" "${run_args[@]}"
 fi

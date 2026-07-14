@@ -44,6 +44,17 @@ _color_code() {
   esac
 }
 
+_terminal_safe_text() {
+  local value="${1:-}"
+
+  printf '%s' "$value" | jq -Rrsr '
+    gsub("\u001b\\][^\u0007]*(\u0007|\u001b\\\\)"; "")
+    | gsub("\u001b\\[[0-?]*[ -/]*[@-~]"; "")
+    | gsub("\u001b[P_X^][^\u001b]*(\u001b\\\\)"; "")
+    | gsub("[\u0000-\u001f\u007f-\u009f]"; " ")
+  ' | tr -d '\r'
+}
+
 lumberhack_output_init() {
   LUMBERHACK_OUTPUT_QUIET="${1:-0}"
   LUMBERHACK_OUTPUT_JSON="${2:-0}"

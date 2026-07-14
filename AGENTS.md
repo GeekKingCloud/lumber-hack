@@ -35,13 +35,17 @@ Use canonical command names in automation. The human-facing alias inventory live
 - `--json` is command-local and follows JSON-capable workflow commands.
 - Leading `lumberhack --json COMMAND` and `-j` are unsupported.
 - `lumberhack run` starts a fresh full pipeline and never selects an existing run.
-- `lumberhack resume [ID|latest] [--fix|--no-fix] [--assume] [--json] [--quiet|-q]` resumes an existing pipeline after recorded-work and corruption preflight.
+- `lumberhack resume [ID|latest] [--fix|--no-fix] [--assume] [--json] [--quiet|-q]` resumes an existing pipeline after recorded-work and bounded metadata preflight.
 - `lumberhack retry [ID|latest] [--assume] [--json] [--quiet|-q]` allocates a new monotonic run, copies only validated planning lineage, and continues at the first incomplete point.
-- `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run. Without `--fix` it is report-only.
+- `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run. Deterministic diagnosis is always available; without `--fix` it is report-only.
 - `clean` archives inactive runs and never invokes adapters, stops processes, or changes tickets.
 - `cancel` stops only registered project work and clears stale runtime records. It does not archive runs or change ticket state.
 - Hidden lumber-hack environment controls are unsupported. Behavior belongs in explicit CLI arguments or `.lumber-hack/config.env`.
-- Project-scoped commands acquire `.lumber-hack/.lock/command/owner`; do not add a bypass flag.
+- State-changing project commands, including `check --fix`, acquire `.lumber-hack/.lock/command/owner`; report-only `check` does not take that lifecycle lock or mutate pipeline state, but it does create local numbered reports beneath the selected run. Do not add a bypass flag.
+- Adapter identifiers are lowercase simple slugs. Resolve each adapter as one canonical, link-free immediate child of its adapter root and require regular non-link runner, guide, and config files before reading or execution.
+- Apply success requires the exact imported status and an integer imported count equal to the validated ticket count across request, output, receipt, metadata, and inherited retry evidence. Partial or identity-mismatched results remain incomplete.
+- `cancel` validates link-free contained runtime registries, stable process identity, and record generations before signaling or deleting. Internal project-lock reentry requires verified ancestry plus the owning lifecycle command's handoff token; process-group membership is never authorization.
+- Human terminal output strips ANSI, OSC, C0, C1, and carriage-return controls from artifact text. JSON and local forensic evidence retain the original bytes.
 - lumber-hack-launched coding agents must read every applicable project-owned `AGENTS.md`, including nested and pointer/shared instruction files, before task work.
 
 ## Operational Flow
@@ -58,11 +62,11 @@ lumberhack clean
 
 `run` asks for current-state source material, the product concept, optional future-state material, and unresolved assessment decisions. Entering `skip` for an assessment question records a deliberate unanswered state; it does not skip a pipeline stage.
 
-`resume` is the normal recovery path for incomplete planning or orchestration. It performs recorded-work cancellation preflight, can repair clear metadata/JSON corruption, and resumes unresolved assessment questions before continuing.
+`resume` is the normal recovery path for incomplete planning or orchestration. It performs recorded-work cancellation preflight, can deterministically reconstruct missing or malformed lifecycle metadata, and resumes unresolved assessment questions or failed semantic stages before continuing.
 
 `retry` is the immutable-lineage recovery path. It leaves the selected source run untouched, rejects live or ambiguous apply state, and starts a separate run from the validated contiguous prefix.
 
-`check` writes numbered coding-agent reports beneath the selected run. Use `--fix` only when mutation is intended.
+`check` writes numbered deterministic reports beneath the selected run and treats coding-agent narration as optional. Every issue carries plain diagnosis, remaining work, repair guidance, a reusable agent prompt, an exact next command, and an auto-fixability decision. `check --fix` diagnoses before locking, returns structured contention for unrelated live work, and can reconstruct missing, malformed, or stale `meta.json` from the validated contiguous artifact prefix without rerunning completed stages. Every non-mutating fix outcome uses `method: null` and `changed_paths: []`. It never launches a broad mutation agent or repairs ticket/stage semantics. Optional narration receives only a strict untrusted redacted projection with relative artifact paths; leave `CODING_AGENT` blank for deterministic no-agent mode. Run, artifact, and report paths must be link-free and remain inside the selected run. Ambiguous or partial apply effects always fail closed.
 
 ## Internal Pipeline Contract
 

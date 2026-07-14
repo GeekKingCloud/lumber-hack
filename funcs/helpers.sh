@@ -184,14 +184,14 @@ _setup() {
   PROJECT_ROOT="$_pr"
   export PROJECT_ROOT
   _load_config "$_pr"
+  _runs_validate_or_create_root
   buildDeps "$CONFIG_FILE" "lumber-hack"
   _startup_checkpoint "helpers.setup"
 }
 
 # ── Ensure project directories exist ──────────────────────────────────────────
 _ensure_dirs() {
-  mkdir -p "${LH_DIR:?}"
-  mkdir -p "${LH_DIR}/runs"
+  _runs_validate_or_create_root
 }
 
 # ── Error handling helpers ────────────────────────────────────────────────────
@@ -213,9 +213,9 @@ source "$_helpers_dir/coding_agent.sh"
 source "$_helpers_dir/agent_tasks.sh"
 source "$_helpers_dir/config.sh"
 source "$_helpers_dir/adapter_registry.sh"
+source "$_helpers_dir/process_registry.sh"
 source "$_helpers_dir/project_lock.sh"
 source "$_helpers_dir/runs.sh"
-source "$_helpers_dir/process_registry.sh"
 source "$_helpers_dir/run_cleanup.sh"
 source "$_helpers_dir/scan_context.sh"
 source "$_helpers_dir/source_resolver.sh"

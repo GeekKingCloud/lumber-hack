@@ -12,6 +12,40 @@ LH_RUN_LOCK_DIR=""
 LH_RUN_LOCK_FILE=""
 LH_RUN_LOCK_OWNER_PID=""
 LH_RUN_LOCKED_RUN_ID=""
+LH_RUN_LOCK_ID=""
+LH_RUN_LOCK_TOKEN=""
+LH_RUN_LOCK_TOKEN_HASH=""
+LH_RUN_LOCK_AUTH_FILE=""
+
+_runs_validate_or_create_root() {
+  local project_root="${PROJECT_ROOT:-}" project_real="" state_real="" runs_real=""
+
+  [[ -n "${LH_DIR:-}" && -n "${RUNS_DIR:-}" ]] || return 1
+  [[ -n "$project_root" ]] || project_root="$(dirname "$LH_DIR")"
+  [[ -d "$project_root" ]] && ! _runtime_path_is_link "$project_root" || _error "Project root must be a link-free directory: $project_root"
+  project_real="$(cd -P -- "$project_root" 2>/dev/null && pwd -P)" || _error "Project root is unavailable: $project_root"
+  [[ -d "$LH_DIR" ]] && ! _runtime_path_is_link "$LH_DIR" || _error "Project state must be a link-free directory: $LH_DIR"
+  state_real="$(cd -P -- "$LH_DIR" 2>/dev/null && pwd -P)" || _error "Project state is unavailable: $LH_DIR"
+  [[ "$state_real" == "$project_real/.lumber-hack" ]] || _error "Project state resolves outside the project root: $state_real"
+  if [[ ! -e "$RUNS_DIR" ]] && ! _runtime_path_is_link "$RUNS_DIR"; then
+    mkdir "$RUNS_DIR" 2>/dev/null || _error "Project runs could not be created safely: $RUNS_DIR"
+  fi
+  [[ -d "$RUNS_DIR" ]] && ! _runtime_path_is_link "$RUNS_DIR" || _error "Project runs must be a link-free directory: $RUNS_DIR"
+  runs_real="$(cd -P -- "$RUNS_DIR" 2>/dev/null && pwd -P)" || _error "Project runs are unavailable: $RUNS_DIR"
+  [[ "$runs_real" == "$state_real/runs" ]] || _error "Project runs resolve outside project state: $runs_real"
+}
+
+_runs_validate_run_write_target() {
+  local run_dir="$1" runs_real="" run_real="" run_id=""
+
+  _runs_validate_or_create_root
+  run_id="$(basename "$run_dir")"
+  [[ "$run_id" =~ ^[0-9]{3}$ ]] || _error "Run write target has a non-canonical id: $run_dir"
+  [[ -d "$run_dir" ]] && ! _runtime_path_is_link "$run_dir" || _error "Run write target must be a link-free directory: $run_dir"
+  runs_real="$(cd -P -- "$RUNS_DIR" 2>/dev/null && pwd -P)" || _error "Project runs are unavailable: $RUNS_DIR"
+  run_real="$(cd -P -- "$run_dir" 2>/dev/null && pwd -P)" || _error "Run write target is unavailable: $run_dir"
+  [[ "$run_real" == "$runs_real/$run_id" ]] || _error "Run write target resolves outside project runs: $run_real"
+}
 
 # ── Run ID generation ─────────────────────────────────────────────────────────
 # Existing and aborted run IDs both reserve their number so retries never reuse
@@ -20,7 +54,7 @@ _existing_run_ids() {
   local path=""
   local run_name=""
 
-  [[ -d "${LH_DIR}/runs" ]] || return 0
+  _runs_validate_or_create_root
 
   for path in "${LH_DIR}/runs"/[0-9][0-9][0-9]; do
     [[ -d "$path" ]] || continue
@@ -74,6 +108,7 @@ _latest_reserved_run_id() {
 _generate_run_id() {
   local last_id path run_name
 
+  _runs_validate_or_create_root
   for path in "${LH_DIR}/runs"/[0-9]*; do
     [[ -d "$path" ]] || continue
     run_name="$(basename "$path")"
@@ -120,23 +155,42 @@ _run_lock_dir() {
   dirname "$lock_file"
 }
 
-# Stale lock cleanup is pid-based only. We never infer ownership from command
-# names because that can stop unrelated user processes.
+_run_lock_validate_paths() {
+  local run_dir="$1" lock_dir="${run_dir}/.lock" lock_file="${lock_dir}/owner"
+  local run_real="" lock_real="" parent_real=""
+
+  _runs_validate_run_write_target "$run_dir"
+  run_real="$(cd -P -- "$run_dir" 2>/dev/null && pwd -P)" || return 1
+  if [[ -e "$lock_dir" || -L "$lock_dir" ]]; then
+    [[ -d "$lock_dir" ]] && ! _runtime_path_is_link "$lock_dir" || return 1
+    lock_real="$(cd -P -- "$lock_dir" 2>/dev/null && pwd -P)" || return 1
+    [[ "$lock_real" == "$run_real/.lock" ]] || return 1
+  fi
+  if [[ -e "$lock_file" || -L "$lock_file" ]]; then
+    [[ -f "$lock_file" ]] && ! _runtime_path_is_link "$lock_file" || return 1
+    parent_real="$(cd -P -- "$(dirname "$lock_file")" 2>/dev/null && pwd -P)" || return 1
+    [[ "$parent_real" == "$run_real/.lock" ]] || return 1
+  fi
+}
+
+# Stale lock cleanup requires both the PID and its recorded start identity.
 _run_lock_is_stale() {
   local lock_file="$1"
-  local owner_pid=""
+  local run_dir="" owner_pid="" owner_identity="" identity_state=""
 
+  run_dir="$(dirname "$(dirname "$lock_file")")"
+  _run_lock_validate_paths "$run_dir" || return 1
   [[ -f "$lock_file" ]] || return 0
   owner_pid="$(sed -n 's/^pid=\([0-9][0-9]*\).*/\1/p' "$lock_file" | head -n 1)"
   [[ -n "$owner_pid" ]] || return 0
-  if kill -0 "$owner_pid" >/dev/null 2>&1; then
-    return 1
-  fi
-  return 0
+  owner_identity="$(_run_lock_owner_field "$lock_file" process_identity)"
+  identity_state="$(_process_identity_state "$owner_pid" "$owner_identity")"
+  [[ "$identity_state" == "dead" || "$identity_state" == "mismatch" ]]
 }
 
 _run_lock_owner_pid() {
   local lock_file="$1"
+  _run_lock_validate_paths "$(dirname "$(dirname "$lock_file")")" || return 1
   sed -n 's/^pid=\([0-9][0-9]*\).*/\1/p' "$lock_file" 2>/dev/null | head -n 1
 }
 
@@ -173,23 +227,63 @@ _run_lock_is_owned_by_related_process() {
   [[ "$owner_pid" == "$$" ]]
 }
 
+_run_lock_retained_reentry_matches() {
+  local lock_file="$1" owner_pid="" process_identity="" lock_id="" recorded_hash="" retained_hash="" auth_file=""
+
+  [[ -n "${LH_RUN_LOCK_TOKEN:-}" && -n "${LH_RUN_LOCK_TOKEN_HASH:-}" ]] || return 1
+  retained_hash="$(_runtime_token_hash "$LH_RUN_LOCK_TOKEN")" || return 1
+  [[ "$retained_hash" == "$LH_RUN_LOCK_TOKEN_HASH" ]] || return 1
+  owner_pid="$(_run_lock_owner_pid "$lock_file")"
+  process_identity="$(_run_lock_owner_field "$lock_file" process_identity)"
+  lock_id="$(_run_lock_owner_field "$lock_file" lock_id)"
+  recorded_hash="$(_run_lock_owner_field "$lock_file" token_hash)"
+  [[ "$owner_pid" == "$$" && "$owner_pid" == "${LH_RUN_LOCK_OWNER_PID:-}" ]] || return 1
+  [[ -n "$process_identity" && "$lock_id" == "${LH_RUN_LOCK_ID:-}" ]] || return 1
+  [[ -n "$recorded_hash" && "$recorded_hash" == "$retained_hash" ]] || return 1
+  _process_identity_matches "$owner_pid" "$process_identity" || return 1
+  auth_file="$(_runtime_auth_record_for_generation run_lock "$owner_pid" "$lock_id")" || return 1
+  jq -e --arg identity "$process_identity" --arg token_hash "$recorded_hash" --arg lock_id "$lock_id" '
+    .process_identity == $identity and .token_hash == $token_hash and .lock_id == $lock_id
+  ' "$auth_file" >/dev/null 2>&1
+}
+
 _clear_run_lock_dir() {
   local lock_dir="$1"
   local lock_file="${lock_dir}/owner"
+  local owner_pid="" lock_id="" auth_file=""
 
+  _run_lock_validate_paths "$(dirname "$lock_dir")" || return 1
+  if [[ -f "$lock_file" ]]; then
+    owner_pid="$(_run_lock_owner_pid "$lock_file")"
+    lock_id="$(_run_lock_owner_field "$lock_file" lock_id)"
+    if [[ -n "$owner_pid" && -n "$lock_id" ]]; then
+      auth_file="$(_runtime_auth_record_for_generation run_lock "$owner_pid" "$lock_id" 2>/dev/null || true)"
+      [[ -z "$auth_file" ]] || _runtime_auth_record_remove "$auth_file" run_lock "$owner_pid" "$lock_id" 2>/dev/null || true
+    fi
+  fi
+  _run_lock_validate_paths "$(dirname "$lock_dir")" || return 1
   rm -f "$lock_file"
+  _run_lock_validate_paths "$(dirname "$lock_dir")" || return 1
   rmdir "$lock_dir" 2>/dev/null || true
 }
 
 _release_run_lock() {
   local lock_dir="${LH_RUN_LOCK_DIR:-}"
   local lock_file="${LH_RUN_LOCK_FILE:-}"
+  local lock_id="${LH_RUN_LOCK_ID:-}"
+  local owner_pid="${LH_RUN_LOCK_OWNER_PID:-}"
+  local auth_file="${LH_RUN_LOCK_AUTH_FILE:-}"
 
   [[ -n "$lock_dir" || -n "$lock_file" ]] || return 0
+  [[ -n "$lock_dir" && "$lock_file" == "$lock_dir/owner" ]] || return 1
+  _run_lock_validate_paths "$(dirname "$lock_dir")" || return 1
 
   if [[ -n "$lock_file" && -f "$lock_file" ]]; then
+    _run_lock_retained_reentry_matches "$lock_file" || return 1
+    _run_lock_validate_paths "$(dirname "$lock_dir")" || return 1
     rm -f "$lock_file"
   fi
+  [[ -z "$auth_file" ]] || _runtime_auth_record_remove "$auth_file" run_lock "$owner_pid" "$lock_id" 2>/dev/null || true
   if [[ -n "$lock_dir" ]]; then
     rmdir "$lock_dir" 2>/dev/null || true
   fi
@@ -198,6 +292,10 @@ _release_run_lock() {
   LH_RUN_LOCK_FILE=""
   LH_RUN_LOCK_OWNER_PID=""
   LH_RUN_LOCKED_RUN_ID=""
+  LH_RUN_LOCK_ID=""
+  LH_RUN_LOCK_TOKEN=""
+  LH_RUN_LOCK_TOKEN_HASH=""
+  LH_RUN_LOCK_AUTH_FILE=""
 }
 
 # Acquire a lock for the current run directory. Re-entrant calls from the same
@@ -209,23 +307,31 @@ _acquire_run_lock() {
   local lock_dir
   local holder_info=""
   local acquired_lock=0
+  local lock_id="" lock_token="" token_hash="" process_identity="" auth_file=""
+  local holder_pid="" holder_started="" holder_cwd=""
 
   [[ -n "$run_id" ]] || _error "Cannot lock run: missing run id"
   [[ -n "$run_dir" ]] || _error "Cannot lock run ${run_id}: missing run directory"
 
+  _runs_validate_or_create_root
+
   lock_file="$(_run_lock_file "$run_id" "$run_dir")"
   lock_dir="$(_run_lock_dir "$run_id" "$run_dir")"
-  mkdir -p "$run_dir"
+  _runs_validate_run_write_target "$run_dir"
+  _run_lock_validate_paths "$run_dir" || _error "Run ${run_id} lock path is unsafe."
 
-  if [[ -f "$lock_file" ]] && _run_lock_is_owned_by_related_process "$lock_file"; then
+  if [[ -f "$lock_file" ]] && _run_lock_is_owned_by_related_process "$lock_file" &&
+      _run_lock_retained_reentry_matches "$lock_file"; then
     LH_RUN_LOCK_DIR="$lock_dir"
     LH_RUN_LOCK_FILE="$lock_file"
     LH_RUN_LOCK_OWNER_PID="$(_run_lock_owner_pid "$lock_file")"
     LH_RUN_LOCKED_RUN_ID="$run_id"
+    LH_RUN_LOCK_ID="$(_run_lock_owner_field "$lock_file" lock_id)"
     return 0
   fi
 
-  if [[ "${LH_RUN_LOCKED_RUN_ID:-}" == "$run_id" ]]; then
+  if [[ "${LH_RUN_LOCKED_RUN_ID:-}" == "$run_id" && -f "$lock_file" ]] &&
+      _run_lock_retained_reentry_matches "$lock_file"; then
     return 0
   fi
 
@@ -238,27 +344,44 @@ _acquire_run_lock() {
   fi
 
   if mkdir "$lock_dir" 2>/dev/null; then
+    _run_lock_validate_paths "$run_dir" || _error "Run ${run_id} lock path is unsafe."
     acquired_lock=1
   elif _run_lock_is_stale "$lock_file"; then
     _clear_run_lock_dir "$lock_dir"
     if mkdir "$lock_dir" 2>/dev/null; then
+      _run_lock_validate_paths "$run_dir" || _error "Run ${run_id} lock path is unsafe."
       acquired_lock=1
     fi
   fi
 
   if [[ "$acquired_lock" -ne 1 ]]; then
-    holder_info=$(cat "$lock_file" 2>/dev/null || true)
-    if [[ -n "$holder_info" ]]; then
-      _error "Run ${run_id} is already active in another lumber-hack process. ${holder_info}"
-    fi
-    _error "Run ${run_id} is already active in another lumber-hack process."
+    holder_pid="$(_project_lock_terminal_text "$(_run_lock_owner_pid "$lock_file")")"
+    holder_started="$(_project_lock_terminal_text "$(_run_lock_owner_field "$lock_file" started)")"
+    holder_cwd="$(_project_lock_terminal_text "$(_run_lock_owner_field "$lock_file" cwd)")"
+    holder_info="pid ${holder_pid:-unknown}"
+    [[ -n "$holder_started" ]] && holder_info+=", started ${holder_started}"
+    [[ -n "$holder_cwd" ]] && holder_info+=", cwd ${holder_cwd}"
+    _error "Run ${run_id} is already active in another lumber-hack process (${holder_info})."
   fi
 
-  printf 'pid=%s started=%s cwd=%s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PWD" > "$lock_file"
+  lock_id="$(_runtime_random_token)" || _error "Could not create a secure run-lock identity."
+  lock_token="$(_runtime_random_token)" || _error "Could not create a secure run-lock token."
+  token_hash="$(_runtime_token_hash "$lock_token")" || _error "Could not hash the run-lock token."
+  process_identity="$(_process_identity_snapshot "$$")" || _error "Could not identify the run-lock owner process safely."
+  auth_file="$(_runtime_auth_record_create run_lock "$$" "$process_identity" "$lock_id" "$token_hash" "$lock_id" "run-lock" "" "$run_id")" ||
+    _error "Could not create authoritative cancellation state for run ${run_id}."
+  _run_lock_validate_paths "$run_dir" || _error "Run ${run_id} lock path is unsafe."
+  printf 'pid=%s started=%s cwd=%s lock_id=%s token_hash=%s process_identity=%s credential_id=%s\n' \
+    "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PWD" "$lock_id" "$token_hash" "$process_identity" "$lock_id" > "$lock_file"
+  _run_lock_validate_paths "$run_dir" || _error "Run ${run_id} lock path is unsafe."
   LH_RUN_LOCK_DIR="$lock_dir"
   LH_RUN_LOCK_FILE="$lock_file"
   LH_RUN_LOCK_OWNER_PID="$$"
   LH_RUN_LOCKED_RUN_ID="$run_id"
+  LH_RUN_LOCK_ID="$lock_id"
+  LH_RUN_LOCK_TOKEN="$lock_token"
+  LH_RUN_LOCK_TOKEN_HASH="$token_hash"
+  LH_RUN_LOCK_AUTH_FILE="$auth_file"
 }
 
 # ── Run Setup ─────────────────────────────────────────────────────────────────
@@ -267,9 +390,10 @@ _acquire_run_lock() {
 _setup_run() {
   RUN_ID="$(_generate_run_id)"
   RUN_DIR="${LH_DIR}/runs/${RUN_ID}"
-  
-  # Create run directory
-  mkdir -p "${RUN_DIR}"
+
+  [[ ! -e "$RUN_DIR" && ! -L "$RUN_DIR" ]] || _error "Run ${RUN_ID} already exists and cannot be allocated"
+  mkdir "${RUN_DIR}" || _error "Run ${RUN_ID} could not be allocated safely"
+  _runs_validate_run_write_target "$RUN_DIR"
   
   # Create initial meta.json with metadata
   cat > "${RUN_DIR}/meta.json" <<EOF
@@ -286,6 +410,12 @@ EOF
   export RUN_DIR
   _acquire_run_lock "$RUN_ID" "$RUN_DIR"
   
+}
+
+_run_lock_owner_field() {
+  local lock_file="$1" field="$2"
+  _run_lock_validate_paths "$(dirname "$(dirname "$lock_file")")" || return 1
+  sed -n "s/^.*${field}=\\([^ ]*\\).*$/\\1/p" "$lock_file" 2>/dev/null | head -n 1
 }
 
 # ── Greenfield Run Setup ──────────────────────────────────────────────────────

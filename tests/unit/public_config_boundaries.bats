@@ -49,3 +49,16 @@ teardown() {
   [[ "${LH_DEP_FN_MAP[coding_agent.run]}" == "_deps_default_coding_agent_run" ]]
   [[ "${LH_DEP_FN_MAP[adapter.list]}" == "_deps_default_adapter_list" ]]
 }
+
+@test "project config must be a regular non-link file before loading" {
+  config_target="$BATS_TEST_TMPDIR/config-target.env"
+  cp "$CONFIG_FILE" "$config_target"
+  rm "$CONFIG_FILE"
+  ln -s "$config_target" "$CONFIG_FILE" 2>/dev/null || skip "symbolic links are unavailable"
+  [[ -L "$CONFIG_FILE" ]] || skip "symbolic links are not represented as links by this shell"
+
+  run _load_config "$TEST_PROJECT_DIR"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"project config must be a regular non-link file"* ]]
+}

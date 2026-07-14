@@ -14,7 +14,19 @@ setup() {
   LH_DIR="$TEST_PROJECT_DIR/.lumber-hack"
 }
 
+require_run_symlinks() {
+  mkdir -p "$TEST_PROJECT_DIR/symlink-probe-target" "$TEST_PROJECT_DIR/symlink-probe"
+  ln -s "$TEST_PROJECT_DIR/symlink-probe-target" "$TEST_PROJECT_DIR/symlink-probe/link" 2>/dev/null ||
+    skip "symbolic links are unavailable"
+  [[ -L "$TEST_PROJECT_DIR/symlink-probe/link" ]] || skip "symbolic links are not represented as links by this shell"
+  rm "$TEST_PROJECT_DIR/symlink-probe/link"
+}
+
 teardown() {
+  if [[ -n "${RUNS_TEST_PID:-}" ]]; then
+    kill "$RUNS_TEST_PID" >/dev/null 2>&1 || true
+    wait "$RUNS_TEST_PID" 2>/dev/null || true
+  fi
   teardown_project
 }
 
@@ -175,7 +187,27 @@ teardown() {
           -u LUMBERHACK_RUN_LOCKED_RUN_ID \
           bash -lc 'source "$1/funcs/helpers.sh"; cd "$2"; _use_run 001' _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Run 001 is already active in another lumber-hack process."* ]]
+  [[ "$output" == *"Run 001 is already active in another lumber-hack process"* ]]
+}
+
+@test "run lock contention sanitizes untrusted owner metadata" {
+  create_run_fixture 001
+  sleep 30 &
+  RUNS_TEST_PID="$!"
+  process_identity="$(_process_identity_snapshot "$RUNS_TEST_PID")"
+  mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock"
+  malicious_cwd=$'visible\033[31mred\033[0m\033]0;owned-title\aend'
+  printf 'pid=%s started=now cwd=%s lock_id=test-lock process_identity=%s\n' \
+    "$RUNS_TEST_PID" "$malicious_cwd" "$process_identity" > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock/owner"
+
+  run bash -lc 'source "$1/funcs/helpers.sh"; cd "$2"; _load_config "$2"; _use_run 001' \
+    _ "$LUMBERHACK_DIR" "$TEST_PROJECT_DIR"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" != *$'\a'* ]]
+  [[ "$output" != *"owned-title"* ]]
+  [[ "$output" == *"visibleredend"* ]]
 }
 
 @test "_use_run clears stale lock directories before reacquiring a run" {
@@ -187,6 +219,35 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == "001" ]]
   [[ -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock/owner" ]]
+}
+
+@test "run lock identity lookup failure keeps a live lock active" {
+  create_run_fixture 001
+  sleep 30 &
+  RUNS_TEST_PID="$!"
+  process_identity="$(_process_identity_snapshot "$RUNS_TEST_PID")"
+  mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock"
+  printf 'pid=%s started=now cwd=%s process_identity=%s\n' \
+    "$RUNS_TEST_PID" "$TEST_PROJECT_DIR" "$process_identity" > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock/owner"
+  _process_identity_snapshot() { return 1; }
+
+  run _run_lock_is_stale "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock/owner"
+
+  [ "$status" -ne 0 ]
+  [ -f "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock/owner" ]
+}
+
+@test "run lock cleanup rejects a linked lock directory without touching its owner" {
+  require_run_symlinks
+  create_run_fixture 001
+  mkdir "$TEST_PROJECT_DIR/outside-run-lock"
+  printf 'do-not-remove\n' > "$TEST_PROJECT_DIR/outside-run-lock/owner"
+  ln -s "$TEST_PROJECT_DIR/outside-run-lock" "$TEST_PROJECT_DIR/.lumber-hack/runs/001/.lock"
+
+  run _use_run 001
+
+  [ "$status" -ne 0 ]
+  [ "$(cat "$TEST_PROJECT_DIR/outside-run-lock/owner")" = "do-not-remove" ]
 }
 
 @test "_require_run_file returns an existing run artifact path" {

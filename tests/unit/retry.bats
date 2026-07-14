@@ -29,6 +29,44 @@ seed_complete_assessment() {
   RUN_ID="$(basename "$d")" RUN_DIR="$d" _delivery_target_write_from_plan "$d"
 }
 
+seed_completed_receipt_apply() {
+  local d="$1" run_id run_real attempt="a1" digest count request output
+  run_id="$(basename "$d")"
+  run_real="$(cd -P -- "$d" && pwd -P)"
+  digest="$(_run_retry_ticket_digest "$d")"
+  count="$(jq 'length' "$d/tickets.json")"
+  mkdir -p "$d/apply-attempts/$attempt"
+  cp "$d/tickets.json" "$d/apply-attempts/$attempt/tickets.json"
+  request="$d/apply-attempts/$attempt/adapter-request.json"
+  output="$d/apply-attempts/$attempt/adapter-output.json"
+  jq -n \
+    --arg project_root "$PWD" --arg run_id "$run_id" --arg run_dir "$run_real" \
+    --arg attempt "$attempt" --arg adapter "opaque" --arg digest "$digest" \
+    --arg output "$run_real/apply-attempts/$attempt/adapter-output.json" \
+    --slurpfile tickets "$d/tickets.json" \
+    '{operation:"import_tickets",project_root:$project_root,run_id:$run_id,run_dir:$run_dir,attempt_id:$attempt,adapter:$adapter,ticket_digest:$digest,output_path:$output,tickets:$tickets[0]}' \
+    > "$request"
+  jq -n --argjson count "$count" '{ok:true,status:"imported",imported_count:$count}' > "$output"
+  cp "$request" "$d/adapter-request.json"
+  cp "$output" "$d/adapter-output.json"
+  jq -n \
+    --arg attempt "$attempt" --arg adapter "opaque" --arg digest "$digest" \
+    --arg request "$run_real/apply-attempts/$attempt/adapter-request.json" \
+    --arg output "$run_real/apply-attempts/$attempt/adapter-output.json" \
+    '{status:"started",attempt_id:$attempt,adapter:$adapter,ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z",request_file:$request,result_file:$output}' \
+    > "$d/apply-attempt.json"
+  jq -n \
+    --arg attempt "$attempt" --arg adapter "opaque" --arg digest "$digest" --argjson count "$count" \
+    --slurpfile result "$output" \
+    '{status:"completed",attempt_id:$attempt,adapter:$adapter,ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",ticket_count:$count,adapter_result:$result[0]}' \
+    > "$d/apply-receipt.json"
+  jq \
+    --arg attempt "$attempt" --arg adapter "opaque" --arg digest "$digest" --argjson count "$count" \
+    --slurpfile result "$output" \
+    '.status="pipeline_complete" | .apply={status:"completed",attempt_id:$attempt,adapter:$adapter,ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",ticket_count:$count,adapter_result:$result[0]}' \
+    "$d/meta.json" > "$d/meta.tmp" && mv "$d/meta.tmp" "$d/meta.json"
+}
+
 @test "retry defaults to latest, allocates monotonically, preserves source, and omits incidental state" {
   seed_scan 001
   mkdir -p .lumber-hack/aborted-runs/004-old/run .lumber-hack/runs/001/check_reports .lumber-hack/runs/001/agent-tasks/stale .lumber-hack/runs/001/logs
@@ -228,9 +266,38 @@ JSON
 @test "source tree hashing detects drift" {
   seed_scan 001
   before="$(_run_retry_tree_hash .lumber-hack/runs/001)"
+  mkdir .lumber-hack/runs/001/empty-evidence-directory
+  after="$(_run_retry_tree_hash .lumber-hack/runs/001)"
+  [ "$before" != "$after" ]
+
+  before="$after"
   printf '\nchanged\n' >> .lumber-hack/runs/001/project_context.md
   after="$(_run_retry_tree_hash .lumber-hack/runs/001)"
   [ "$before" != "$after" ]
+}
+
+@test "retry tree validation rejects special filesystem nodes" {
+  command -v mkfifo >/dev/null 2>&1 || skip "mkfifo is unavailable"
+  seed_scan 001
+  mkfifo .lumber-hack/runs/001/untrusted-node || skip "named pipes are unavailable"
+
+  run _run_retry_validate_tree_no_links .lumber-hack/runs/001
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"untrusted-node"* ]]
+}
+
+@test "semantic lineage ignores check reports but detects planning artifact mutation" {
+  seed_scan 001
+  d=.lumber-hack/runs/001
+  before="$(_run_retry_lineage_hash "$d")"
+
+  mkdir -p "$d/check_reports/001"
+  printf '{"diagnostic":"incidental"}\n' > "$d/check_reports/001/report.json"
+  [ "$(_run_retry_lineage_hash "$d")" = "$before" ]
+
+  printf '\nplanning mutation\n' >> "$d/project_context.md"
+  [ "$(_run_retry_lineage_hash "$d")" != "$before" ]
 }
 
 @test "retry digests do not depend on optional sha utilities" {
@@ -267,7 +334,31 @@ EOF
   [ "$(_run_retry_classify_apply "$d")" = not_started ]
   jq '.resolution="partial"' "$d/apply-reconciliation.json" > "$d/recon.tmp" && mv "$d/recon.tmp" "$d/apply-reconciliation.json"
   [ "$(_run_retry_classify_apply "$d")" = partial ]
-  jq '.resolution="confirmed_complete"' "$d/apply-reconciliation.json" > "$d/recon.tmp" && mv "$d/recon.tmp" "$d/apply-reconciliation.json"
+  write_confirmed_complete_reconciliation "$d" a1 opaque "$digest"
+  [ "$(_run_retry_classify_apply "$d")" = completed ]
+}
+
+@test "confirmed-complete reconciliation requires canonical counts result and verifier evidence" {
+  seed_scan 001
+  d=.lumber-hack/runs/001
+  printf '[]\n' > "$d/tickets.json"
+  digest="$(_run_retry_ticket_digest "$d")"
+  jq --arg digest "$digest" '.status="apply_started" | .apply={status:"started",attempt_id:"a1",adapter:"opaque",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z"}' \
+    "$d/meta.json" > "$d/meta.tmp" && mv "$d/meta.tmp" "$d/meta.json"
+  write_confirmed_complete_reconciliation "$d" a1 opaque "$digest"
+
+  cp "$d/apply-reconciliation.json" "$d/reconciliation.valid"
+  for mutation in missing_verifier wrong_status wrong_ticket_count wrong_imported_count; do
+    case "$mutation" in
+      missing_verifier) jq 'del(.verifier)' "$d/reconciliation.valid" ;;
+      wrong_status) jq '.adapter_result.status="created"' "$d/reconciliation.valid" ;;
+      wrong_ticket_count) jq '.ticket_count += 1' "$d/reconciliation.valid" ;;
+      wrong_imported_count) jq '.adapter_result.imported_count += 1' "$d/reconciliation.valid" ;;
+    esac > "$d/apply-reconciliation.json"
+    [ "$(_run_retry_classify_apply "$d")" = ambiguous ]
+  done
+
+  cp "$d/reconciliation.valid" "$d/apply-reconciliation.json"
   [ "$(_run_retry_classify_apply "$d")" = completed ]
 }
 
@@ -288,10 +379,7 @@ EOF
   [ "$(_run_retry_first_incomplete_stage "$d")" = realign ]
   cp "$d/unapproved_tickets.json" "$d/tickets.json"
   [ "$(_run_retry_first_incomplete_stage "$d")" = apply ]
-  digest="$(_run_retry_ticket_digest "$d")"
-  jq -n --arg digest "$digest" '{status:"completed",attempt_id:"a1",adapter:"opaque",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",adapter_result:{ok:true}}' > "$d/apply-receipt.json"
-  jq --arg digest "$digest" '.status="pipeline_complete" | .apply={status:"completed",attempt_id:"a1",adapter:"opaque",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z"}' \
-    "$d/meta.json" > "$d/meta.tmp" && mv "$d/meta.tmp" "$d/meta.json"
+  seed_completed_receipt_apply "$d"
   [ "$(_run_retry_first_incomplete_stage "$d")" = pipeline_complete ]
 }
 
@@ -306,10 +394,7 @@ EOF
   printf '[{"id":1,"discipline":"Architecture","slice":"First"}]\n' > "$d/ticket-sources.json"
   printf '[{"discipline":"Architecture","slice":"First","flags":[]}]\n' > "$d/ticket-flags.json"
   cp "$d/unapproved_tickets.json" "$d/tickets.json"
-  digest="$(_run_retry_ticket_digest "$d")"
-  jq -n --arg digest "$digest" '{status:"completed",attempt_id:"a1",adapter:"opaque",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",adapter_result:{ok:true}}' > "$d/apply-receipt.json"
-  jq --arg digest "$digest" '.status="pipeline_complete" | .apply={status:"completed",attempt_id:"a1",adapter:"opaque",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z"}' \
-    "$d/meta.json" > "$d/meta.tmp" && mv "$d/meta.tmp" "$d/meta.json"
+  seed_completed_receipt_apply "$d"
 
   run bash "$LUMBERHACK_DIR/retry.sh" 001 --json
   [ "$status" -eq 0 ]
@@ -319,11 +404,21 @@ EOF
   jq -e '.status == "pipeline_complete" and .apply.status == "completed"' .lumber-hack/runs/002/meta.json >/dev/null
   jq -e '.apply.inherited_from_run == "001" and (.apply.inherited_at | type == "string" and length > 0)' .lumber-hack/runs/002/meta.json >/dev/null
   jq -e '.inherited_from_run == "001" and .origin_run_id == "001" and .origin_attempt_id == "a1" and .origin_evidence_type == "receipt" and .inheritance_chain == ["001"] and (.inherited_at | type == "string" and length > 0)' .lumber-hack/runs/002/apply-receipt.json >/dev/null
+  destination_real="$(cd -P -- .lumber-hack/runs/002 && pwd -P)"
+  jq -e --arg run_dir "$destination_real" --arg output "$destination_real/apply-attempts/a1/adapter-output.json" \
+    '.run_id == "002" and .run_dir == $run_dir and .output_path == $output' .lumber-hack/runs/002/adapter-request.json >/dev/null
+  [ "$(_run_retry_classify_apply .lumber-hack/runs/002)" = completed ]
+  [ "$(_run_retry_first_incomplete_stage .lumber-hack/runs/002)" = pipeline_complete ]
   [ ! -f adapter-apply.log ]
 
   run bash "$LUMBERHACK_DIR/retry.sh" 002 --json
   [ "$status" -eq 0 ]
   jq -e '.inherited_from_run == "002" and .origin_run_id == "001" and .origin_attempt_id == "a1" and .origin_evidence_type == "receipt" and .inheritance_chain == ["001","002"]' .lumber-hack/runs/003/apply-receipt.json >/dev/null
+  [ "$(_run_retry_classify_apply .lumber-hack/runs/003)" = completed ]
+  [ "$(_run_retry_first_incomplete_stage .lumber-hack/runs/003)" = pipeline_complete ]
+  jq '.apply.inheritance_chain = ["tampered"]' .lumber-hack/runs/003/meta.json > .lumber-hack/runs/003/meta.tmp
+  mv .lumber-hack/runs/003/meta.tmp .lumber-hack/runs/003/meta.json
+  [ "$(_run_retry_classify_apply .lumber-hack/runs/003)" = ambiguous ]
 }
 
 @test "completed reconciliation is inherited without fabricating an apply receipt" {
@@ -340,13 +435,15 @@ EOF
   digest="$(_run_retry_ticket_digest "$d")"
   jq --arg digest "$digest" '.status="apply_started" | .apply={status:"started",attempt_id:"a1",adapter:"opaque",ticket_digest:$digest,started_at:"2026-01-01T00:00:00Z"}' \
     "$d/meta.json" > "$d/meta.tmp" && mv "$d/meta.tmp" "$d/meta.json"
-  jq -n --arg digest "$digest" '{attempt_id:"a1",adapter:"opaque",ticket_digest:$digest,resolution:"confirmed_complete"}' > "$d/apply-reconciliation.json"
+  write_confirmed_complete_reconciliation "$d" a1 opaque "$digest"
 
   run bash "$LUMBERHACK_DIR/retry.sh" 001 --json
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.status')" = pipeline_complete ]
   [ ! -f .lumber-hack/runs/002/apply-receipt.json ]
-  jq -e '.status == "pipeline_complete" and .apply.status == "completed" and .apply.reconciled == true and .apply.inherited_from_run == "001"' .lumber-hack/runs/002/meta.json >/dev/null
+  jq -e '.status == "pipeline_complete" and .apply.status == "completed" and .apply.reconciled == true and .apply.inherited_from_run == "001"
+    and .apply.ticket_count == 1 and .apply.adapter_result.status == "imported"
+    and .apply.verifier.method == "test_adapter_query"' .lumber-hack/runs/002/meta.json >/dev/null
   jq -e '.resolution == "confirmed_complete" and .inherited_from_run == "001"' .lumber-hack/runs/002/apply-reconciliation.json >/dev/null
   [ "$(_run_retry_classify_apply .lumber-hack/runs/002)" = completed ]
 
@@ -355,4 +452,7 @@ EOF
   [ ! -f .lumber-hack/runs/003/apply-receipt.json ]
   jq -e '.inherited_from_run == "002" and .origin_run_id == "001" and .origin_attempt_id == "a1" and .origin_evidence_type == "reconciliation" and .inheritance_chain == ["001","002"]' .lumber-hack/runs/003/apply-reconciliation.json >/dev/null
   [ "$(_run_retry_classify_apply .lumber-hack/runs/003)" = completed ]
+  jq '.inherited_from_run = "tampered"' .lumber-hack/runs/003/apply-reconciliation.json > .lumber-hack/runs/003/reconciliation.tmp
+  mv .lumber-hack/runs/003/reconciliation.tmp .lumber-hack/runs/003/apply-reconciliation.json
+  [ "$(_run_retry_classify_apply .lumber-hack/runs/003)" = ambiguous ]
 }
