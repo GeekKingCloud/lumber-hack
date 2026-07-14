@@ -215,6 +215,18 @@ JSON
   [ "$(jq -r '.next_steps[0].command' <<< "$output")" = "lumberhack resume 002" ]
 }
 
+@test "check reports missing invocation metadata without inventing recovery inputs" {
+  create_run_fixture 001
+  rm .lumber-hack/runs/001/invocation.json
+
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 001 --json
+
+  [ "$status" -eq 0 ]
+  [ "$(jq -r 'any(.issues[]; .reason == "invalid_invocation_metadata" and .auto_fixable == false)' <<< "$output")" = "true" ]
+  [ "$(jq -r '[.issues[] | select(.reason == "invalid_invocation_metadata")][0].next_command' <<< "$output")" = "lumberhack run" ]
+  [ "$(jq -r '[.issues[] | select(.reason == "invalid_invocation_metadata")][0].agent_prompt | contains("Do not invent missing inputs")' <<< "$output")" = "true" ]
+}
+
 @test "realign_failed resumes realign without requiring tickets.json" {
   write_checked_run
   rm -f .lumber-hack/runs/002/tickets.json

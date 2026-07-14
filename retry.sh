@@ -6,9 +6,6 @@
 #
 # Aliases: salvage, stim
 #
-# Options:
-#   --assume           Let assessment resolve unanswered questions with a coding agent
-#
 # Options (Output):
 #   --json|-j          Output machine-readable retry and pipeline state
 #   --quiet|-q         Suppress human-readable output
@@ -30,7 +27,6 @@ _retry_normalize_selector() {
 
 selector="latest"
 selector_seen=0
-assume=0
 json=0
 quiet=0
 retry_destination_pending=0
@@ -56,7 +52,6 @@ _retry_exit_cleanup() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) _show_help "$0"; exit 0 ;;
-    --assume) assume=1; shift ;;
     --json|-j) json=1; shift ;;
     --quiet|-q) quiet=1; shift ;;
     --skip|--fix|--no-fix|--scan|--spec|--scan-from|--assess-from|--run)
@@ -87,6 +82,10 @@ source_dir="${RUNS_DIR}/${source_id}"
 [[ -d "$source_dir" ]] || _error "Run id not found: $source_id"
 
 _run_retry_validate_source_path "$source_dir"
+source_invocation_json="$(_run_invocation_json "$source_dir")" \
+  || _error "Run ${source_id} is missing valid invocation metadata and cannot be retried safely."
+LUMBERHACK_INVOCATION_JSON="$source_invocation_json"
+export LUMBERHACK_INVOCATION_JSON
 first_stage="$(_run_retry_first_incomplete_stage "$source_dir")"
 apply_state="$(_run_retry_classify_apply "$source_dir")"
 if [[ "$first_stage" == "retry_blocked_partial_apply" ]]; then
@@ -172,7 +171,6 @@ if [[ "$first_stage" == "pipeline_complete" ]]; then
 fi
 
 run_args=(--lumberhack-internal-target-run "$destination_id" --lumberhack-internal-start-stage "$first_stage")
-[[ "$assume" -eq 1 ]] && run_args+=(--assume)
 [[ "$quiet" -eq 1 ]] && run_args+=(--quiet)
 if [[ "$json" -eq 1 ]]; then
   pipeline_output="$(LH_PROJECT_LOCK_HANDOFF_TOKEN="${LH_PROJECT_LOCK_TOKEN:-}" \

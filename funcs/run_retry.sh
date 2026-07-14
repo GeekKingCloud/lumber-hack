@@ -1000,6 +1000,8 @@ _run_retry_render_flags() {
 
 _run_retry_copy_prefix() {
   local s="$1" d="$2" first="$3" first_index
+  _run_invocation_json "$s" >/dev/null || return 1
+  cp "$s/invocation.json" "$d/invocation.json"
   first_index="$(_run_retry_stage_index "$first" 2>/dev/null || printf 7)"
   if (( first_index > 0 )); then _run_retry_copy_scan "$s" "$d"; fi
   if (( first_index > 1 )) || { [[ "$first" == "assess" ]] && _run_retry_assessment_present "$s"; }; then
@@ -1144,15 +1146,17 @@ _run_retry_inherit_completed_apply() {
 
 _run_retry_write_meta() {
   local source="$1" destination="$2" source_id="$3" destination_id="$4" first="$5" before_hash="$6" apply_state="$7"
-  local concept timestamp source_material='null'
-  concept="$(_jq_text '.concept // empty' "$source/meta.json" 2>/dev/null || true)"
+  local concept timestamp source_material='null' invocation='null' invocation_digest=''
+  invocation="$(_run_invocation_json "$source")" || return 1
+  concept="$(printf '%s\n' "$invocation" | jq -r '.concept')"
+  invocation_digest="$(git hash-object -- "$destination/invocation.json")" || return 1
   if jq -e '.assessment.source_material | type == "object" and .status == "complete" and (.count | type == "number" and . >= 0) and (.updated_at | type == "string" and length > 0)' "$source/meta.json" >/dev/null 2>&1; then
     source_material="$(jq -c '.assessment.source_material' "$source/meta.json")"
   fi
   timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  jq -n --arg run_id "$destination_id" --arg timestamp "$timestamp" --arg concept "$concept" --argjson source_material "$source_material" \
+  jq -n --arg run_id "$destination_id" --arg timestamp "$timestamp" --arg concept "$concept" --arg invocation_digest "$invocation_digest" --argjson source_material "$source_material" \
     --arg source_id "$source_id" --arg first "$first" --arg hash "$before_hash" --arg apply_state "$apply_state" '
-    {run_id:$run_id,timestamp:$timestamp,concept:$concept,status:(if $first == "pipeline_complete" then "pipeline_complete" else "retry_prepared" end),
+    {run_id:$run_id,timestamp:$timestamp,concept:$concept,invocation_digest:$invocation_digest,status:(if $first == "pipeline_complete" then "pipeline_complete" else "retry_prepared" end),
      assessment:(if $source_material == null then null else {source_material:$source_material} end),
      retry:{source_run_id:$source_id,first_incomplete_stage:$first,source_hash:$hash,apply_state:$apply_state}}
   ' > "$destination/meta.json"

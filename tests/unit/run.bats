@@ -126,6 +126,13 @@ JSON
   jq -e 'length == 2' .lumber-hack/runs/001/project-context/references.json >/dev/null
   jq -e 'map(select(.summary == "Test future-state material")) | length == 2' .lumber-hack/runs/001/spec/references.json >/dev/null
   grep -q 'Future-State Source Material' .lumber-hack/runs/001/spec/source_context.md
+  jq -e '
+    .concept == "Build sourced app"
+    and .scan_sources == ["docs/current.md", "docs/constraints.md"]
+    and .spec_sources == ["designs/target.md", "designs/operations.md"]
+    and .assume == false
+  ' .lumber-hack/runs/001/invocation.json >/dev/null
+  [ "$(git hash-object .lumber-hack/runs/001/invocation.json)" = "$(jq -r '.invocation_digest' .lumber-hack/runs/001/meta.json)" ]
 }
 
 @test "run rejects removed source flag names" {

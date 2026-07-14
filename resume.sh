@@ -6,9 +6,6 @@
 #
 # Aliases: redouble, unpause
 #
-# Options:
-#   --assume           Let assess auto-answer its own questions during resume
-#
 # Options (Output):
 #   --json|-j          Emit the resumed `run` command's machine-readable output
 #   --quiet|-q         Suppress human-readable output
@@ -70,15 +67,11 @@ _resume_cancel_recorded_work() {
 # ── Parse flags ───────────────────────────────────────────────────────────────
 json=0
 quiet=0
-assume=0
 run_requested="latest"
 run_selector_seen=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --assume)
-      assume=1
-      shift ;;
     --json|-j)
       json=1
       shift ;;
@@ -118,6 +111,8 @@ RUN_ID="$(_check_select_run_readonly "$run_requested")"
 RUN_DIR="${RUNS_DIR}/${RUN_ID}"
 export RUN_ID RUN_DIR
 _run_retry_validate_selected_run_paths "$RUN_DIR"
+_run_invocation_json "$RUN_DIR" >/dev/null \
+  || _error "Run ${RUN_ID} is missing valid invocation metadata and cannot be resumed safely. Run 'lumberhack check ${RUN_ID}' for recovery guidance."
 
 cancel_output_file="${RUN_DIR}/resume-cancel.json"
 _run_retry_require_path_within_run "$RUN_DIR" "$cancel_output_file" || _error "Resume cancellation report resolves outside run ${RUN_ID}"
@@ -155,7 +150,6 @@ if [[ "$first_incomplete_stage" == "pipeline_complete" ]]; then
 fi
 
 run_args=(--lumberhack-internal-target-run "$RUN_ID" --lumberhack-internal-start-stage "$first_incomplete_stage")
-[[ "$assume" == "1" ]] && run_args+=(--assume)
 [[ "$json" == "1" ]] && run_args+=(--json)
 [[ "$quiet" == "1" ]] && run_args+=(--quiet)
 

@@ -110,8 +110,8 @@ Starts a fresh run and executes the full pipeline. `run` never selects or resume
 
 | Option | Value | Purpose |
 | --- | --- | --- |
-| `--scan` | source | Add current-state source material; repeat for multiple sources |
-| `--spec` | source | Add future-state or design material; repeat for multiple sources |
+| `--scan` | `SOURCE` | Add current-state source material; repeat for multiple sources |
+| `--spec` | `SOURCE` | Add future-state or design material; repeat for multiple sources |
 | `--assume` | | Let the configured coding agent apply recommended assessment defaults |
 | `--json`, `-j` | | Emit a machine-readable run summary |
 | `--quiet`, `-q` | | Suppress human-readable output |
@@ -126,11 +126,10 @@ lumberhack resume 3
 lumberhack resume latest -j
 ```
 
-Resumes an existing run through the normal pipeline. With no selector it uses the latest existing run. Before resuming, it performs the same recorded-work cancellation preflight as `cancel` and automatically reconstructs missing or malformed lifecycle metadata when the bounded deterministic diagnosis says repair is needed. Ticket, realign, and other semantic failures resume their owning pipeline stage; explicit deterministic metadata repair remains `check --fix`.
+Resumes an existing run through the normal pipeline. With no selector it uses the latest existing run. Resume reuses the original concept, scan/spec sources, and assumption mode recorded in `invocation.json`; those semantic inputs cannot be changed while continuing the same run. Before resuming, it performs the same recorded-work cancellation preflight as `cancel` and automatically reconstructs bounded lifecycle metadata when safe. Ticket, realign, and other semantic failures resume their owning pipeline stage; explicit deterministic metadata repair remains `check --fix`.
 
 | Option | Purpose |
 | --- | --- |
-| `--assume` | Let the configured coding agent answer unresolved assessment questions |
 | `--json`, `-j` | Emit the resumed workflow summary as JSON |
 | `--quiet`, `-q` | Suppress human-readable output |
 
@@ -142,13 +141,12 @@ lumberhack retry 3
 lumberhack retry latest --json
 ```
 
-Allocates a new monotonic run from the selected source run, which defaults to `latest`. It verifies that the source is inactive, rooted under this project's run directory, symlink-free, and unchanged across the copy. Only the strictly validated contiguous planning prefix and valid partial question, slice, or ticket progress are carried forward; logs, locks, task traces, check reports, runtime state, and stale execution memory are omitted and regenerated where appropriate.
+Allocates a new monotonic run from the selected source run, which defaults to `latest`. It verifies that the source is inactive, rooted under this project's run directory, symlink-free, and unchanged across the copy. The original concept, scan/spec sources, and assumption mode are copied exactly from `invocation.json`. Only the strictly validated contiguous planning prefix and valid partial question, slice, or ticket progress are carried forward; logs, locks, task traces, check reports, runtime state, and stale execution memory are omitted and regenerated where appropriate.
 
 The new run starts at the first incomplete stage. A completed source produces a new `pipeline_complete` no-op run. Apply attempts are fail-closed: a started attempt without a strict completion receipt is not replayed until `apply-reconciliation.json` records `confirmed_complete`, `confirmed_no_side_effects`, or `partial`; partial state remains blocked.
 
 | Option | Purpose |
 | --- | --- |
-| `--assume` | Let the configured coding agent answer unresolved assessment questions |
 | `--json`, `-j` | Emit lineage and resumed workflow state as JSON |
 | `--quiet`, `-q` | Suppress human-readable output |
 
@@ -220,6 +218,7 @@ project/
     └── runs/
         └── 001/
             ├── meta.json
+            ├── invocation.json
             ├── project_context.md
             ├── development_plan.md
             ├── delivery-target.json
@@ -228,7 +227,7 @@ project/
             └── check_reports/
 ```
 
-Run directories also contain generated context, planning, queue-review, and ticket execution artifacts. `meta.json` is the lifecycle record; generated Markdown support files are inspectable context, not a replacement for project-owned source material.
+Run directories also contain generated context, planning, queue-review, and ticket execution artifacts. `meta.json` is the lifecycle record. `invocation.json` is the immutable user-intent contract reused by `resume` and `retry`; if it is unavailable, those commands fail closed instead of inventing inputs. Generated Markdown support files are inspectable context, not a replacement for project-owned source material.
 
 ## Config
 

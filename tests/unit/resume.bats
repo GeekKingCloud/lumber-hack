@@ -200,15 +200,49 @@ seed_apply_boundary_run() {
   done
 }
 
-@test "resume assume completes unanswered assessment in place" {
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/run.sh" --quiet --json "Build test app"
+@test "resume preserves a run created with recorded assumption mode" {
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/run.sh" --assume --quiet --json "Build test app"
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | jq -r '.status')" = assessment_needs_answers ]
+  [ "$(jq -r '.assume' .lumber-hack/runs/001/invocation.json)" = true ]
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --assume --quiet --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --quiet --json
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = 001 ]
   [ "$(printf '%s\n' "$output" | jq -r '.status')" = pipeline_complete ]
+  [ ! -d .lumber-hack/runs/002 ]
+}
+
+@test "resume rejects missing invocation metadata before cancellation or repair" {
+  create_run_fixture 001
+  rm .lumber-hack/runs/001/invocation.json
+
+  run bash "$LUMBERHACK_DIR/resume.sh" 001 --json
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing valid invocation metadata"* ]]
+  [ ! -f .lumber-hack/runs/001/resume-cancel.json ]
+}
+
+@test "resume rejects changed or blank invocation metadata before cancellation" {
+  create_run_fixture 001
+  jq '.assume = true' .lumber-hack/runs/001/invocation.json > .lumber-hack/runs/001/invocation.tmp
+  mv .lumber-hack/runs/001/invocation.tmp .lumber-hack/runs/001/invocation.json
+
+  run bash "$LUMBERHACK_DIR/resume.sh" 001 --json
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing valid invocation metadata"* ]]
+  [ ! -f .lumber-hack/runs/001/resume-cancel.json ]
+
+  jq '.concept = ""' .lumber-hack/runs/001/invocation.json > .lumber-hack/runs/001/invocation.tmp
+  mv .lumber-hack/runs/001/invocation.tmp .lumber-hack/runs/001/invocation.json
+  sync_run_invocation_digest .lumber-hack/runs/001
+
+  run bash "$LUMBERHACK_DIR/resume.sh" 001 --json
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing valid invocation metadata"* ]]
+  [ ! -f .lumber-hack/runs/001/resume-cancel.json ]
 }
 
 @test "resume preflight clears stale command and run locks" {

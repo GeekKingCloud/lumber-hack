@@ -19,6 +19,8 @@ seed_scan() {
   local id="$1" d=".lumber-hack/runs/$1"
   create_run_fixture "$id"
   jq '.concept = "Build a focused local app"' "$d/meta.json" > "$d/meta.tmp" && mv "$d/meta.tmp" "$d/meta.json"
+  jq '.concept = "Build a focused local app"' "$d/invocation.json" > "$d/invocation.tmp" && mv "$d/invocation.tmp" "$d/invocation.json"
+  sync_run_invocation_digest "$d"
   printf '# Project Context\n\nValidated context.\n' > "$d/project_context.md"
   printf '{"classification":"greenfield","evidence":[],"key_files":[],"missing_foundations":[],"constraints":[],"verification_commands":[]}\n' > "$d/scan_metadata.json"
 }
@@ -74,9 +76,11 @@ seed_completed_receipt_apply() {
   printf stale > .lumber-hack/runs/001/agent-tasks/stale/request.json
   printf stale > .lumber-hack/runs/001/logs/source-only.log
   printf stale > .lumber-hack/runs/001/raw.log
+  jq '.assume = true' .lumber-hack/runs/001/invocation.json > .lumber-hack/runs/001/invocation.tmp
+  mv .lumber-hack/runs/001/invocation.tmp .lumber-hack/runs/001/invocation.json
+  sync_run_invocation_digest .lumber-hack/runs/001
   before="$(_run_retry_tree_hash .lumber-hack/runs/001)"
-
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/retry.sh" --assume -j
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/retry.sh" -j
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = "005" ]
   [ "$(printf '%s\n' "$output" | jq -r '.source_run_id')" = "001" ]
@@ -86,14 +90,18 @@ seed_completed_receipt_apply() {
   [ ! -e .lumber-hack/runs/005/check_reports/001.md ]
   [ ! -e .lumber-hack/runs/005/agent-tasks/stale/request.json ]
   [ ! -e .lumber-hack/runs/005/logs/source-only.log ]
+  cmp .lumber-hack/runs/001/invocation.json .lumber-hack/runs/005/invocation.json
 }
 
 @test "retry starting at scan uses the preallocated destination run" {
   create_run_fixture 001
   jq '.concept="Build a focused local app"' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
   mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
+  jq '.concept="Build a focused local app" | .assume=true' .lumber-hack/runs/001/invocation.json > .lumber-hack/runs/001/invocation.tmp
+  mv .lumber-hack/runs/001/invocation.tmp .lumber-hack/runs/001/invocation.json
+  sync_run_invocation_digest .lumber-hack/runs/001
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/retry.sh" 001 --assume --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/retry.sh" 001 --json
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = 002 ]
   [ "$(printf '%s\n' "$output" | jq -r '.first_incomplete_stage')" = scan ]
@@ -104,7 +112,7 @@ seed_completed_receipt_apply() {
 
 @test "retry accepts only its lifecycle selector and output options" {
   seed_scan 001
-  for option in --skip --fix --no-fix --scan --spec --scan-from --assess-from --run; do
+  for option in --assume --skip --fix --no-fix --scan --spec --scan-from --assess-from --run; do
     run bash "$LUMBERHACK_DIR/retry.sh" "$option"
     [ "$status" -ne 0 ]
     [[ "$output" == *"unknown option for retry"* ]]
@@ -113,6 +121,17 @@ seed_completed_receipt_apply() {
   run bash "$LUMBERHACK_DIR/retry.sh" concept
   [ "$status" -ne 0 ]
   [[ "$output" == *"Unknown run id"* ]]
+}
+
+@test "retry rejects missing invocation metadata before allocating a destination" {
+  seed_scan 001
+  rm .lumber-hack/runs/001/invocation.json
+
+  run bash "$LUMBERHACK_DIR/retry.sh" 001 --json
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing valid invocation metadata"* ]]
+  [ ! -d .lumber-hack/runs/002 ]
 }
 
 @test "retry refuses a live source run before allocation" {

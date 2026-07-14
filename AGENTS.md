@@ -36,8 +36,8 @@ Use canonical command names in automation. The human-facing alias inventory live
 - Leading `lumberhack --json COMMAND` and `lumberhack -j COMMAND` are unsupported.
 - `lumberhack run` starts a fresh full pipeline and never selects an existing run.
 - `lumberhack run [--scan SOURCE...] [--spec SOURCE...] [--assume] [--json|-j] [--quiet|-q] [CONCEPT]` accepts repeatable current-state and future-state source inputs.
-- `lumberhack resume [ID|latest] [--assume] [--json|-j] [--quiet|-q]` resumes an existing pipeline after recorded-work preflight and automatically performs bounded deterministic metadata reconstruction when needed.
-- `lumberhack retry [ID|latest] [--assume] [--json|-j] [--quiet|-q]` allocates a new monotonic run, copies only validated planning lineage, and continues at the first incomplete point.
+- `lumberhack resume [ID|latest] [--json|-j] [--quiet|-q]` resumes an existing pipeline with the exact concept, source inputs, and assumption mode recorded at run start.
+- `lumberhack retry [ID|latest] [--json|-j] [--quiet|-q]` allocates a new monotonic run, copies the immutable invocation and only validated planning lineage, and continues at the first incomplete point.
 - `lumberhack check [ID|latest] [--fix] [--json|-j] [--quiet|-q]` defaults to the latest active run. Deterministic diagnosis is always available; without `--fix` it is report-only.
 - `clean` archives inactive runs and never invokes adapters, stops processes, or changes tickets.
 - `cancel` stops only registered project work and clears stale runtime records. It does not archive runs or change ticket state.
@@ -63,9 +63,9 @@ lumberhack clean
 
 `run` asks for current-state source material, the product concept, optional future-state material, and unresolved assessment decisions. Entering `skip` for an assessment question records a deliberate unanswered state; it does not skip a pipeline stage.
 
-`resume` is the normal recovery path for incomplete planning or orchestration. It performs recorded-work cancellation preflight, deterministically reconstructs missing or malformed lifecycle metadata when needed, and resumes unresolved assessment questions or failed semantic stages before continuing. Explicit deterministic metadata repair remains `check --fix`.
+`resume` is the normal recovery path for incomplete planning or orchestration. It performs recorded-work cancellation preflight, reuses `invocation.json` without semantic overrides, deterministically reconstructs bounded lifecycle metadata when safe, and resumes unresolved assessment questions or failed semantic stages before continuing. Missing or malformed invocation metadata is not reconstructable and must fail before cancellation or repair. Explicit deterministic metadata repair remains `check --fix`.
 
-`retry` is the immutable-lineage recovery path. It leaves the selected source run untouched, rejects live or ambiguous apply state, and starts a separate run from the validated contiguous prefix.
+`retry` is the immutable-lineage recovery path. It leaves the selected source run untouched, rejects live or ambiguous apply state, copies `invocation.json` exactly, and starts a separate run from the validated contiguous prefix. It must not accept concept, source, or assumption overrides.
 
 `check` writes numbered deterministic reports beneath the selected run and treats coding-agent narration as optional. Every issue carries plain diagnosis, remaining work, repair guidance, a reusable agent prompt, an exact next command, and an auto-fixability decision. `check --fix` diagnoses before locking, returns structured contention for unrelated live work, and can reconstruct missing, malformed, or stale `meta.json` from the validated contiguous artifact prefix without rerunning completed stages. Every non-mutating fix outcome uses `method: null` and `changed_paths: []`. It never launches a broad mutation agent or repairs ticket/stage semantics. Optional narration receives only a strict untrusted redacted projection with relative artifact paths; leave `CODING_AGENT` blank for deterministic no-agent mode. Run, artifact, and report paths must be link-free and remain inside the selected run. Ambiguous or partial apply effects always fail closed.
 
@@ -84,7 +84,7 @@ The internal stages preserve these ownership boundaries:
 
 ## Project State
 
-Each run lives under `.lumber-hack/runs/<id>/`. Important durable artifacts include `meta.json`, `project_context.md`, `development_plan.md`, `delivery-target.json`, `execution_memory.md`, the approved ticket queue, execution records, and numbered check reports.
+Each run lives under `.lumber-hack/runs/<id>/`. Important durable artifacts include `meta.json`, immutable `invocation.json`, `project_context.md`, `development_plan.md`, `delivery-target.json`, `execution_memory.md`, the approved ticket queue, execution records, and numbered check reports.
 
 `execution_memory.md` is generated support context. Treat project-owned source and settled run artifacts as authoritative.
 

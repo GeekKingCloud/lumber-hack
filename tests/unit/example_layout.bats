@@ -29,6 +29,7 @@
   done
 
   [[ -f "$example_dir/meta.json" ]]
+  [[ -f "$example_dir/invocation.json" ]]
   [[ -f "$example_dir/project-context/analysis.md" ]]
   [[ -f "$example_dir/project-context/metadata.json" ]]
   [[ -f "$example_dir/project-context/references.json" ]]
@@ -49,4 +50,12 @@
   jq -e 'type == "array" and length > 0' "$example_dir/spec/references.json" > /dev/null
   jq -e 'type == "array" and length > 0' "$example_dir/spec/questions.json" > /dev/null
   jq -e '.run_id == "001" and (.status | type == "string")' "$example_dir/meta.json" > /dev/null
+  jq -e '
+    .schema_version == "1"
+    and (.concept | type == "string" and length > 0)
+    and .scan_sources == ["docs/current-state-notes.md"]
+    and .spec_sources == ["docs/target-workflow.md"]
+    and .assume == false
+  ' "$example_dir/invocation.json" > /dev/null
+  [[ "$(git hash-object "$example_dir/invocation.json")" == "$(jq -r '.invocation_digest' "$example_dir/meta.json")" ]]
 }

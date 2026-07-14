@@ -201,6 +201,7 @@ _check_artifact_files_json() {
 
   jq -nc \
     --arg meta "${run_dir}/meta.json" \
+    --arg invocation "${run_dir}/invocation.json" \
     --arg scan_metadata "${run_dir}/scan_metadata.json" \
     --arg project_context "${run_dir}/project_context.md" \
     --arg development_plan "${run_dir}/development_plan.md" \
@@ -225,6 +226,7 @@ _check_artifact_files_json() {
     --arg adapter_output "${run_dir}/adapter-output.json" \
     '{
       meta: $meta,
+      invocation: $invocation,
       scan_metadata: $scan_metadata,
       project_context: $project_context,
       development_plan: $development_plan,
@@ -299,6 +301,7 @@ _check_artifact_hashes_json() {
     fi
   done <<'EOF'
 meta	meta.json
+invocation	invocation.json
 scan_metadata	scan_metadata.json
 project_context	project_context.md
 development_plan	development_plan.md
@@ -874,6 +877,27 @@ _check_meta_failure_issue() {
   printf '%s\n' "$issues_json"
 }
 
+_check_invocation_issue() {
+  local run_id="$1" issues_json="$2" run_dir="${RUNS_DIR}/${1}" invocation_file issue_json
+
+  invocation_file="$run_dir/invocation.json"
+  if _run_invocation_json "$run_dir" >/dev/null 2>&1; then
+    printf '%s\n' "$issues_json"
+    return 0
+  fi
+  issue_json="$(_check_issue_json \
+    run error invalid_invocation_metadata \
+    "Run ${run_id} is missing its original concept, source inputs, or assumption setting." \
+    "Lumber-hack cannot safely reproduce the original command or decide how assessment questions were handled." \
+    "Start a fresh run with the original concept and any --scan, --spec, and --assume inputs. The existing run remains preserved as evidence." \
+    "Inspect ${run_dir} only for reference. Ask the operator for the original concept and source inputs, then start a new lumberhack run. Do not invent missing inputs or edit invocation.json." \
+    "lumberhack run" \
+    false \
+    "$invocation_file" \
+    '[]')"
+  _check_append_json "$issues_json" "$issue_json"
+}
+
 _check_next_steps_json() {
   local run_id="$1"
   local status="$2"
@@ -1007,6 +1031,7 @@ _check_report_json() {
   issues_json='[]'
 
   issues_json="$(_check_meta_failure_issue "$run_id" "$status" "$issues_json")"
+  issues_json="$(_check_invocation_issue "$run_id" "$issues_json")"
   case "$status" in
     invalid_meta|missing_meta) ;;
     *) issues_json="$(_check_status_contract_issues "$run_id" "$status" "$issues_json")" ;;

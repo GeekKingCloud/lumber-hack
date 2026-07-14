@@ -724,8 +724,23 @@ create_run_fixture() {
   local run_id="$1"
   mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}"
   cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/meta.json" <<EOF
-{"run_id": "${run_id}", "timestamp": "2024-01-01T00:00:00Z"}
+{"run_id": "${run_id}", "timestamp": "2024-01-01T00:00:00Z", "concept": "Fixture concept"}
 EOF
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/invocation.json" <<'EOF'
+{"schema_version":"1","concept":"Fixture concept","scan_sources":[],"spec_sources":[],"assume":false}
+EOF
+  local invocation_digest
+  invocation_digest="$(git hash-object "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/invocation.json")"
+  jq --arg digest "$invocation_digest" '.invocation_digest = $digest' \
+    "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/meta.json" > "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/meta.tmp"
+  mv "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/meta.tmp" "$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}/meta.json"
+}
+
+sync_run_invocation_digest() {
+  local run_dir="$1" invocation_digest
+  invocation_digest="$(git hash-object "$run_dir/invocation.json")"
+  jq --arg digest "$invocation_digest" '.invocation_digest = $digest' "$run_dir/meta.json" > "$run_dir/meta.tmp"
+  mv "$run_dir/meta.tmp" "$run_dir/meta.json"
 }
 
 create_dispatch_wrapper() {

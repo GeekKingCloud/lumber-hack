@@ -156,7 +156,9 @@ _run_lock_dir() {
 }
 
 _run_lock_validate_paths() {
-  local run_dir="$1" lock_dir="${run_dir}/.lock" lock_file="${lock_dir}/owner"
+  local run_dir="$1"
+  local lock_dir="${run_dir}/.lock"
+  local lock_file="${lock_dir}/owner"
   local run_real="" lock_real="" parent_real=""
 
   _runs_validate_run_write_target "$run_dir"
@@ -387,7 +389,79 @@ _acquire_run_lock() {
 # ── Run Setup ─────────────────────────────────────────────────────────────────
 # Create run directory structure and metadata
 # Sets RUN_ID and RUN_DIR environment variables
+_run_invocation_validate_json() {
+  jq -e '
+    type == "object"
+    and .schema_version == "1"
+    and (.concept | type == "string")
+    and (.scan_sources | type == "array" and all(.[]; type == "string" and test("[^[:space:]]")))
+    and (.spec_sources | type == "array" and all(.[]; type == "string" and test("[^[:space:]]")))
+    and (.assume | type == "boolean")
+  ' >/dev/null 2>&1
+}
+
+_run_invocation_validate_resumable_json() {
+  jq -e '
+    type == "object"
+    and .schema_version == "1"
+    and (.concept | type == "string" and test("[^[:space:]]"))
+    and (.scan_sources | type == "array" and all(.[]; type == "string" and test("[^[:space:]]")))
+    and (.spec_sources | type == "array" and all(.[]; type == "string" and test("[^[:space:]]")))
+    and (.assume | type == "boolean")
+  ' >/dev/null 2>&1
+}
+
+_run_invocation_json() {
+  local run_dir="$1"
+  local invocation_file="$run_dir/invocation.json"
+  local meta_file="$run_dir/meta.json" expected_digest="" actual_digest=""
+
+  [[ -f "$invocation_file" && ! -L "$invocation_file" ]] || return 1
+  [[ -f "$meta_file" && ! -L "$meta_file" ]] || return 1
+  jq -e '.' "$invocation_file" 2>/dev/null | _run_invocation_validate_resumable_json || return 1
+  expected_digest="$(jq -r '.invocation_digest // empty' "$meta_file" 2>/dev/null)"
+  [[ "$expected_digest" =~ ^[0-9a-f]{40}$ ]] || return 1
+  actual_digest="$(git hash-object -- "$invocation_file" 2>/dev/null)" || return 1
+  [[ "$actual_digest" == "$expected_digest" ]] || return 1
+  jq -c '.' "$invocation_file"
+}
+
+_run_record_invocation_json() {
+  local run_dir="$1" invocation_json="$2" meta_file="$1/meta.json" invocation_file="$1/invocation.json"
+  local tmp="" invocation_tmp="" invocation_digest="" existing_json=""
+
+  printf '%s\n' "$invocation_json" | _run_invocation_validate_json || _error "Run invocation metadata is invalid."
+  [[ -f "$meta_file" && ! -L "$meta_file" ]] || _error "Run metadata is unavailable while recording invocation settings."
+  [[ ! -L "$invocation_file" ]] || _error "Run invocation path is unsafe."
+  if [[ -f "$invocation_file" ]]; then
+    existing_json="$(jq -c '.' "$invocation_file" 2>/dev/null)" || _error "Existing run invocation metadata is invalid."
+    if [[ "$existing_json" != "$(printf '%s\n' "$invocation_json" | jq -c '.')" ]]; then
+      jq -en --argjson old "$existing_json" --argjson new "$invocation_json" '
+        ($old | del(.spec_sources)) == ($new | del(.spec_sources))
+        and ($old.spec_sources | length) == 0
+        and ($new.spec_sources | length) > 0
+      ' >/dev/null || _error "Run invocation settings are immutable after capture."
+    else
+      _run_invocation_json "$run_dir" >/dev/null \
+        || _error "Existing run invocation metadata does not match its recorded digest."
+      return 0
+    fi
+  fi
+  invocation_tmp="$(mktemp "$run_dir/.invocation.XXXXXX")"
+  printf '%s\n' "$invocation_json" | jq '.' > "$invocation_tmp" \
+    || { rm -f "$invocation_tmp"; _error "Run invocation metadata could not be written."; }
+  invocation_digest="$(git hash-object -- "$invocation_tmp")" \
+    || { rm -f "$invocation_tmp"; _error "Run invocation metadata could not be hashed."; }
+  mv "$invocation_tmp" "$invocation_file"
+  tmp="$(mktemp "$run_dir/.meta.XXXXXX")"
+  jq --argjson invocation "$invocation_json" --arg digest "$invocation_digest" \
+    '.concept = $invocation.concept | .invocation_digest = $digest' "$meta_file" > "$tmp" \
+    || { rm -f "$tmp"; _error "Run invocation metadata could not be recorded."; }
+  mv "$tmp" "$meta_file"
+}
+
 _setup_run() {
+  local invocation_json="${LUMBERHACK_INVOCATION_JSON:-}"
   RUN_ID="$(_generate_run_id)"
   RUN_DIR="${LH_DIR}/runs/${RUN_ID}"
 
@@ -395,15 +469,18 @@ _setup_run() {
   mkdir "${RUN_DIR}" || _error "Run ${RUN_ID} could not be allocated safely"
   _runs_validate_run_write_target "$RUN_DIR"
   
-  # Create initial meta.json with metadata
-  cat > "${RUN_DIR}/meta.json" <<EOF
-{
-  "run_id": "${RUN_ID}",
-  "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "concept": null,
-  "git_hash": "$(git rev-parse HEAD 2>/dev/null || echo 'null')"
-}
-EOF
+  if [[ -z "$invocation_json" ]]; then
+    invocation_json='{"schema_version":"1","concept":"","scan_sources":[],"spec_sources":[],"assume":false}'
+  fi
+  printf '%s\n' "$invocation_json" | _run_invocation_validate_json || _error "Run invocation metadata is invalid."
+  jq -n \
+    --arg run_id "$RUN_ID" \
+    --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --arg git_hash "$(git rev-parse HEAD 2>/dev/null || printf 'null')" \
+    --argjson invocation "$invocation_json" \
+    '{run_id:$run_id,timestamp:$timestamp,concept:$invocation.concept,git_hash:$git_hash}' \
+    > "${RUN_DIR}/meta.json"
+  _run_record_invocation_json "$RUN_DIR" "$invocation_json"
   
   # Export for use by caller
   export RUN_ID
@@ -425,8 +502,6 @@ _setup_greenfield_run() {
   local concept="${1:-}"
   local findings=""
   local tmp=""
-
-  _setup_run
 
   findings='### Repo Classification
 

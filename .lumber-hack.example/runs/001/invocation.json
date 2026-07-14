@@ -1,0 +1,11 @@
+{
+  "schema_version": "1",
+  "concept": "Build TrackShift, a Windows executable that lets a user open a video file, inspect its separate audio tracks, place control points on a timeline to adjust volume for selected portions of those tracks, preview the result, and export a corrected video.",
+  "scan_sources": [
+    "docs/current-state-notes.md"
+  ],
+  "spec_sources": [
+    "docs/target-workflow.md"
+  ],
+  "assume": false
+}

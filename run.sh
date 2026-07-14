@@ -8,8 +8,8 @@
 # Aliases: hew, execute
 #
 # Options:
-#   --scan <source>    Add local current-state source material for scan; repeat for multiple sources
-#   --spec <source>    Add local future-state source material for assess; repeat for multiple sources
+#   --scan <SOURCE>    Add local current-state source material for scan; repeat for multiple sources
+#   --spec <SOURCE>    Add local future-state source material for assess; repeat for multiple sources
 #   --assume           Let assess auto-answer its own questions with a coding agent
 #
 # Options (Output):
@@ -473,7 +473,7 @@ _run_answer_assessment_interactive() {
       if [[ "$after_unanswered" -gt 0 && "$assessment_state" == "questions_generated" && ( "$after_answered" -gt "$before_answered" || "$after_unanswered" -lt "$before_unanswered" ) ]]; then
         continue
       fi
-      _outf '  Assessment answering paused. Next: lumberhack resume, or lumberhack resume --assume\n\n'
+      _outf '  Assessment answering paused. Next: lumberhack resume\n\n'
       return 0
     fi
   done
@@ -490,6 +490,8 @@ json=0
 quiet=0
 scan_source_inputs=()
 assess_source_inputs=()
+scan_sources_from_cli=0
+spec_sources_from_cli=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -509,10 +511,12 @@ while [[ $# -gt 0 ]]; do
     --scan)
       [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
       scan_source_inputs+=("$2")
+      scan_sources_from_cli=1
       shift 2 ;;
     --spec)
       [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
       assess_source_inputs+=("$2")
+      spec_sources_from_cli=1
       shift 2 ;;
     --assume)
       assume_mode=1
@@ -565,6 +569,19 @@ if [[ -n "$internal_target_run" ]]; then
 fi
 
 concept="${concept_parts[*]:-}"
+
+if [[ -n "$internal_target_run" ]]; then
+  invocation_run_id="$run_selector"
+  [[ "$invocation_run_id" == "latest" ]] && invocation_run_id="$(_latest_existing_run_id)"
+  invocation_run_dir="${RUNS_DIR}/${invocation_run_id}"
+  invocation_json="$(_run_invocation_json "$invocation_run_dir")" \
+    || _error "Run ${invocation_run_id} is missing valid invocation metadata and cannot be resumed or retried safely."
+  concept="$(printf '%s\n' "$invocation_json" | jq -r '.concept')"
+  mapfile -t scan_source_inputs < <(printf '%s\n' "$invocation_json" | jq -r '.scan_sources[]')
+  mapfile -t assess_source_inputs < <(printf '%s\n' "$invocation_json" | jq -r '.spec_sources[]')
+  [[ "$(printf '%s\n' "$invocation_json" | jq -r '.assume')" == "true" ]] && assume_mode=1 || assume_mode=0
+fi
+
 executed_steps=()
 skipped_steps=()
 pipeline_status="pipeline_complete"
@@ -591,11 +608,11 @@ elif [[ -n "$run_selector" ]]; then
     concept=$(_jq_text '.concept // empty' "${LH_DIR}/runs/${run_selector}/meta.json" 2>/dev/null || true)
 fi
 
-if [[ "${#scan_source_inputs[@]}" -gt 0 && ( -n "$run_selector" || "${SKIP_MAP[scan]:-0}" == "1" ) ]]; then
+if [[ "$scan_sources_from_cli" == "1" && ( -n "$run_selector" || "${SKIP_MAP[scan]:-0}" == "1" ) ]]; then
   _error "--scan can only be used when run will execute scan"
 fi
 
-if [[ "${#assess_source_inputs[@]}" -gt 0 && "${SKIP_MAP[assess]:-0}" == "1" ]]; then
+if [[ "$spec_sources_from_cli" == "1" && "${SKIP_MAP[assess]:-0}" == "1" ]]; then
   _error "--spec can only be used when run will execute assess"
 fi
 
@@ -644,8 +661,28 @@ fi
 
 _acquire_project_command_lock "run"
 
+scan_sources_json="$(if [[ "${#scan_source_inputs[@]}" -gt 0 ]]; then printf '%s\n' "${scan_source_inputs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))'; else printf '[]'; fi)"
+spec_sources_json="$(if [[ "${#assess_source_inputs[@]}" -gt 0 ]]; then printf '%s\n' "${assess_source_inputs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))'; else printf '[]'; fi)"
+LUMBERHACK_INVOCATION_JSON="$(jq -nc \
+  --arg concept "$concept" \
+  --argjson scan_sources "$scan_sources_json" \
+  --argjson spec_sources "$spec_sources_json" \
+  --argjson assume "$([[ "$assume_mode" == "1" ]] && printf true || printf false)" \
+  '{schema_version:"1",concept:$concept,scan_sources:$scan_sources,spec_sources:$spec_sources,assume:$assume}')"
+export LUMBERHACK_INVOCATION_JSON
+
+if [[ -z "$run_selector" ]]; then
+  _setup_run
+  # The parent project lock owns lifecycle sequencing. Child stage commands
+  # acquire the run lock themselves, so do not strand preallocated fresh runs.
+  _release_run_lock
+fi
+
 if [[ -n "$run_selector" && "$internal_start_stage" == "scan" ]]; then
   scan_args=(--lumberhack-internal-target-run "$run_selector")
+  for source_path in "${scan_source_inputs[@]}"; do
+    scan_args+=(--from "$source_path")
+  done
   _run_stage_start "scan"
   if ! _pipeline_stage_cmd "scan" "${scan_args[@]}"; then
     _error "Scan failed. See ${_PIPELINE_LAST_STAGE_LOG:-.lumber-hack/runs/${run_selector}/logs/scan.log}"
@@ -664,7 +701,7 @@ else
   elif _run_is_skipped scan; then
     _use_run latest
   else
-    scan_args=()
+    scan_args=(--lumberhack-internal-target-run "$RUN_ID")
     for source_path in "${scan_source_inputs[@]}"; do
       scan_args+=(--from "$source_path")
     done
@@ -688,11 +725,26 @@ if [[ -n "${concept//[[:space:]]/}" && -f "${RUN_DIR}/meta.json" ]]; then
   jq --arg concept "$concept" '.concept = $concept' "${RUN_DIR}/meta.json" > "$concept_meta_tmp" && mv "$concept_meta_tmp" "${RUN_DIR}/meta.json"
 fi
 
-if [[ "${#assess_source_inputs[@]}" -gt 0 ]]; then
+reuse_recorded_spec_snapshot=0
+if [[ -n "$internal_target_run" && -f "${RUN_DIR}/spec/source_context.md" && "$(_run_assess_source_material_status)" == "complete" ]]; then
+  reuse_recorded_spec_snapshot=1
+fi
+
+if [[ "$reuse_recorded_spec_snapshot" != "1" && "${#assess_source_inputs[@]}" -gt 0 ]]; then
   _run_mark_assess_source_material_complete "${#assess_source_inputs[@]}"
 elif [[ "$run_is_interactive" == "1" && "$(_run_assess_source_material_status)" != "complete" ]]; then
   _run_collect_assess_sources_interactive
 fi
+
+scan_sources_json="$(if [[ "${#scan_source_inputs[@]}" -gt 0 ]]; then printf '%s\n' "${scan_source_inputs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))'; else printf '[]'; fi)"
+spec_sources_json="$(if [[ "${#assess_source_inputs[@]}" -gt 0 ]]; then printf '%s\n' "${assess_source_inputs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))'; else printf '[]'; fi)"
+LUMBERHACK_INVOCATION_JSON="$(jq -nc \
+  --arg concept "$concept" \
+  --argjson scan_sources "$scan_sources_json" \
+  --argjson spec_sources "$spec_sources_json" \
+  --argjson assume "$([[ "$assume_mode" == "1" ]] && printf true || printf false)" \
+  '{schema_version:"1",concept:$concept,scan_sources:$scan_sources,spec_sources:$spec_sources,assume:$assume}')"
+_run_record_invocation_json "$RUN_DIR" "$LUMBERHACK_INVOCATION_JSON"
 
 if _run_should_use_existing_stage assess; then
   _run_require_skip_artifact assess
@@ -706,9 +758,11 @@ else
     _run_apply_saved_assessment_answers
     assess_args+=(--answer)
   fi
-  for source_path in "${assess_source_inputs[@]}"; do
-    assess_args+=(--from "$source_path")
-  done
+  if [[ "$reuse_recorded_spec_snapshot" != "1" ]]; then
+    for source_path in "${assess_source_inputs[@]}"; do
+      assess_args+=(--from "$source_path")
+    done
+  fi
   [[ -n "$concept" ]] && assess_args+=("$concept")
   _run_stage_start "assess"
   if ! _pipeline_stage_cmd "assess" "${assess_args[@]}"; then
@@ -753,7 +807,7 @@ if ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
     _outf '  Assessment needs review before downstream planning. Next: lumberhack resume %s\n\n' "$RUN_ID"
   elif [[ "$unanswered" -gt 0 ]]; then
     pipeline_status="assessment_needs_answers"
-    _outf '  Assessment needs %s answer(s). Next: lumberhack resume, or lumberhack resume --assume\n\n' "$unanswered"
+    _outf '  Assessment needs %s answer(s). Next: lumberhack resume\n\n' "$unanswered"
   else
     pipeline_status="assessment_not_ready"
     _outf '  Assessment is not validated yet. Next: lumberhack resume %s\n\n' "$RUN_ID"

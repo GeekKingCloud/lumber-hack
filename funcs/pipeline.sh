@@ -494,7 +494,7 @@ _pipeline_require_delegate_inputs() {
     local unanswered
     unanswered=$(_assessment_unanswered_count "$assessment_file")
     if [[ "$unanswered" -gt 0 ]]; then
-      printf 'Hint: run "lumberhack resume" interactively or "lumberhack resume --assume"\n' >&2
+      printf 'Hint: run "lumberhack resume" interactively. To change assumption mode, start a fresh run with "lumberhack run --assume".\n' >&2
       _error "Cannot delegate: $unanswered questions unanswered in development_plan.md"
     fi
     _error "Assessment is not ready for delegation. Continue with: lumberhack resume ${RUN_ID}"
@@ -554,7 +554,7 @@ _pipeline_next_steps() {
   local run_dir="$2"
 
   if [[ "$pipeline_status" == "assessment_needs_answers" ]]; then
-    printf 'Answer questions with lumberhack resume, or use lumberhack resume --assume'
+    printf 'Answer questions with lumberhack resume; start a fresh run with --assume to change answer mode'
   elif [[ "$pipeline_status" == "assessment_budget_reached" ]]; then
     printf 'Review saved questions, then run lumberhack resume %s' "${RUN_ID}"
   elif [[ "$pipeline_status" == "assessment_not_ready" ]]; then
