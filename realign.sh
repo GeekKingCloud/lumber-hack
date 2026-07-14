@@ -8,7 +8,7 @@
 #   --run <id|latest>   Use a specific run instead of the latest run
 #
 # Options (Output):
-#   --json              Output in JSON format
+#   --json|-j           Output in JSON format
 #   --quiet|-q          Suppress human-readable output
 #   --help|-h           Show internal stage usage and exit
 
@@ -24,11 +24,9 @@ quiet=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
-    --json)
+    --json|-j)
       json=1
       shift ;;
-    -j)
-      _error "unknown option for realign: $1" ;;
     --quiet|-q)
       quiet=1
       shift ;;

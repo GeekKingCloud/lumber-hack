@@ -9,7 +9,7 @@
 #   --form <path>      Alias for --from
 #
 # Options (Output):
-#   --json             Output JSON format
+#   --json|-j          Output JSON format
 #   --quiet|-q         Suppress human-readable output
 #   --help|-h          Show internal stage usage and exit
 
@@ -28,7 +28,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h)          _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
     --quiet|-q)         quiet=1; shift ;;
-    --json)             json=1; shift ;;
+    --json|-j)          json=1; shift ;;
     --from|--form)
       [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
       context_source_inputs+=("$2")
@@ -37,7 +37,6 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 && "${2:-}" != --* ]] || _error "missing internal scan target run"
       internal_target_run="$2"
       shift 2 ;;
-    -j)                 _error "unknown option for scan: $1" ;;
     --deep)             _error "unknown option for scan: $1" ;;
     -*)                 _error "unknown option for scan: $1" ;;
     *)                  _error "scan does not accept a concept. Start a fresh lifecycle with: lumberhack run \"Build X\"" ;;

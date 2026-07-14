@@ -7,12 +7,10 @@
 # Aliases: redouble, unpause
 #
 # Options:
-#   --fix              Always run `lumberhack check --fix` before resuming
-#   --no-fix           Do not reconstruct missing or malformed metadata
 #   --assume           Let assess auto-answer its own questions during resume
 #
 # Options (Output):
-#   --json             Emit the resumed `run` command's machine-readable output
+#   --json|-j          Emit the resumed `run` command's machine-readable output
 #   --quiet|-q         Suppress human-readable output
 #   --help|-h          Show resume usage help and exit
 
@@ -73,26 +71,17 @@ _resume_cancel_recorded_work() {
 json=0
 quiet=0
 assume=0
-fix_mode="auto"
 run_requested="latest"
 run_selector_seen=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --fix)
-      fix_mode="always"
-      shift ;;
-    --no-fix)
-      fix_mode="never"
-      shift ;;
     --assume)
       assume=1
       shift ;;
-    --json)
+    --json|-j)
       json=1
       shift ;;
-    -j)
-      _error "unknown option for resume: $1" ;;
     --quiet|-q)
       quiet=1
       shift ;;
@@ -142,10 +131,10 @@ CHECK_REPORT_JSON="$(_check_report_json "$RUN_ID")"
 repair_output_file="${RUN_DIR}/resume-check-fix.json"
 _run_retry_require_path_within_run "$RUN_DIR" "$repair_output_file" || _error "Resume repair report resolves outside run ${RUN_ID}"
 
-if [[ "$fix_mode" == "always" ]] || { [[ "$fix_mode" == "auto" ]] && _resume_report_needs_auto_fix "$CHECK_REPORT_JSON"; }; then
+if _resume_report_needs_auto_fix "$CHECK_REPORT_JSON"; then
   _outf '  Repairing run %s with check --fix before resume\n' "$RUN_ID"
   _resume_run_check_fix "$RUN_ID" "$repair_output_file"
-elif [[ "$fix_mode" == "auto" ]]; then
+else
   _outf '  Preflight found no clear artifact corruption for run %s\n' "$RUN_ID"
 fi
 

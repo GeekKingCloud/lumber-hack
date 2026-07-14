@@ -2,7 +2,7 @@
 # clean.sh - Archive inactive lumber-hack runs
 #
 # Usage:
-#   lumberhack clean [--completed] [--keep SELECTOR...] [--dangerous] [--json] [--quiet|-q]
+#   lumberhack clean [--completed] [--keep SELECTOR...] [--dangerous] [--json|-j] [--quiet|-q]
 #
 # Aliases: mulch, sweep
 #
@@ -10,7 +10,7 @@
 #   --completed  Include conservatively completed runs as cleanup candidates
 #   --keep       Keep repeated, comma-separated, or space-separated run selectors
 #   --dangerous  Archive selected candidates without interactive prompts
-#   --json       Output one machine-readable summary object
+#   --json|-j    Output one machine-readable summary object
 #   --quiet|-q   Suppress human-readable output
 #   --help|-h    Show clean usage help and exit
 
@@ -30,8 +30,7 @@ while [[ $# -gt 0 ]]; do
     --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
     --completed) include_completed=1; shift ;;
     --dangerous) dangerous=1; shift ;;
-    --json) json=1; shift ;;
-    -j) _error "unknown option for clean: $1" ;;
+    --json|-j) json=1; shift ;;
     --quiet|-q) quiet=1; shift ;;
     --keep)
       shift

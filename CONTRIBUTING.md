@@ -54,7 +54,7 @@ Follow the existing shell style:
 - Use `set -euo pipefail`
 - Quote shell expansions unless word splitting is intentional
 - Keep human output ASCII-framed and column-aligned
-- Keep machine-readable output behind command-local `--json`
+- Keep machine-readable output behind command-local `--json|-j`
 - Keep project config parsing inert; do not source project-owned config files
 - Keep file operations scoped to `.lumber-hack/` unless the script is an installer or updater
 - Keep adapter-specific behavior inside adapter folders

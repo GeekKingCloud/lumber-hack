@@ -14,7 +14,7 @@
 #
 # Usage:
 #   run        | hew        | execute    — Guided full pipeline through apply
-#   resume     | redouble   | unpause    — Repair clear corruption, then resume a run
+#   resume     | redouble   | unpause    — Reconstruct bounded metadata, then resume a run
 #   retry      | salvage    | stim       — Create a new run from validated planning lineage
 #   clean      | mulch      | sweep      — Archive inactive runs without changing tickets
 #   check      | inspect    | ping       — Report run status, issues, and next steps
@@ -70,7 +70,7 @@ _show_help() {
   printf 'Commands:\n'
   printf '  init       | plant      | boot       — Initialise .lumber-hack/ in current directory\n'
   printf '  run        | hew        | execute    — Guided full pipeline through apply\n'
-  printf '  resume     | redouble   | unpause    — Repair clear corruption, then resume a run\n'
+  printf '  resume     | redouble   | unpause    — Reconstruct bounded metadata, then resume a run\n'
   printf '  retry      | salvage    | stim       — Create a new run from validated planning lineage\n'
   printf '  clean      | mulch      | sweep      — Archive inactive runs without changing tickets\n'
   printf '  check      | inspect    | ping       — Report run status, issues, and next steps\n'
@@ -112,7 +112,7 @@ _show_menu() {
   printf '\n'
   printf '  0) init        | plant     | boot       — Initialise .lumber-hack/ in current directory\n'
   printf '  1) run         | hew       | execute    — Guided full pipeline through apply\n'
-  printf '  2) resume      | redouble  | unpause    — Repair clear corruption, then resume a run\n'
+  printf '  2) resume      | redouble  | unpause    — Reconstruct bounded metadata, then resume a run\n'
   printf '  3) retry       | salvage   | stim       — Create a new run from validated planning lineage\n'
   printf '  4) clean       | mulch     | sweep      — Archive inactive runs without changing tickets\n'
   printf '  5) check       | inspect   | ping       — Report run status, issues, and next steps\n'

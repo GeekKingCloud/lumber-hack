@@ -88,7 +88,7 @@ seed_ticket_complete_run() {
 {"answers":{"1":{"question":"Which desktop runtime path should the MVP optimize first for the TrackShift editing flow?","answer":"Use the simplest Windows-local desktop runtime first."}}}
 JSON
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" latest --no-fix --quiet --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" latest --quiet --json
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.status')" = assessment_needs_answers ]
   grep -q '^\*\*Answer\*\*: Use the simplest Windows-local desktop runtime first\.$' .lumber-hack/runs/001/development_plan.md
@@ -100,7 +100,7 @@ JSON
   [ "$status" -eq 0 ]
   printf '{not-json\n' > .lumber-hack/runs/001/answers.json
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" latest --no-fix --quiet --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" latest --quiet --json
   [ "$status" -ne 0 ]
   [[ "$output" == *"answers.json is not valid assessment answer JSON"* ]]
 }
@@ -115,12 +115,26 @@ JSON
 @test "run routes current-state and future-state source paths to their stages" {
   mkdir -p docs designs
   printf '# Current Architecture\n' > docs/current.md
+  printf '# Current Constraints\n' > docs/constraints.md
   printf '# Target UX\n' > designs/target.md
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/run.sh" --quiet --json --scan-from docs --assess-from designs "Build sourced app"
+  printf '# Target Operations\n' > designs/operations.md
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/run.sh" --quiet -j \
+    --scan docs/current.md --scan docs/constraints.md \
+    --spec designs/target.md --spec designs/operations.md \
+    "Build sourced app"
   [ "$status" -eq 0 ]
-  jq -e 'length == 1' .lumber-hack/runs/001/project-context/references.json >/dev/null
-  jq -e 'map(select(.summary == "Test future-state material")) | length == 1' .lumber-hack/runs/001/spec/references.json >/dev/null
+  jq -e 'length == 2' .lumber-hack/runs/001/project-context/references.json >/dev/null
+  jq -e 'map(select(.summary == "Test future-state material")) | length == 2' .lumber-hack/runs/001/spec/references.json >/dev/null
   grep -q 'Future-State Source Material' .lumber-hack/runs/001/spec/source_context.md
+}
+
+@test "run rejects removed source flag names" {
+  for option in --scan-from --assess-from; do
+    run bash "$LUMBERHACK_DIR/run.sh" "$option" docs "Build sourced app"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"unknown option for run: $option"* ]]
+  done
+  [ -z "$(find .lumber-hack/runs -mindepth 1 -maxdepth 1 -type d 2>/dev/null)" ]
 }
 
 @test "run stops at assessment budget and decision boundaries" {
@@ -141,7 +155,7 @@ JSON
   printf '[{"discipline":"Architecture","slice":"Bootstrap Windows Desktop Shell","context":"Existing coverage."}]\n' > .lumber-hack/runs/001/slices.json
   printf '[{"discipline":"Architecture","slice":"Bootstrap Windows Desktop Shell","flags":[]}]\n' > .lumber-hack/runs/001/slice-flags.json
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
   [ "$status" -eq 0 ]
   jq -e '[.[] | select(.discipline == "Architecture")] | length == 1' .lumber-hack/runs/001/slices.json >/dev/null
 }
@@ -150,7 +164,7 @@ JSON
   seed_ready_run
   checksum="$(sha256sum .lumber-hack/runs/001/development_plan.md | awk '{print $1}')"
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
   [ "$status" -eq 0 ]
   [ "$(sha256sum .lumber-hack/runs/001/development_plan.md | awk '{print $1}')" = "$checksum" ]
   [ "$(printf '%s\n' "$output" | jq -r '.skipped_steps | index("assess") != null')" = true ]
@@ -162,7 +176,7 @@ JSON
   mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
   printf '[{"discipline":"Architecture","context":"Stale output"}]\n' > .lumber-hack/runs/001/disciplines.json
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.executed_steps[0]')" = delegate ]
   ! grep -q 'Stale output' .lumber-hack/runs/001/disciplines.json
@@ -171,14 +185,14 @@ JSON
 @test "resume reruns realign and apply when completion metadata is absent" {
   seed_ticket_complete_run
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" .lumber-hack/runs/001/tickets.json
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.executed_steps | join(",")')" = realign,apply ]
 
   rm -f .lumber-hack/runs/001/apply-attempt.json .lumber-hack/runs/001/apply-receipt.json
   jq '.status="realign_complete" | .realign={status:"completed"} | del(.apply)' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
   mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --no-fix --quiet --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.executed_steps | join(",")')" = apply ]
 }

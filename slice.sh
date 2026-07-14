@@ -9,7 +9,7 @@
 #   --discipline <name> Process only the matching discipline and append results
 #
 # Options (Output):
-#   --json              Output in JSON format
+#   --json|-j           Output in JSON format
 #   --quiet|-q          Suppress human-readable output
 #   --help|-h           Show internal stage usage and exit
 
@@ -86,11 +86,9 @@ while [[ $# -gt 0 ]]; do
     --quiet|-q)
       quiet=1
       shift ;;
-    --json)
+    --json|-j)
       json=1
       shift ;;
-    -j)
-      _error "unknown option for slice: $1" ;;
     -*)
       _error "unknown option for slice: $1" ;;
     *)

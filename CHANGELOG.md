@@ -15,6 +15,9 @@
 - Made cleanup archival portable across Linux and macOS, and taught `cancel` to recover abandoned ownerless project-lock reservations safely.
 - Hardened `check` with deterministic diagnosis independent of coding-agent report availability, redacted report-agent failures, stage-owned semantic recovery, fail-closed apply evidence identity, link-free run/report paths, structured lock contention, identity-bound numbered reports, and project-locked metadata-only repair with truthful before/after/remaining state.
 - Hardened adapter and lifecycle boundaries with canonical link-free adapter slugs, exact imported-count receipts, complete inherited retry evidence, token-bound project-lock adoption, stable process and record identities for cancellation, terminal control sanitization, and preserved malformed metadata before bounded repair.
+- Replaced public `run --scan-from` / `--assess-from` with repeatable `--scan SOURCE` / `--spec SOURCE`, with no compatibility aliases.
+- Removed `resume --fix` / `--no-fix`; resume now performs bounded deterministic metadata reconstruction automatically when needed, while explicit repair remains `check --fix`.
+- Added the Atoshell-style `-j` alias everywhere command-local `--json` is supported.
 
 ## [0.9.0] - 2026-06-22
 

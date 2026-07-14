@@ -79,7 +79,7 @@ create_completed_run_fixture() {
   create_completed_run_fixture 002
   printf '[{"title":"preserved"}]\n' > .lumber-hack/runs/001/tickets.json
 
-  run bash "$LUMBERHACK_DIR/lumber-hack.sh" clean --dangerous --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" clean --dangerous -j
 
   [ "$status" -eq 0 ]
   [ "$(jq -r '.status' <<< "$output")" = "cleaned" ]

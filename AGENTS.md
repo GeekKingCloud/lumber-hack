@@ -32,12 +32,13 @@ Use canonical command names in automation. The human-facing alias inventory live
 ## CLI Contract
 
 - `--quiet|-q` is the only global dispatcher flag.
-- `--json` is command-local and follows JSON-capable workflow commands.
-- Leading `lumberhack --json COMMAND` and `-j` are unsupported.
+- `--json|-j` is command-local and follows JSON-capable workflow commands.
+- Leading `lumberhack --json COMMAND` and `lumberhack -j COMMAND` are unsupported.
 - `lumberhack run` starts a fresh full pipeline and never selects an existing run.
-- `lumberhack resume [ID|latest] [--fix|--no-fix] [--assume] [--json] [--quiet|-q]` resumes an existing pipeline after recorded-work and bounded metadata preflight.
-- `lumberhack retry [ID|latest] [--assume] [--json] [--quiet|-q]` allocates a new monotonic run, copies only validated planning lineage, and continues at the first incomplete point.
-- `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run. Deterministic diagnosis is always available; without `--fix` it is report-only.
+- `lumberhack run [--scan SOURCE...] [--spec SOURCE...] [--assume] [--json|-j] [--quiet|-q] [CONCEPT]` accepts repeatable current-state and future-state source inputs.
+- `lumberhack resume [ID|latest] [--assume] [--json|-j] [--quiet|-q]` resumes an existing pipeline after recorded-work preflight and automatically performs bounded deterministic metadata reconstruction when needed.
+- `lumberhack retry [ID|latest] [--assume] [--json|-j] [--quiet|-q]` allocates a new monotonic run, copies only validated planning lineage, and continues at the first incomplete point.
+- `lumberhack check [ID|latest] [--fix] [--json|-j] [--quiet|-q]` defaults to the latest active run. Deterministic diagnosis is always available; without `--fix` it is report-only.
 - `clean` archives inactive runs and never invokes adapters, stops processes, or changes tickets.
 - `cancel` stops only registered project work and clears stale runtime records. It does not archive runs or change ticket state.
 - Hidden lumber-hack environment controls are unsupported. Behavior belongs in explicit CLI arguments or `.lumber-hack/config.env`.
@@ -62,7 +63,7 @@ lumberhack clean
 
 `run` asks for current-state source material, the product concept, optional future-state material, and unresolved assessment decisions. Entering `skip` for an assessment question records a deliberate unanswered state; it does not skip a pipeline stage.
 
-`resume` is the normal recovery path for incomplete planning or orchestration. It performs recorded-work cancellation preflight, can deterministically reconstruct missing or malformed lifecycle metadata, and resumes unresolved assessment questions or failed semantic stages before continuing.
+`resume` is the normal recovery path for incomplete planning or orchestration. It performs recorded-work cancellation preflight, deterministically reconstructs missing or malformed lifecycle metadata when needed, and resumes unresolved assessment questions or failed semantic stages before continuing. Explicit deterministic metadata repair remains `check --fix`.
 
 `retry` is the immutable-lineage recovery path. It leaves the selected source run untouched, rejects live or ambiguous apply state, and starts a separate run from the validated contiguous prefix.
 
@@ -95,9 +96,12 @@ Normal output should remain concise. Use `VERBOSE_OUTPUT=true` only for diagnost
 
 ## Verification
 
+- Run static checks plus the smallest test file or exact `--filter` that directly covers the behavior changed.
+- Do not run unrelated test files or the full local suite by default. GitHub Actions owns full-suite coverage.
+- Broaden local coverage only when a focused failure indicates wider impact, shared test infrastructure changed, or a release check was explicitly requested.
+- Never ignore a focused failure. Fix it and rerun the same focused check before committing.
 - Run Bats from the repository root.
 - On Windows use `bats.cmd` and native Git Bash, not WSL.
-- Start with the smallest relevant unit file or exact `--filter`; do not begin with a giant combined suite.
 - For public-surface changes, verify dispatcher routing, removed-command rejection, package contents, and help output together.
 - If Git Bash fails before startup with `Win32 error 5`, `CreateFileMapping`, or signal-pipe errors, treat it as process isolation first and report the blocked check accurately.
 

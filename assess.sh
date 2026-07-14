@@ -12,7 +12,7 @@
 #   --run <id|latest>  Use a specific run instead of the latest run
 #
 # Options (Output):
-#   --json             Output in JSON format
+#   --json|-j          Output in JSON format
 #   --quiet|-q         Suppress human-readable output
 #   --help|-h          Show internal stage usage and exit
 #
@@ -48,11 +48,9 @@ while [[ $# -gt 0 ]]; do
     --quiet|-q)
       quiet=1
       shift ;;
-    --json)
+    --json|-j)
       json=1
       shift ;;
-    -j)
-      _error "unknown option for assess: $1" ;;
     --run)
       [[ $# -lt 2 ]] && _error "--run requires a value (latest or 3-digit run ID)"
       run_selector="$2"

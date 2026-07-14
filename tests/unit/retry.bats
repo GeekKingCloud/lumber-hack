@@ -76,7 +76,7 @@ seed_completed_receipt_apply() {
   printf stale > .lumber-hack/runs/001/raw.log
   before="$(_run_retry_tree_hash .lumber-hack/runs/001)"
 
-  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/retry.sh" --assume --json
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/retry.sh" --assume -j
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = "005" ]
   [ "$(printf '%s\n' "$output" | jq -r '.source_run_id')" = "001" ]
@@ -104,7 +104,7 @@ seed_completed_receipt_apply() {
 
 @test "retry accepts only its lifecycle selector and output options" {
   seed_scan 001
-  for option in --skip --fix --no-fix --scan-from --assess-from --run -j; do
+  for option in --skip --fix --no-fix --scan --spec --scan-from --assess-from --run; do
     run bash "$LUMBERHACK_DIR/retry.sh" "$option"
     [ "$status" -ne 0 ]
     [[ "$output" == *"unknown option for retry"* ]]

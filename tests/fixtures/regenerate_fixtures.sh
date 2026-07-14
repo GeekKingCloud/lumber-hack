@@ -163,7 +163,7 @@ cat > "$EXAMPLE_RUN_DIR/project-context/references.json" <<'EOF'
   {
     "label": "TrackShift current-state notes",
     "kind": "document",
-    "summary": "Example current-state notes supplied through scan --from so downstream agents can inspect original context.",
+    "summary": "Example current-state notes supplied through run --scan so downstream agents can inspect original context.",
     "source_path": "docs/current-state-notes.md",
     "copied_path": ".lumber-hack/runs/001/project-context/references/current-state-notes.md"
   }
@@ -193,7 +193,7 @@ cat > "$EXAMPLE_RUN_DIR/spec/references.json" <<'EOF'
   {
     "label": "TrackShift target workflow",
     "kind": "document",
-    "summary": "Example future-state workflow notes supplied through assess --from.",
+    "summary": "Example future-state workflow notes supplied through run --spec.",
     "source_path": "docs/target-workflow.md",
     "copied_path": ".lumber-hack/runs/001/spec/references/target-workflow.md"
   }

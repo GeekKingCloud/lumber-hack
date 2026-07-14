@@ -1532,6 +1532,7 @@ _check_run_deterministic_fix_json() {
   target_status="$(printf '%s\n' "$report_json" | jq -r '.validated_prefix_status // empty')"
   if printf '%s\n' "$report_json" | jq -e 'any(.issues[]; .auto_fixable == true and .reason == "invalid_meta")' >/dev/null; then
     backup_file="$(_check_preserve_malformed_meta "$run_id" "$report_dir")" || _error "Could not preserve malformed meta.json before repair"
+    changed_paths="$(jq -nc --argjson current "$changed_paths" --arg path "$backup_file" '$current + [$path]')"
   fi
   fix_draft="$(_check_report_draft_file "$run_id" "$report_dir" fix.md)"
   if printf '%s\n' "$report_json" | jq -e 'any(.issues[]; .auto_fixable == true and .reason == "stale_apply_receipt_metadata")' >/dev/null; then

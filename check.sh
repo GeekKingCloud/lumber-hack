@@ -10,7 +10,7 @@
 #   --fix              Attempt only deterministic auto-fixable issues, then diagnose again
 #
 # Options (Output):
-#   --json             Emit machine-readable output
+#   --json|-j          Emit machine-readable output
 #   --quiet|-q         Suppress human-readable output
 #   --help|-h          Show check usage help and exit
 
@@ -29,11 +29,9 @@ run_selector_seen=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --json)
+    --json|-j)
       json=1
       shift ;;
-    -j)
-      _error "unknown option for check: $1" ;;
     --quiet|-q)
       quiet=1
       shift ;;

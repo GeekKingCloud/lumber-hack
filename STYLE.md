@@ -117,7 +117,7 @@ while [[ $# -gt 0 ]]; do
     --run)
       run_selector="$2"
       shift 2 ;;
-    --json)
+    --json|-j)
       json=1
       shift ;;
   esac
@@ -153,10 +153,10 @@ done
 ### Output and JSON
 
 - Prefer `_outf` for non-error human output so quiet mode works everywhere.
-- Keep machine-readable output behind `--json`.
+- Keep machine-readable output behind command-local `--json|-j`.
 - Keep normal output concise: guided prompts, stage changes, warnings, errors, and summaries. Put attempt chatter and other developer diagnostics behind `VERBOSE_OUTPUT=true`.
 - Spinners and colors must be TTY-only, quiet-aware, and never written to machine-readable JSON stdout.
-- When a command supports `--json`, keep the human output path and JSON output path both tested.
+- When a command supports `--json|-j`, keep the human output path and JSON output path both tested.
 - Do not read hidden lumber-hack behavior from ambient env. CLI behavior comes from explicit args, `.lumber-hack/config.env`, or standard OS runtime environment.
 
 ## Isolation Rules

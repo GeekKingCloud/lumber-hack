@@ -71,11 +71,15 @@ write_registry_record() {
   [ "$(jq -r '.cancelled_count' <<< "$output")" = "0" ]
 }
 
-@test "cancel rejects -j" {
+@test "cancel -j emits the same machine-readable idle result" {
+  rm -rf "$TEST_PROJECT_DIR/.lumber-hack/runtime/processes"
+
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" cancel -j
 
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for cancel: -j"* ]]
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.ok' <<< "$output")" = "true" ]
+  [ "$(jq -r '.status' <<< "$output")" = "idle" ]
+  [ "$(jq -r '.cancelled_count' <<< "$output")" = "0" ]
 }
 
 @test "watchdog helpers register and remove process records on normal completion" {

@@ -33,15 +33,23 @@ assert_internal_stage_rejects() {
 }
 
 @test "command-local flag parser contract" {
-  for command_name in run resume retry check cancel clean update version; do
+  for command_name in update version; do
     assert_rejects "Error: unknown option for ${command_name}: -j" "$command_name" -j
   done
   for command_name in init install uninstall; do
     assert_rejects 'Error: unknown option "-j".' "$command_name" -j
   done
 
+  for command_name in run resume retry check cancel clean; do
+    run bash "$LUMBERHACK_DIR/lumber-hack.sh" "$command_name" -j --help
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Usage:"* ]]
+  done
+
   for command_name in scan assess delegate slice ticket realign apply; do
-    assert_internal_stage_rejects "Error: unknown option for ${command_name}: -j" "$command_name" -j --help
+    run bash "$LUMBERHACK_DIR/${command_name}.sh" -j --help
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"--json|-j"* ]]
   done
 
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet help

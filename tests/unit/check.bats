@@ -200,7 +200,7 @@ JSON
 @test "check json reports issues and next steps" {
   write_checked_run
 
-  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check -j
 
   [ "$status" -eq 0 ]
   [ "$(jq -r '.ok' <<< "$output")" = "true" ]
@@ -488,7 +488,7 @@ EOF
   [ "$(jq -r '.status' <<< "$output")" = "run_created" ]
   [ "$(jq -r '.fix.method' <<< "$output")" = "deterministic_bounded" ]
   backup_file="$(jq -r '.fix.before_report.dir + "/meta.before-repair.json"' <<< "$output")"
-  [ "$(jq -r '.fix.changed_paths == [(.run_dir + "/meta.json")]' <<< "$output")" = "true" ]
+  [ "$(jq -r '. as $root | ($root.fix.changed_paths | length) == 2 and (($root.fix.changed_paths | index($root.run_dir + "/meta.json")) != null) and (($root.fix.changed_paths | index($root.fix.before_report.dir + "/meta.before-repair.json")) != null)' <<< "$output")" = "true" ]
   [ "$(jq -r '. as $root | ($root.fix.changed_paths | index($root.fix.fix_file)) == null' <<< "$output")" = "true" ]
   [[ "$backup_file" == */check_reports/001/meta.before-repair.json ]]
   [ -f "$backup_file" ]

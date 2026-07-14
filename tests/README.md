@@ -83,7 +83,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - Adapter test directories may include a mock CLI so the suite can validate adapter behavior without a real install or external services.
 - Help text and human-facing CLI output should stay aligned with the public dispatcher, including ASCII banner and section formatting.
 - Internal stages and their former aliases must have functional dispatcher-rejection coverage; do not replace that boundary with README-shape assertions.
-- Command-local flag behavior belongs in `tests/unit/cli_flags.bats`: `--json` is only for structured-output workflow commands, and `-j` is rejected everywhere.
+- Command-local flag behavior belongs in `tests/unit/cli_flags.bats`: `--json|-j` is only for structured-output workflow commands, and non-JSON commands reject both forms.
 - Public config boundary coverage belongs in `tests/unit/public_config_boundaries.bats`. Production behavior must not be controlled by ambient `LH_*`, `LUMBERHACK_RUN_ID`, or `LUMBERHACK_DEP_*` values.
 
 ## Unit Test Ownership

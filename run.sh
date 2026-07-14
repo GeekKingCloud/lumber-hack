@@ -3,18 +3,17 @@
 #
 # Usage:
 #   lumberhack run [concept]
-#   lumberhack run --scan-from docs --assess-from designs [concept]
+#   lumberhack run --scan docs --spec designs [concept]
 #
 # Aliases: hew, execute
 #
 # Options:
-#   --scan-from <path> Add local current-state source material for scan; repeat for multiple sources
-#   --assess-from <path>
-#                      Add local future-state source material for assess; repeat for multiple sources
+#   --scan <source>    Add local current-state source material for scan; repeat for multiple sources
+#   --spec <source>    Add local future-state source material for assess; repeat for multiple sources
 #   --assume           Let assess auto-answer its own questions with a coding agent
 #
 # Options (Output):
-#   --json             Output JSON with file paths and executed/skipped steps
+#   --json|-j          Output JSON with file paths and executed/skipped steps
 #   --quiet|-q         Suppress human-readable output
 #   --help|-h          Show run usage help and exit
 
@@ -507,11 +506,11 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || _error "missing internal start stage"
       internal_start_stage="$2"
       shift 2 ;;
-    --scan-from)
+    --scan)
       [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
       scan_source_inputs+=("$2")
       shift 2 ;;
-    --assess-from)
+    --spec)
       [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
       assess_source_inputs+=("$2")
       shift 2 ;;
@@ -521,11 +520,9 @@ while [[ $# -gt 0 ]]; do
     --quiet|-q)
       quiet=1
       shift ;;
-    --json)
+    --json|-j)
       json=1
       shift ;;
-    -j)
-      _error "unknown option for run: $1" ;;
     --force|--noassess|--nodelegate|--nogenerate|--noapply)
       _error "unknown option for run: $1" ;;
     -*)
@@ -595,11 +592,11 @@ elif [[ -n "$run_selector" ]]; then
 fi
 
 if [[ "${#scan_source_inputs[@]}" -gt 0 && ( -n "$run_selector" || "${SKIP_MAP[scan]:-0}" == "1" ) ]]; then
-  _error "--scan-from can only be used when run will execute scan"
+  _error "--scan can only be used when run will execute scan"
 fi
 
 if [[ "${#assess_source_inputs[@]}" -gt 0 && "${SKIP_MAP[assess]:-0}" == "1" ]]; then
-  _error "--assess-from can only be used when run will execute assess"
+  _error "--spec can only be used when run will execute assess"
 fi
 
 if [[ "$run_is_interactive" == "1" && -z "$run_selector" && "${SKIP_MAP[scan]:-0}" != "1" ]]; then

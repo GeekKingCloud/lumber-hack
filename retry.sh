@@ -10,7 +10,7 @@
 #   --assume           Let assessment resolve unanswered questions with a coding agent
 #
 # Options (Output):
-#   --json             Output machine-readable retry and pipeline state
+#   --json|-j          Output machine-readable retry and pipeline state
 #   --quiet|-q         Suppress human-readable output
 #   --help|-h          Show retry usage help and exit
 
@@ -57,9 +57,9 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) _show_help "$0"; exit 0 ;;
     --assume) assume=1; shift ;;
-    --json) json=1; shift ;;
+    --json|-j) json=1; shift ;;
     --quiet|-q) quiet=1; shift ;;
-    -j|--skip|--fix|--no-fix|--scan-from|--assess-from|--run)
+    --skip|--fix|--no-fix|--scan|--spec|--scan-from|--assess-from|--run)
       _error "unknown option for retry: $1" ;;
     -*) _error "unknown option for retry: $1" ;;
     *)

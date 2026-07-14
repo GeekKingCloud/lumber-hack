@@ -2,12 +2,12 @@
 # cancel.sh — Stop live lumber-hack work recorded for this project
 #
 # Usage:
-#   lumberhack cancel [--json] [--quiet|-q]
+#   lumberhack cancel [--json|-j] [--quiet|-q]
 #
 # Aliases: stump, terminate
 #
 # Options (Output):
-#   --json      Output one machine-readable summary object
+#   --json|-j   Output one machine-readable summary object
 #   --quiet|-q  Suppress human-readable output
 #   --help|-h   Show cancel usage help and exit
 
@@ -22,11 +22,9 @@ quiet=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
-    --json)
+    --json|-j)
       json=1
       shift ;;
-    -j)
-      _error "unknown option for cancel: $1" ;;
     --quiet|-q)
       quiet=1
       shift ;;

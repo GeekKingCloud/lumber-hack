@@ -82,10 +82,9 @@ The installer checks out lumber-hack under `~/lumber-hack` and creates command w
 ## CLI Contract
 
 - `--quiet|-q` is the only global dispatcher flag. It may appear before or after the command.
-- `--json` is command-local and belongs after JSON-capable workflow commands, such as `lumberhack check --json`.
-- Leading `lumberhack --json check` is not supported.
-- `-j` is not supported.
-- Non-JSON lifecycle and admin commands reject `--json`.
+- `--json|-j` is command-local and belongs after JSON-capable workflow commands, such as `lumberhack check -j`.
+- Leading `lumberhack --json check` and `lumberhack -j check` are not supported.
+- Non-JSON lifecycle and admin commands reject both `--json` and `-j`.
 - Project behavior comes from explicit command arguments and `.lumber-hack/config.env`, not hidden `LH_*`, `LUMBERHACK_RUN_ID`, or `LUMBERHACK_DEP_*` environment variables.
 - Commands that change project lifecycle state acquire `.lumber-hack/.lock/command/owner`. Report-only `check` does not take the lifecycle lock; `cancel` operates outside it so it can stop the recorded owner. Run one lifecycle command at a time.
 
@@ -103,7 +102,7 @@ Initialises `.lumber-hack/`, writes the project config template, and updates pro
 
 ```bash
 lumberhack run "Build a Node.js API with a React frontend"
-lumberhack run --scan-from docs/current.md --assess-from designs "Build the new workflow"
+lumberhack run --scan docs/current.md --scan notes/constraints.md --spec designs "Build the new workflow"
 lumberhack run --assume --json "Build a CLI password manager"
 ```
 
@@ -111,10 +110,10 @@ Starts a fresh run and executes the full pipeline. `run` never selects or resume
 
 | Option | Value | Purpose |
 | --- | --- | --- |
-| `--scan-from` | file or folder | Add current-state source material; repeat for multiple sources |
-| `--assess-from` | file or folder | Add future-state or design material; repeat for multiple sources |
+| `--scan` | source | Add current-state source material; repeat for multiple sources |
+| `--spec` | source | Add future-state or design material; repeat for multiple sources |
 | `--assume` | | Let the configured coding agent apply recommended assessment defaults |
-| `--json` | | Emit a machine-readable run summary |
+| `--json`, `-j` | | Emit a machine-readable run summary |
 | `--quiet`, `-q` | | Suppress human-readable output |
 
 In an interactive terminal, `run` asks for existing source material, the product concept, optional future-state sources, and unresolved assessment decisions. Press Enter to accept a recommended answer or type `skip` to record that a question was deliberately left unanswered.
@@ -123,18 +122,16 @@ In an interactive terminal, `run` asks for existing source material, the product
 
 ```bash
 lumberhack resume
-lumberhack resume 3 --fix
-lumberhack resume latest --no-fix --json
+lumberhack resume 3
+lumberhack resume latest -j
 ```
 
-Resumes an existing run through the normal pipeline. With no selector it uses the latest existing run. Before resuming, it performs the same recorded-work cancellation preflight as `cancel`; missing or malformed lifecycle metadata can be reconstructed deterministically unless `--no-fix` is supplied. Ticket, realign, and other semantic failures resume their owning pipeline stage instead of being repaired by a general mutation agent.
+Resumes an existing run through the normal pipeline. With no selector it uses the latest existing run. Before resuming, it performs the same recorded-work cancellation preflight as `cancel` and automatically reconstructs missing or malformed lifecycle metadata when the bounded deterministic diagnosis says repair is needed. Ticket, realign, and other semantic failures resume their owning pipeline stage; explicit deterministic metadata repair remains `check --fix`.
 
 | Option | Purpose |
 | --- | --- |
-| `--fix` | Always run bounded metadata reconstruction before resuming |
-| `--no-fix` | Disable automatic repair before resuming |
 | `--assume` | Let the configured coding agent answer unresolved assessment questions |
-| `--json` | Emit the resumed workflow summary as JSON |
+| `--json`, `-j` | Emit the resumed workflow summary as JSON |
 | `--quiet`, `-q` | Suppress human-readable output |
 
 ### `retry [ID|latest]`
@@ -152,7 +149,7 @@ The new run starts at the first incomplete stage. A completed source produces a 
 | Option | Purpose |
 | --- | --- |
 | `--assume` | Let the configured coding agent answer unresolved assessment questions |
-| `--json` | Emit lineage and resumed workflow state as JSON |
+| `--json`, `-j` | Emit lineage and resumed workflow state as JSON |
 | `--quiet`, `-q` | Suppress human-readable output |
 
 ### `clean`
