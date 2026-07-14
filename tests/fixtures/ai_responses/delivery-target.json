@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "status": "validated",
+  "source": {
+    "development_plan_file": ".lumber-hack/runs/001/development_plan.md",
+    "project_context_file": ".lumber-hack/runs/001/project_context.md",
+    "inferred_from_plan": false
+  },
+  "product_type": "Windows desktop media editor",
+  "target_platforms": ["Windows desktop"],
+  "target_runtimes": ["Tauri desktop shell", "browser renderer", "local FFmpeg"],
+  "execution_model": "Single-user local desktop application with on-device media processing",
+  "primary_toolchain": "Tauri, React, and local FFmpeg/ffprobe",
+  "required_tools": ["Windows desktop runtime", "FFmpeg", "ffprobe", "local sample media"],
+  "proof_environment": "windows_desktop_runtime_required",
+  "first_runnable_workflow": "Open a local video, inspect its audio tracks, edit gain control points, preview the result, and export a corrected video.",
+  "deployment_target": "Local Windows executable",
+  "explicit_non_goals": ["Backend service", "cloud sync", "collaboration", "autosave", "cross-platform release"],
+  "assumptions": ["Local-first MVP", "single-user workflow", "FFmpeg is available locally"],
+  "open_questions": []
+}

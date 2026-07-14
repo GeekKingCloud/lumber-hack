@@ -17,6 +17,7 @@ setup() {
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumber-hack/runs/001/
+  seed_linked_slice_graph .lumber-hack/runs/001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-pre-realign.json" .lumber-hack/runs/001/unapproved_tickets.json
   cat > .lumber-hack/runs/001/ticket-flags.md <<'EOF'
 # Ticket Flags
@@ -46,9 +47,48 @@ json_output() {
   jq -e '.realign.status == "completed"' .lumber-hack/runs/001/meta.json > /dev/null
   jq -e '.realign.change_mode == "patched"' .lumber-hack/runs/001/meta.json > /dev/null
   jq -e '.[] | select(.title == "Implement Corrected Video Render Pipeline")' .lumber-hack/runs/001/tickets.json > /dev/null
+  jq -e 'type == "array" and length > 0 and all(.[]; (.amendment_id | test("^realign:[1-9][0-9]*$")) and (.reason | length > 0) and .justification_source == "realign-report.md")' \
+    .lumber-hack/runs/001/realign-dependency-amendments.json > /dev/null
+  [[ -s .lumber-hack/runs/001/realign-dependency-amendments.md ]]
+  [[ -s .lumber-hack/runs/001/realign-report.md ]]
   run _tickets_queue_contract_issues "$(cat .lumber-hack/runs/001/tickets.json)"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
+}
+
+@test "realign amendment audit keeps stable title identity and captures proof ownership" {
+  draft="$TEST_PROJECT_DIR/draft-audit.json"
+  final="$TEST_PROJECT_DIR/final-audit.json"
+  report="$TEST_PROJECT_DIR/report.md"
+  jq '[.[0]]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" > "$draft"
+  jq '[.[0] | .description |= sub("## Ticket Context\\n"; "## Ticket Context\\nClarified context.\\n\\n") | .description |= sub("Start the app locally"; "Start the app in a real Windows desktop session")]' \
+    "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" > "$final"
+  printf 'Ticket 1 proof was narrowed to the real Windows desktop session.\n' > "$report"
+
+  run _realign_dependency_amendments_json "$draft" "$final" "$report"
+  [ "$status" -eq 0 ]
+  jq -e 'length == 1 and .[0].kind == "proof_ownership_amended" and .[0].justification_source == "realign-report.md" and (.[0].justification | contains("Ticket 1 proof was narrowed"))' <<< "$output" > /dev/null
+}
+
+@test "realign amendment audit rejects duplicate stable identities" {
+  duplicate="$TEST_PROJECT_DIR/duplicate-audit.json"
+  jq '[.[0], .[0] | .id = (if .id == 1 then 2 else .id end)]' \
+    "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" > "$duplicate"
+  run _realign_dependency_amendments_json "$duplicate" "$duplicate"
+  [ "$status" -ne 0 ]
+}
+
+@test "realign amendment audit rejects blank justification for a change" {
+  draft="$TEST_PROJECT_DIR/draft-blank-audit.json"
+  final="$TEST_PROJECT_DIR/final-blank-audit.json"
+  report="$TEST_PROJECT_DIR/blank-report.md"
+  jq '[.[0]]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" > "$draft"
+  jq '[.[0] | .description |= sub("Start the app locally"; "Start the app in a real Windows desktop session")]' \
+    "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" > "$final"
+  printf '  \n\t\n' > "$report"
+
+  run _realign_dependency_amendments_json "$draft" "$final" "$report"
+  [ "$status" -ne 0 ]
 }
 
 @test "realign resolves flagged redundant proof while preserving unique checks and cheap regressions" {

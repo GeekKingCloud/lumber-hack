@@ -207,6 +207,48 @@ JSON
   jq -e 'length == 1 and .[0].id == 1' .lumber-hack/runs/002/ticket-sources.json >/dev/null
 }
 
+@test "retry preserves a validated v2 slice graph as one artifact set" {
+  seed_scan 001
+  d=.lumber-hack/runs/001
+  seed_complete_assessment "$d"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" "$d/disciplines.json"
+  jq '[.[] | {discipline,slice,context}]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" > "$d/slice-candidates.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" "$d/slices.json"
+  jq '[.[] | {discipline,slice,flags:[]}]' "$d/slices.json" > "$d/slice-candidate-flags.json"
+  jq -n --slurpfile slices "$d/slice-candidates.json" --slurpfile flags "$d/slice-candidate-flags.json" \
+    '{schema_version:1,slices:$slices[0],flags:$flags[0]}' > "$d/slice-candidate-state.json"
+  cp "$d/execution_memory.md" "$d/slice-graph-execution-memory.md"
+  cp "$d/slice-candidate-flags.json" "$d/slice-flags.json"
+  digest="$(_slices_graph_input_digest "$d/slice-candidates.json" "$d/slice-candidate-flags.json" "$d")"
+  jq -n --arg digest "$digest" --slurpfile slices "$d/slices.json" --slurpfile flags "$d/slice-flags.json" \
+    '{schema_version:2,status:"linked",input_digest:$digest,slices:$slices[0],flags:$flags[0]}' > "$d/slice-graph.json"
+
+  mkdir -p .lumber-hack/runs/002
+  _run_retry_copy_prefix "$d" .lumber-hack/runs/002 ticket
+  cmp "$d/slice-candidates.json" .lumber-hack/runs/002/slice-candidates.json
+  cmp "$d/slice-candidate-state.json" .lumber-hack/runs/002/slice-candidate-state.json
+  cmp "$d/slice-graph-execution-memory.md" .lumber-hack/runs/002/slice-graph-execution-memory.md
+  cmp "$d/slice-graph.json" .lumber-hack/runs/002/slice-graph.json
+  cmp "$d/slices.json" .lumber-hack/runs/002/slices.json
+  _slices_graph_artifacts_valid .lumber-hack/runs/002
+}
+
+@test "retry reconstructs a large v2 ticket prefix without argv expansion" {
+  d=.lumber-hack/runs/001
+  mkdir -p "$d"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" "$d/slices.json"
+  jq 'map(.description += ("A" * 6000))' \
+    "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" > "$d/unapproved_tickets.json"
+  jq 'to_entries | map({id:(.key + 1),slice_id:.value.slice_id,discipline:.value.discipline,slice:.value.slice})' \
+    "$d/slices.json" > "$d/ticket-sources.json"
+  jq 'map({discipline,slice,flags:[]})' "$d/slices.json" > "$d/ticket-flags.json"
+
+  _run_retry_ticket_prefix "$d" "$d/kept.json" "$d/kept-sources.json"
+  jq -e 'length == 10 and [.[].id] == [1,2,3,4,5,6,7,8,9,10]' "$d/kept.json" >/dev/null
+  jq -e 'length == 10 and [.[].slice_id] == ["slice-1","slice-2","slice-3","slice-4","slice-5","slice-6","slice-7","slice-8","slice-9","slice-10"]' \
+    "$d/kept-sources.json" >/dev/null
+}
+
 @test "partial assessment progress is preserved and destination mirrors are rebuilt" {
   seed_scan 001
   d=.lumber-hack/runs/001

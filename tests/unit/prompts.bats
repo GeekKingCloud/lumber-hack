@@ -6,6 +6,7 @@
   [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/ASSESS.md" ]
   [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/DELEGATE.md" ]
   [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/SLICE.md" ]
+  [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/SLICE_DEPENDENCIES.md" ]
   [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/TICKET.md" ]
   [ -f "$BATS_TEST_DIRNAME/../../prompts/commands/SOURCE_RESOLVE.md" ]
   [ -f "$BATS_TEST_DIRNAME/../../prompts/REPAIR.md" ]
@@ -60,6 +61,15 @@
   grep -Fq -- 'materially changes the proven behavior' "$prompt_file"
   grep -Fq -- 'the `overlap` flag must include their IDs in `ticket_ids`' "$prompt_file"
   grep -Fq -- 'identify unique proof already present in the selected slice' "$prompt_file"
+}
+
+@test "ticket prompt gives acceptance slices a non-implementation proof contract" {
+  prompt_file="$BATS_TEST_DIRNAME/../../prompts/commands/TICKET.md"
+
+  run grep -F 'For `acceptance`, do not add product implementation scope.' "$prompt_file"
+  [ "$status" -eq 0 ]
+  run grep -F 'Treat `acceptance_for` as proof-ownership context' "$prompt_file"
+  [ "$status" -eq 0 ]
 }
 
 @test "ticket prompt sizes only uniquely owned work after verification allocation" {

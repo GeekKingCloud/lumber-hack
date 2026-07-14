@@ -345,6 +345,13 @@ if [[ "$prompt" == *"Task kind: assess_source_context"* ]]; then
   exit 0
 fi
 
+if [[ "$prompt" == *"Task kind: slice_dependencies"* ]]; then
+  jq -n \
+    --slurpfile slices "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json" \
+    '{slices: $slices[0], flags: []}' > "$output_file"
+  exit 0
+fi
+
 if [[ "$prompt" == *"Task kind: slice"* ]]; then
   request_file="$(prompt_request_file)"
   discipline=$(jq -r '.discipline' "$request_file")
@@ -352,17 +359,17 @@ if [[ "$prompt" == *"Task kind: slice"* ]]; then
     Architecture|Core)
       jq -nc \
         --arg discipline "$discipline" \
-        --argjson slices "$(jq -c --arg discipline "$discipline" 'map(select(.discipline == $discipline))' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json")" \
+        --argjson slices "$(jq -c --arg discipline "$discipline" 'map(select(.discipline == $discipline) | del(.slice_id, .candidate_ordinal, .slice_role, .acceptance_for, .depends_on_slices))' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json")" \
         '{slices: $slices, flags: []}' > "$output_file"
       ;;
     Frontend)
       if [[ "${SLICE_INVALID_FLAGS:-0}" == "1" ]]; then
         jq -nc \
-          --argjson slices "$(jq -c 'map(select(.discipline == "Frontend"))' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json")" \
+          --argjson slices "$(jq -c 'map(select(.discipline == "Frontend") | del(.slice_id, .candidate_ordinal, .slice_role, .acceptance_for, .depends_on_slices))' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json")" \
           '{slices: $slices, flags: [{slice: "Wire Preview and Export Controls", kind: "scope_risk", summary: ""}]}' > "$output_file"
       else
         jq -nc \
-          --argjson slices "$(jq -c 'map(select(.discipline == "Frontend"))' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json")" \
+          --argjson slices "$(jq -c 'map(select(.discipline == "Frontend") | del(.slice_id, .candidate_ordinal, .slice_role, .acceptance_for, .depends_on_slices))' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json")" \
           '{slices: $slices, flags: [{slice: "Wire Preview and Export Controls", kind: "scope_risk", summary: "Slice mixes preview and export workflow ownership", details: "Keep preview/playback ownership separate from export/render ownership so downstream tickets stay narrow and avoid overlap."}]}' > "$output_file"
       fi
       ;;
@@ -453,6 +460,28 @@ if [[ "$prompt" == *"Task kind: ticket"* ]]; then
 
   if [[ "${TICKET_WEAK_DESCRIPTION:-0}" == "1" && "$slice_name" == "Bootstrap Windows Desktop Shell" ]]; then
     jq -nc --argjson id "$expected_id" '{ticket:{id:$id,title:"Bootstrap Windows Desktop Shell",description:"## Project Context\nTrackShift local MVP.\n\n## Ticket Context\nSet up desktop shell.\n\n## Acceptance Criteria\n- The shell is runnable.\n\n## Local Verification\n- TBD",disciplines:["Architecture"],type:"Task",size:"M",priority:"P1",dependencies:[]},flags:[]}' > "$output_file"
+    exit 0
+  fi
+
+  if [[ "$(jq -r '.slice.slice_role // "implementation"' "$request_file")" == "acceptance" ]]; then
+    jq -nc \
+      --argjson id "$expected_id" \
+      --arg discipline "$discipline" \
+      --arg slice "$slice_name" \
+      --argjson dependencies "$(jq -c '.required_dependency_ids' "$request_file")" \
+      '{
+        ticket:{
+          id:$id,
+          title:$slice,
+          description:"## Project Context\nIntegrated proof is distinct from focused implementation-local evidence.\n\n## Ticket Context\nOwn only the declared cross-branch acceptance outcome. Add no product implementation and do not independently repeat every upstream local check.\n\n## Acceptance Criteria\n- The declared integrated outcome is proven across the completed prerequisite frontier.\n\n## Local Verification\n- Run the distinct integrated acceptance workflow and retain durable evidence.",
+          disciplines:[$discipline],
+          type:"Task",
+          size:"S",
+          priority:"P2",
+          dependencies:$dependencies
+        },
+        flags:[]
+      }' > "$output_file"
     exit 0
   fi
 
@@ -697,6 +726,31 @@ setup_project() {
   PROJECT_ROOT="$(cd -P -- "$TEST_PROJECT_DIR" && pwd -P)"
   export PROJECT_ROOT
   export LH_TEST_MODE=1
+}
+
+seed_linked_slice_graph() {
+  local run_dir="$1"
+  local fixture="$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json"
+  local digest=""
+
+  source "$LUMBERHACK_DIR/funcs/helpers.sh"
+  [[ -f "$run_dir/delivery-target.json" ]] || cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/delivery-target.json" "$run_dir/delivery-target.json"
+  [[ -f "$run_dir/execution_memory.md" ]] || cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/execution_memory.md" "$run_dir/execution_memory.md"
+  cp "$fixture" "$run_dir/slices.json"
+  jq 'map(del(.slice_id, .candidate_ordinal, .slice_role, .acceptance_for, .depends_on_slices))' \
+    "$fixture" > "$run_dir/slice-candidates.json"
+  jq '[.[] | {discipline, slice, flags:[]}]' "$fixture" > "$run_dir/slice-candidate-flags.json"
+  jq -n --slurpfile slices "$run_dir/slice-candidates.json" --slurpfile flags "$run_dir/slice-candidate-flags.json" \
+    '{schema_version:1,slices:$slices[0],flags:$flags[0]}' > "$run_dir/slice-candidate-state.json"
+  if [[ -f "$run_dir/execution_memory.md" ]]; then
+    cp "$run_dir/execution_memory.md" "$run_dir/slice-graph-execution-memory.md"
+  fi
+  if [[ ! -f "$run_dir/slice-flags.json" ]]; then
+    cp "$run_dir/slice-candidate-flags.json" "$run_dir/slice-flags.json"
+  fi
+  digest=$(_slices_graph_input_digest "$run_dir/slice-candidates.json" "$run_dir/slice-candidate-flags.json" "$run_dir")
+  jq -n --arg digest "$digest" --slurpfile slices "$run_dir/slices.json" --slurpfile flags "$run_dir/slice-flags.json" \
+    '{schema_version:2,status:"linked",input_digest:$digest,slices:$slices[0],flags:$flags[0]}' > "$run_dir/slice-graph.json"
 }
 
 teardown_project() {

@@ -102,6 +102,398 @@ _slices_normalize_json() {
   '
 }
 
+_slices_assign_ids() {
+  local slices_json="$1"
+
+  printf '%s' "$slices_json" | jq '
+    [ .[] | .slice_id? | select(type == "string" and test("^slice-[1-9][0-9]*$")) | sub("^slice-"; "") | tonumber ]
+      as $existing_numbers
+    | (($existing_numbers | max) // 0) as $max_existing
+    | reduce to_entries[] as $entry (
+        {next: ($max_existing + 1), seen: {}, items: []};
+        ($entry.value.slice_id // "") as $candidate
+        | if (
+            ($candidate | type) == "string"
+            and ($candidate | test("^slice-[1-9][0-9]*$"))
+            and ((.seen[$candidate] // false) | not)
+          ) then
+            .seen[$candidate] = true
+            | .items += [
+                $entry.value
+                | .candidate_ordinal = $entry.key
+                | .slice_role = (.slice_role // "implementation")
+                | .acceptance_for = (.acceptance_for // [])
+                | .depends_on_slices = (.depends_on_slices // [])
+              ]
+          else
+            ("slice-" + (.next | tostring)) as $allocated
+            | .next += 1
+            | .seen[$allocated] = true
+            | .items += [
+                $entry.value
+                | .slice_id = $allocated
+                | .candidate_ordinal = $entry.key
+                | .slice_role = (.slice_role // "implementation")
+                | .acceptance_for = (.acceptance_for // [])
+                | .depends_on_slices = (.depends_on_slices // [])
+              ]
+          end
+      )
+    | .items
+  '
+}
+
+_slices_dependency_safe_order() {
+  local slices_json="$1"
+  local ordered='[]'
+  local remaining="$slices_json"
+  local ready='[]'
+  local ready_ids='[]'
+  local completed_ids='[]'
+
+  SLICES_GRAPH_FAILURE_REASON=""
+  SLICES_GRAPH_BLOCKED_IDS='[]'
+
+  while [[ "$(printf '%s' "$remaining" | jq 'length')" -gt 0 ]]; do
+    ready=$(printf '%s' "$remaining" | jq -c --argjson completed "$completed_ids" '
+      [
+        .[] as $slice
+        | select(all($slice.depends_on_slices[]?; . as $dependency | ($completed | index($dependency)) != null))
+        | $slice
+      ]
+      | sort_by(.candidate_ordinal, .slice_id)
+    ')
+
+    if [[ "$(printf '%s' "$ready" | jq 'length')" -eq 0 ]]; then
+      SLICES_GRAPH_FAILURE_REASON="dependency_cycle"
+      SLICES_GRAPH_BLOCKED_IDS=$(printf '%s' "$remaining" | jq -c '[.[].slice_id]')
+      return 1
+    fi
+
+    ordered=$(_tickets_merge_arrays "$ordered" "$ready")
+    ready_ids=$(printf '%s' "$ready" | jq -c '[.[].slice_id]')
+    completed_ids=$(jq -nc --argjson completed "$completed_ids" --argjson ready "$ready_ids" '($completed + $ready) | unique')
+    remaining=$(printf '%s' "$remaining" | jq -c --argjson ready "$ready_ids" '[.[] as $slice | select(($ready | index($slice.slice_id)) == null) | $slice]')
+  done
+
+  printf '%s' "$ordered"
+}
+
+_slices_transitive_reduce() {
+  local slices_json="$1"
+
+  printf '%s' "$slices_json" | jq '
+    . as $slices
+    | def direct_dependencies($id):
+        [ $slices[] | select(.slice_id == $id) | .depends_on_slices[]? ];
+      def ancestors($id):
+        [ direct_dependencies($id)[] as $dependency
+          | $dependency, ancestors($dependency)[]
+        ] | unique;
+      map(
+        . as $slice
+        | .depends_on_slices = [
+            $slice.depends_on_slices[]? as $dependency
+            | select(
+                any(
+                  $slice.depends_on_slices[]?;
+                  . as $other | $other != $dependency and ((ancestors($other) | index($dependency)) != null)
+                )
+                | not
+              )
+            | $dependency
+          ]
+      )
+  '
+}
+
+_slices_graph_contract_issues() {
+  local slices_json="$1"
+  local base_slices_json="${2:-}"
+  local normalize_redundant="${3:-0}"
+  local issues=()
+  local ids_json='[]'
+  local invalid_refs='[]'
+  local ordered_tmp=""
+  local reduced_json=""
+  local sparse_acceptance_ids='[]'
+  local invalid_acceptance_targets='[]'
+  local linked_file=""
+  local base_file=""
+
+  if ! _tickets_validate_json "$slices_json" || [[ "$(printf '%s' "$slices_json" | jq -r 'type')" != "array" ]]; then
+    printf 'Linked slices were not a JSON array.\n'
+    return 0
+  fi
+
+  if ! printf '%s' "$slices_json" | jq -e '
+    all(.[];
+      (.slice_id | type) == "string" and (.slice_id | test("^slice-[1-9][0-9]*$")) and
+      (.candidate_ordinal | type) == "number" and (.candidate_ordinal >= 0) and (.candidate_ordinal == (.candidate_ordinal | floor)) and
+      (.slice_role as $role | (["implementation", "acceptance"] | index($role)) != null) and
+      (.acceptance_for | type) == "array" and all(.acceptance_for[]?; type == "string") and
+      (.depends_on_slices | type) == "array" and all(.depends_on_slices[]?; type == "string") and
+      ((.acceptance_for | unique | length) == (.acceptance_for | length)) and
+      ((.depends_on_slices | unique | length) == (.depends_on_slices | length)) and
+      (if .slice_role == "implementation" then (.acceptance_for | length) == 0 else (.acceptance_for | length) >= 2 end)
+    )
+    and (([.[].slice_id] | unique | length) == length)
+    and (([.[].candidate_ordinal] | unique | length) == length)
+  ' > /dev/null 2>&1; then
+    issues+=("Linked slices must have unique shell-assigned slice_id and candidate_ordinal values, valid roles, unique dependency arrays, and acceptance scopes of at least two slices.")
+  fi
+
+  if [[ -n "$base_slices_json" ]]; then
+    linked_file=$(mktemp)
+    base_file=$(mktemp)
+    printf '%s\n' "$slices_json" > "$linked_file"
+    printf '%s\n' "$base_slices_json" > "$base_file"
+    if ! jq -ne --slurpfile linked "$linked_file" --slurpfile base "$base_file" '
+      ($linked[0] | map(del(.slice_role, .acceptance_for, .depends_on_slices)) | sort_by(.slice_id))
+      == ($base[0] | map(del(.slice_role, .acceptance_for, .depends_on_slices)) | sort_by(.slice_id))
+    ' > /dev/null 2>&1; then
+      issues+=("The dependency linker changed slice identity, discipline, title, context, or candidate order.")
+    fi
+    rm -f "$linked_file" "$base_file"
+  fi
+
+  ids_json=$(printf '%s' "$slices_json" | jq -c '[.[].slice_id]')
+  invalid_refs=$(printf '%s' "$slices_json" | jq -c --argjson ids "$ids_json" '
+    [
+      .[] as $slice
+      | (($slice.depends_on_slices + $slice.acceptance_for)[]?) as $reference
+      | select($reference == $slice.slice_id or (($ids | index($reference)) == null))
+      | {slice_id: $slice.slice_id, reference: $reference}
+    ] | unique
+  ')
+  if [[ "$(printf '%s' "$invalid_refs" | jq 'length')" -gt 0 ]]; then
+    issues+=("Slice dependency or acceptance references must name another existing slice_id: $(printf '%s' "$invalid_refs" | jq -c .).")
+  fi
+
+  invalid_acceptance_targets=$(printf '%s' "$slices_json" | jq -c '
+    . as $slices
+    | [
+        .[]
+        | select(.slice_role == "acceptance") as $acceptance
+        | $acceptance.acceptance_for[]? as $target_id
+        | select(any($slices[]; .slice_id == $target_id and .slice_role == "implementation") | not)
+        | {slice_id:$acceptance.slice_id, acceptance_for:$target_id}
+      ]
+  ')
+  if [[ "$(printf '%s' "$invalid_acceptance_targets" | jq 'length')" -gt 0 ]]; then
+    issues+=("Acceptance slices may own proof only for implementation slices: $(printf '%s' "$invalid_acceptance_targets" | jq -c .).")
+  fi
+
+  if [[ "${#issues[@]}" -eq 0 ]]; then
+    ordered_tmp=$(mktemp)
+    if ! _slices_dependency_safe_order "$slices_json" > "$ordered_tmp"; then
+      issues+=("Linked slices contain a dependency cycle involving: $(printf '%s' "$SLICES_GRAPH_BLOCKED_IDS" | jq -c .).")
+    fi
+    rm -f "$ordered_tmp"
+  fi
+
+  if [[ "${#issues[@]}" -eq 0 && "$normalize_redundant" != "1" ]]; then
+    sparse_acceptance_ids=$(printf '%s' "$slices_json" | jq -c '
+      . as $slices
+      | def direct_dependencies($id):
+          [ $slices[] | select(.slice_id == $id and .slice_role == "implementation") | .depends_on_slices[]? as $dependency
+            | select(any($slices[]; .slice_id == $dependency and .slice_role == "implementation"))
+            | $dependency
+          ];
+        def ancestors($id):
+          [ direct_dependencies($id)[] as $dependency
+            | $dependency, ancestors($dependency)[]
+          ] | unique;
+        [
+          .[]
+          | select(.slice_role == "acceptance")
+          | . as $acceptance
+          | ([ $acceptance.acceptance_for[] as $candidate
+               | select(
+                   any($acceptance.acceptance_for[]; . as $other | $other != $candidate and ((ancestors($other) | index($candidate)) != null))
+                   | not
+                 )
+               | $candidate
+             ] | unique | sort) as $frontier
+          | select(($acceptance.depends_on_slices | unique | sort) != $frontier)
+          | $acceptance.slice_id
+        ]
+    ')
+    if [[ "$(printf '%s' "$sparse_acceptance_ids" | jq 'length')" -gt 0 ]]; then
+      issues+=("Acceptance slices must depend exactly on the maximal acceptance_for frontier under full implementation-DAG reachability: $(printf '%s' "$sparse_acceptance_ids" | jq -c .).")
+    fi
+  fi
+
+  if [[ "${#issues[@]}" -eq 0 && "$normalize_redundant" != "1" ]]; then
+    reduced_json=$(_slices_transitive_reduce "$slices_json")
+    if [[ "$(printf '%s' "$reduced_json" | jq -c .)" != "$(printf '%s' "$slices_json" | jq -c .)" ]]; then
+      issues+=("Linked implementation dependencies contain redundant transitive edges; return only direct prerequisite-frontier edges.")
+    fi
+  fi
+
+  [[ "${#issues[@]}" -eq 0 ]] || printf '%s\n' "${issues[@]}"
+}
+
+_slice_dependency_ticket_ids() {
+  local slice_json="$1"
+  local ticket_sources_json="$2"
+  local tickets_json="$3"
+  local sources_file=""
+  local tickets_file=""
+  local slice_file=""
+  local result=""
+
+  sources_file=$(mktemp) || return 1
+  tickets_file=$(mktemp) || { rm -f "$sources_file"; return 1; }
+  slice_file=$(mktemp) || { rm -f "$sources_file" "$tickets_file"; return 1; }
+  printf '%s\n' "$ticket_sources_json" > "$sources_file"
+  printf '%s\n' "$tickets_json" > "$tickets_file"
+  printf '%s\n' "$slice_json" > "$slice_file"
+
+  if ! result=$(jq -ne --slurpfile slice "$slice_file" --slurpfile sources "$sources_file" --slurpfile tickets "$tickets_file" '
+    [ $tickets[0][].id ] as $ticket_ids
+    | [
+        $slice[0].depends_on_slices[]? as $slice_id
+        | [ $sources[0][] as $source | select($source.slice_id == $slice_id and ($ticket_ids | index($source.id)) != null) | $source ] as $matches
+        | if ($matches | length) == 1 then $matches[0].id else error("unresolved slice dependency: " + $slice_id) end
+      ]
+  '); then
+    rm -f "$sources_file" "$tickets_file" "$slice_file"
+    return 1
+  fi
+
+  rm -f "$sources_file" "$tickets_file" "$slice_file"
+  printf '%s\n' "$result"
+}
+
+_ticket_apply_required_dependencies() {
+  local ticket_json="$1"
+  local dependencies_json="$2"
+
+  printf '%s' "$ticket_json" | jq --argjson dependencies "$dependencies_json" '
+    .dependencies = $dependencies
+    | if (.description | type) == "string" then
+        .description |= sub("(?s)\\r?\\n## Dependency Gates\\r?\\n.*$"; "")
+      else
+        .
+      end
+  '
+}
+
+_ticket_result_apply_required_dependencies() {
+  local result_json="$1"
+  local dependencies_json="$2"
+  local result_file="" ticket_file="" normalized_file=""
+  local normalized_ticket=""
+
+  result_file=$(mktemp) || return 1
+  ticket_file=$(mktemp) || { rm -f "$result_file"; return 1; }
+  normalized_file=$(mktemp) || { rm -f "$result_file" "$ticket_file"; return 1; }
+  printf '%s\n' "$result_json" > "$result_file"
+  jq -c '.ticket' "$result_file" > "$ticket_file" || {
+    rm -f "$result_file" "$ticket_file" "$normalized_file"
+    return 1
+  }
+  normalized_ticket=$(_ticket_apply_required_dependencies "$(cat "$ticket_file")" "$dependencies_json") || {
+    rm -f "$result_file" "$ticket_file" "$normalized_file"
+    return 1
+  }
+  printf '%s\n' "$normalized_ticket" > "$normalized_file"
+  jq -nc \
+    --slurpfile result "$result_file" \
+    --slurpfile ticket "$normalized_file" \
+    '$result[0] | .ticket = $ticket[0]'
+  local status=$?
+  rm -f "$result_file" "$ticket_file" "$normalized_file"
+  return "$status"
+}
+
+_slices_graph_artifacts_valid() {
+  local run_dir="$1"
+  local candidates_file="${run_dir}/slice-candidates.json"
+  local manifest_file="${run_dir}/slice-graph.json"
+  local slices_file="${run_dir}/slices.json"
+  local flags_file="${run_dir}/slice-flags.json"
+  local input_digest=""
+  local slices_json=""
+  local flags_json=""
+  local assigned_json=""
+
+  if [[ -f "$candidates_file" || -f "${run_dir}/slice-candidate-flags.json" || -f "${run_dir}/slice-candidate-state.json" || -f "$manifest_file" ]]; then
+    [[ -f "$candidates_file" && -f "$manifest_file" && -f "$slices_file" && -f "$flags_file" ]] || return 1
+    input_digest=$(_slices_graph_input_digest "$candidates_file" "${run_dir}/slice-candidate-flags.json" "$run_dir") || return 1
+    jq -e --arg digest "$input_digest" '
+      .schema_version == 2
+      and .status == "linked"
+      and .input_digest == $digest
+      and (.slices | type) == "array"
+      and (.flags | type) == "array"
+    ' "$manifest_file" > /dev/null 2>&1 || return 1
+    slices_json=$(jq -c '.slices' "$manifest_file")
+    flags_json=$(jq -c '.flags' "$manifest_file")
+    assigned_json=$(_slices_assign_ids "$(cat "$candidates_file")") || return 1
+    if [[ -f "${run_dir}/slice-candidate-state.json" ]]; then
+      jq -e --slurpfile candidates "$candidates_file" --slurpfile candidate_flags "${run_dir}/slice-candidate-flags.json" '
+        .schema_version == 1
+        and .slices == $candidates[0]
+        and .flags == $candidate_flags[0]
+      ' "${run_dir}/slice-candidate-state.json" > /dev/null 2>&1 || return 1
+    fi
+    [[ "$(printf '%s' "$slices_json" | jq -c .)" == "$(jq -c . "$slices_file")" ]] || return 1
+    [[ "$(printf '%s' "$flags_json" | jq -c .)" == "$(jq -c . "$flags_file")" ]] || return 1
+    [[ -z "$(_slices_graph_contract_issues "$slices_json" "$assigned_json")" ]] || return 1
+    [[ -z "$(_grouped_flags_contract_issues "$flags_json")" ]] || return 1
+    return 0
+  fi
+
+  [[ -f "$slices_file" && -f "$flags_file" ]] || return 1
+  slices_json=$(cat "$slices_file")
+  _slices_validate_json "$slices_json" || return 1
+  printf '%s' "$slices_json" | jq -e 'all(.[]; (has("slice_id") or has("slice_role") or has("acceptance_for") or has("depends_on_slices")) | not)' > /dev/null 2>&1 || return 1
+  [[ -z "$(_grouped_flags_contract_issues "$(cat "$flags_file")")" ]]
+}
+
+_slices_graph_input_digest() {
+  local candidates_file="$1"
+  local candidate_flags_file="$2"
+  local run_dir="${3:-}"
+  local manifest=""
+  local digest=""
+  local semantic_file=""
+
+  [[ -f "$candidates_file" && -f "$candidate_flags_file" ]] || return 1
+  manifest=$(mktemp)
+  {
+    printf 'slice-dependency-contract\0v2\0'
+    printf 'slice-candidates.json\0'
+    cat "$candidates_file"
+    printf '\0slice-candidate-flags.json\0'
+    cat "$candidate_flags_file"
+    if [[ -n "$run_dir" ]]; then
+      for semantic_file in project_context.md development_plan.md delivery-target.json; do
+        [[ -f "${run_dir}/${semantic_file}" ]] || { rm -f "$manifest"; return 1; }
+        printf '\0%s\0' "$semantic_file"
+        if [[ "$semantic_file" == "delivery-target.json" ]]; then
+          jq -S 'del(.source.project_context_file, .source.development_plan_file)' "${run_dir}/${semantic_file}"
+        else
+          cat "${run_dir}/${semantic_file}"
+        fi
+      done
+      printf '\0execution_memory.md\0'
+      if [[ -f "${run_dir}/slice-graph-execution-memory.md" ]]; then
+        cat "${run_dir}/slice-graph-execution-memory.md"
+      elif [[ -f "${run_dir}/execution_memory.md" ]]; then
+        cat "${run_dir}/execution_memory.md"
+      else
+        printf '# Execution Memory\n\nNo prior execution-memory artifact is available for this run.\n'
+      fi
+    fi
+  } > "$manifest"
+  digest=$(_run_retry_digest_file "$manifest") || { rm -f "$manifest"; return 1; }
+  rm -f "$manifest"
+  printf '%s\n' "$digest"
+}
+
 _tickets_merge_arrays() {
   local existing="$1"
   local incoming="$2"
@@ -1333,6 +1725,7 @@ _ticket_result_contract_issues() {
   local existing_ticket_ids_json="${4:-[]}"
   local issues=()
   local ticket_json flags_json ticket_issues flag_issues invalid_overlap_ticket_ids
+  local overlap_flags_file="" overlap_ids_file=""
 
   if ! _tickets_validate_json "$result_json"; then
     printf 'Returned content was not valid JSON.\n'
@@ -1365,21 +1758,26 @@ _ticket_result_contract_issues() {
     issues+=("$flag_issues")
   fi
 
+  overlap_flags_file=$(mktemp) || return 1
+  overlap_ids_file=$(mktemp) || { rm -f "$overlap_flags_file"; return 1; }
+  printf '%s\n' "$flags_json" > "$overlap_flags_file"
+  printf '%s\n' "$existing_ticket_ids_json" > "$overlap_ids_file"
   invalid_overlap_ticket_ids=$(jq -nc \
-    --argjson flags "$flags_json" \
-    --argjson existing_ids "$existing_ticket_ids_json" '
+    --slurpfile flags "$overlap_flags_file" \
+    --slurpfile existing_ids "$overlap_ids_file" '
     [
-      $flags[]
+      $flags[0][]
       | select(type == "object")
       | select(.kind == "overlap")
       | .ticket_ids as $ticket_ids
       | select(($ticket_ids | type) == "array")
       | $ticket_ids[] as $ticket_id
-      | select(($existing_ids | index($ticket_id)) == null)
+      | select(($existing_ids[0] | index($ticket_id)) == null)
       | $ticket_id
     ]
     | unique
   ')
+  rm -f "$overlap_flags_file" "$overlap_ids_file"
   if [[ "$(printf '%s' "$invalid_overlap_ticket_ids" | jq 'length')" -gt 0 ]]; then
     issues+=("Overlap flag ticket_ids must reference existing earlier tickets; invalid IDs: $(printf '%s' "$invalid_overlap_ticket_ids" | jq -r 'map(tostring) | join(", ")').")
   fi
@@ -1452,9 +1850,12 @@ _grouped_flags_template_from_slices() {
 _grouped_flags_merge() {
   local base_groups="$1"
   local incoming_groups="$2"
+  local incoming_file=""
 
-  printf '%s' "$base_groups" | jq --argjson incoming "$incoming_groups" '
-    reduce $incoming[]? as $extra (
+  incoming_file=$(mktemp) || return 1
+  printf '%s\n' "$incoming_groups" > "$incoming_file"
+  printf '%s' "$base_groups" | jq --slurpfile incoming "$incoming_file" '
+    reduce $incoming[0][]? as $extra (
       .;
       if any(.[]; .discipline == $extra.discipline and .slice == $extra.slice) then
         map(
@@ -1481,14 +1882,20 @@ _grouped_flags_merge() {
       )
     )
   '
+  local status=$?
+  rm -f "$incoming_file"
+  return "$status"
 }
 
 _slice_flag_groups_from_result() {
   local discipline="$1"
   local slices_json="$2"
   local flags_json="$3"
+  local flags_file=""
 
-  printf '%s' "$slices_json" | jq --arg discipline "$discipline" --argjson flags "$flags_json" '
+  flags_file=$(mktemp) || return 1
+  printf '%s\n' "$flags_json" > "$flags_file"
+  printf '%s' "$slices_json" | jq --arg discipline "$discipline" --slurpfile flags "$flags_file" '
     [
       .[]
       | .slice as $slice_name
@@ -1496,13 +1903,43 @@ _slice_flag_groups_from_result() {
           discipline: $discipline,
           slice: $slice_name,
           flags: [
-            $flags[]
+            $flags[0][]
             | select(.slice == $slice_name)
             | del(.slice)
           ]
-        }
+      }
     ]
   '
+  local status=$?
+  rm -f "$flags_file"
+  return "$status"
+}
+
+_slice_link_flag_groups_from_result() {
+  local slices_json="$1"
+  local flags_json="$2"
+  local flags_file=""
+
+  flags_file=$(mktemp) || return 1
+  printf '%s\n' "$flags_json" > "$flags_file"
+  printf '%s' "$slices_json" | jq --slurpfile flags "$flags_file" '
+    [
+      .[]
+      | . as $slice
+      | {
+          discipline: $slice.discipline,
+          slice: $slice.slice,
+          flags: [
+            $flags[0][]
+            | select(.slice == $slice.slice)
+            | del(.slice)
+          ]
+      }
+    ]
+  '
+  local status=$?
+  rm -f "$flags_file"
+  return "$status"
 }
 
 _slice_flag_groups_for_json() {

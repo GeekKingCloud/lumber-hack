@@ -78,6 +78,8 @@ The internal stages preserve these ownership boundaries:
 - Current-state repository context is distinct from future-state product intent.
 - A validated `delivery-target.json` is required before downstream queue planning.
 - `development_plan.md` is the canonical assessment artifact.
+- Slice candidates remain provisional in one atomically published `slice-candidate-state.json` bundle until the internal global linker binds its semantic inputs and publishes a versioned `slice-graph.json`; canonical `slices.json` then carries stable run-scoped slice identities, direct artifact prerequisites, and explicit acceptance scope.
+- Slice dependencies describe required artifacts or behavior, not queue order. Implementation tickets keep owned local/component proof; optional acceptance slices own distinct integrated proof and fan in from the maximal prerequisite frontier.
 - `tickets.json` is the approved queue; provisional and review artifacts remain inspectable.
 - Adapter write readiness is enforced at the internal apply boundary.
 - Core artifacts stay adapter-neutral and must not encode sibling-tool runtime state.

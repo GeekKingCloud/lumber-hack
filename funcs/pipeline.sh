@@ -524,6 +524,7 @@ _pipeline_require_ticket_inputs() {
   _pipeline_require_json_artifact "disciplines.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
   _pipeline_require_json_artifact "slices.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
   _pipeline_require_json_artifact "slice-flags.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
+  _slices_graph_artifacts_valid "$RUN_DIR" || _error "Slice graph artifacts are incomplete, mixed-version, or inconsistent. Continue with: lumberhack resume ${RUN_ID}"
 }
 
 _pipeline_require_realign_inputs() {
@@ -533,6 +534,7 @@ _pipeline_require_realign_inputs() {
   _pipeline_require_validated_assessment
   _pipeline_require_json_artifact "disciplines.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
   _pipeline_require_json_artifact "slices.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
+  _slices_graph_artifacts_valid "$RUN_DIR" || _error "Slice graph artifacts are incomplete, mixed-version, or inconsistent. Continue with: lumberhack resume ${RUN_ID}"
   draft_queue_path=$(_get_draft_tickets_file)
   if _pipeline_has_valid_draft_queue; then
     :

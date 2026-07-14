@@ -199,6 +199,191 @@ teardown() {
   [[ "$(echo "$output" | jq 'length')" -eq 2 ]]
 }
 
+@test "required slice dependencies replace agent dependencies and strip stale gates" {
+  ticket='{"id":3,"title":"Three","description":"## Ticket Context\nThree.\n\n## Dependency Gates\n- 99: fully_complete","dependencies":[99]}'
+  run _ticket_apply_required_dependencies "$ticket" '[1,2]'
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s' "$output" | jq -c '.dependencies')" == '[1,2]' ]]
+  [[ "$output" != *"Dependency Gates"* ]]
+}
+
+@test "slice graph assigns stable ids and dependency-safe candidate order" {
+  candidates='[
+    {"discipline":"Core","slice":"Second","context":"second","slice_id":"slice-2","depends_on_slices":["slice-1"]},
+    {"discipline":"Architecture","slice":"First","context":"first","slice_id":"slice-1","depends_on_slices":[]},
+    {"discipline":"Frontend","slice":"Third","context":"third","depends_on_slices":["slice-2"]}
+  ]'
+  assigned="$(_slices_assign_ids "$candidates")"
+  [[ "$(printf '%s' "$assigned" | jq -c '[.[].slice_id]')" == '["slice-2","slice-1","slice-3"]' ]]
+  [[ "$(printf '%s' "$assigned" | jq -c '[.[].candidate_ordinal]')" == '[0,1,2]' ]]
+
+  run _slices_dependency_safe_order "$assigned"
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s' "$output" | jq -c '[.[].slice_id]')" == '["slice-1","slice-2","slice-3"]' ]]
+}
+
+@test "slice graph rejects unknown references and dependency cycles" {
+  unknown='[{"slice_id":"slice-1","candidate_ordinal":0,"discipline":"Core","slice":"One","context":"one","slice_role":"implementation","acceptance_for":[],"depends_on_slices":["slice-99"]}]'
+  run _slices_graph_contract_issues "$unknown"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"existing slice_id"* ]]
+
+  cycle='[
+    {"slice_id":"slice-1","candidate_ordinal":0,"discipline":"Core","slice":"One","context":"one","slice_role":"implementation","acceptance_for":[],"depends_on_slices":["slice-2"]},
+    {"slice_id":"slice-2","candidate_ordinal":1,"discipline":"Core","slice":"Two","context":"two","slice_role":"implementation","acceptance_for":[],"depends_on_slices":["slice-1"]}
+  ]'
+  run _slices_graph_contract_issues "$cycle"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"dependency cycle"* ]]
+}
+
+@test "slice graph rejects transitive edges and reduction keeps direct frontier" {
+  graph='[
+    {"slice_id":"slice-1","candidate_ordinal":0,"discipline":"Core","slice":"One","context":"one","slice_role":"implementation","acceptance_for":[],"depends_on_slices":[]},
+    {"slice_id":"slice-2","candidate_ordinal":1,"discipline":"Core","slice":"Two","context":"two","slice_role":"implementation","acceptance_for":[],"depends_on_slices":["slice-1"]},
+    {"slice_id":"slice-3","candidate_ordinal":2,"discipline":"Core","slice":"Three","context":"three","slice_role":"implementation","acceptance_for":[],"depends_on_slices":["slice-1","slice-2"]}
+  ]'
+  run _slices_graph_contract_issues "$graph"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"redundant transitive edges"* ]]
+  [[ "$(_slices_transitive_reduce "$graph" | jq -c '.[2].depends_on_slices')" == '["slice-2"]' ]]
+}
+
+@test "acceptance frontier uses full implementation graph reachability" {
+  graph='[
+    {"slice_id":"slice-1","candidate_ordinal":0,"discipline":"Core","slice":"One","context":"one","slice_role":"implementation","acceptance_for":[],"depends_on_slices":[]},
+    {"slice_id":"slice-2","candidate_ordinal":1,"discipline":"Core","slice":"Two","context":"two","slice_role":"implementation","acceptance_for":[],"depends_on_slices":["slice-1"]},
+    {"slice_id":"slice-3","candidate_ordinal":2,"discipline":"Core","slice":"Three","context":"three","slice_role":"implementation","acceptance_for":[],"depends_on_slices":["slice-2"]},
+    {"slice_id":"slice-4","candidate_ordinal":3,"discipline":"Frontend","slice":"Four","context":"four","slice_role":"implementation","acceptance_for":[],"depends_on_slices":["slice-1"]},
+    {"slice_id":"slice-5","candidate_ordinal":4,"discipline":"QA","slice":"Accept","context":"accept","slice_role":"acceptance","acceptance_for":["slice-1","slice-2","slice-3","slice-4"],"depends_on_slices":["slice-3","slice-4"]}
+  ]'
+  run _slices_graph_contract_issues "$graph"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+
+  sparse="$(printf '%s' "$graph" | jq '.[4].depends_on_slices=["slice-2","slice-4"]')"
+  run _slices_graph_contract_issues "$sparse"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"maximal acceptance_for frontier"* ]]
+}
+
+@test "acceptance scope rejects acceptance-of-acceptance ownership" {
+  graph='[
+    {"slice_id":"slice-1","candidate_ordinal":0,"discipline":"Core","slice":"One","context":"one","slice_role":"implementation","acceptance_for":[],"depends_on_slices":[]},
+    {"slice_id":"slice-2","candidate_ordinal":1,"discipline":"Core","slice":"Two","context":"two","slice_role":"implementation","acceptance_for":[],"depends_on_slices":[]},
+    {"slice_id":"slice-3","candidate_ordinal":2,"discipline":"QA","slice":"Accept One","context":"accept one","slice_role":"acceptance","acceptance_for":["slice-1","slice-2"],"depends_on_slices":["slice-1","slice-2"]},
+    {"slice_id":"slice-4","candidate_ordinal":3,"discipline":"QA","slice":"Accept Two","context":"accept two","slice_role":"acceptance","acceptance_for":["slice-1","slice-3"],"depends_on_slices":["slice-1","slice-3"]}
+  ]'
+  run _slices_graph_contract_issues "$graph"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"only for implementation slices"* ]]
+}
+
+@test "slice graph helpers handle large contexts without argv expansion" {
+  graph_file="$(mktemp)"
+  # Keep the payload above Windows' 32 KiB argv boundary without turning this
+  # safety regression into a large-graph performance test.
+  jq -n '[range(0; 2) as $i | {
+    slice_id:("slice-" + (($i + 1) | tostring)),
+    candidate_ordinal:$i,
+    discipline:"Core",
+    slice:("Large " + (($i + 1) | tostring)),
+    context:("x" * 18000),
+    slice_role:"implementation",
+    acceptance_for:[],
+    depends_on_slices:(if $i == 0 then [] else [("slice-" + ($i | tostring))] end)
+  }]' > "$graph_file"
+  graph="$(cat "$graph_file")"
+  rm -f "$graph_file"
+
+  run _slices_graph_contract_issues "$graph" "$graph"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  empty_flags="[]"
+  flags="$(_slice_link_flag_groups_from_result "$graph" "$empty_flags")"
+  [[ "$(printf '%s' "$flags" | jq 'length')" -eq 2 ]]
+}
+
+@test "large ticket normalization and slice projection avoid argv expansion" {
+  slice="$(jq -nc '{slice_id:"slice-2",context:("x" * 36000),depends_on_slices:["slice-1"]}')"
+  sources='[{"id":1,"slice_id":"slice-1","discipline":"Core","slice":"One"}]'
+  tickets='[{"id":1,"title":"One"}]'
+
+  run _slice_dependency_ticket_ids "$slice" "$sources" "$tickets"
+  [ "$status" -eq 0 ]
+  jq -e '. == [1]' <<< "$output" > /dev/null
+
+  result="$(jq -nc '{ticket:{id:2,title:"Large",description:("y" * 36000),dependencies:[99]},flags:[{kind:"scope_risk",summary:"Keep",details:"Keep flag"}]}')"
+  run _ticket_result_apply_required_dependencies "$result" '[1]'
+  [ "$status" -eq 0 ]
+  jq -e '.ticket.dependencies == [1] and (.ticket.description | length) == 36000 and (.flags | length) == 1' <<< "$output" > /dev/null
+}
+
+@test "slice graph v2 manifest projections stay exact and mixed versions fail closed" {
+  run_dir="$TEST_PROJECT_DIR/.lumber-hack/runs/001"
+  mkdir -p "$run_dir"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" "$run_dir/project_context.md"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" "$run_dir/development_plan.md"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/delivery-target.json" "$run_dir/delivery-target.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/execution_memory.md" "$run_dir/execution_memory.md"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" "$run_dir/slice-candidates.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" "$run_dir/slices.json"
+  jq '[.[] | {discipline,slice,flags:[]}]' "$run_dir/slices.json" > "$run_dir/slice-candidate-flags.json"
+  jq '[.[] | {discipline, slice, flags:[]}]' "$run_dir/slices.json" > "$run_dir/slice-flags.json"
+  cp "$run_dir/execution_memory.md" "$run_dir/slice-graph-execution-memory.md"
+  digest="$(_slices_graph_input_digest "$run_dir/slice-candidates.json" "$run_dir/slice-candidate-flags.json" "$run_dir")"
+  jq -n --arg digest "$digest" --slurpfile slices "$run_dir/slices.json" --slurpfile flags "$run_dir/slice-flags.json" \
+    '{schema_version:2,status:"linked",input_digest:$digest,slices:$slices[0],flags:$flags[0]}' > "$run_dir/slice-graph.json"
+
+  cp "$run_dir/project_context.md" "$run_dir/project_context.original"
+  printf '\nChanged project context.\n' >> "$run_dir/project_context.md"
+  changed_digest="$(_slices_graph_input_digest "$run_dir/slice-candidates.json" "$run_dir/slice-candidate-flags.json" "$run_dir")"
+  [ "$changed_digest" != "$digest" ]
+  ! jq -e --arg digest "$changed_digest" '.input_digest == $digest' "$run_dir/slice-graph.json" > /dev/null
+  mv "$run_dir/project_context.original" "$run_dir/project_context.md"
+
+  cp "$run_dir/development_plan.md" "$run_dir/development_plan.original"
+  printf '\nChanged development plan.\n' >> "$run_dir/development_plan.md"
+  changed_digest="$(_slices_graph_input_digest "$run_dir/slice-candidates.json" "$run_dir/slice-candidate-flags.json" "$run_dir")"
+  [ "$changed_digest" != "$digest" ]
+  ! jq -e --arg digest "$changed_digest" '.input_digest == $digest' "$run_dir/slice-graph.json" > /dev/null
+  mv "$run_dir/development_plan.original" "$run_dir/development_plan.md"
+
+  cp "$run_dir/delivery-target.json" "$run_dir/delivery-target.original"
+  jq '.product_type += " changed"' "$run_dir/delivery-target.json" > "$run_dir/delivery-target.tmp" && mv "$run_dir/delivery-target.tmp" "$run_dir/delivery-target.json"
+  changed_digest="$(_slices_graph_input_digest "$run_dir/slice-candidates.json" "$run_dir/slice-candidate-flags.json" "$run_dir")"
+  [ "$changed_digest" != "$digest" ]
+  ! jq -e --arg digest "$changed_digest" '.input_digest == $digest' "$run_dir/slice-graph.json" > /dev/null
+  mv "$run_dir/delivery-target.original" "$run_dir/delivery-target.json"
+
+  cp "$run_dir/delivery-target.json" "$run_dir/delivery-target.original"
+  jq '.source.project_context_file="elsewhere/context.md" | .source.development_plan_file="elsewhere/plan.md"' \
+    "$run_dir/delivery-target.json" > "$run_dir/delivery-target.tmp" && mv "$run_dir/delivery-target.tmp" "$run_dir/delivery-target.json"
+  path_only_digest="$(_slices_graph_input_digest "$run_dir/slice-candidates.json" "$run_dir/slice-candidate-flags.json" "$run_dir")"
+  [ "$path_only_digest" = "$digest" ]
+  mv "$run_dir/delivery-target.original" "$run_dir/delivery-target.json"
+
+  cp "$run_dir/slice-graph-execution-memory.md" "$run_dir/slice-graph-execution-memory.original"
+  printf '\nChanged graph execution memory.\n' >> "$run_dir/slice-graph-execution-memory.md"
+  changed_digest="$(_slices_graph_input_digest "$run_dir/slice-candidates.json" "$run_dir/slice-candidate-flags.json" "$run_dir")"
+  [ "$changed_digest" != "$digest" ]
+  ! jq -e --arg digest "$changed_digest" '.input_digest == $digest' "$run_dir/slice-graph.json" > /dev/null
+  mv "$run_dir/slice-graph-execution-memory.original" "$run_dir/slice-graph-execution-memory.md"
+
+  _slices_graph_artifacts_valid "$run_dir"
+  jq '.[0].context="drift"' "$run_dir/slices.json" > "$run_dir/slices.tmp" && mv "$run_dir/slices.tmp" "$run_dir/slices.json"
+  ! _slices_graph_artifacts_valid "$run_dir"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" "$run_dir/slices.json"
+  rm "$run_dir/slice-graph.json"
+  ! _slices_graph_artifacts_valid "$run_dir"
+  rm "$run_dir/slice-candidates.json"
+  ! _slices_graph_artifacts_valid "$run_dir"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" "$run_dir/slices.json"
+  rm -f "$run_dir/slice-candidate-state.json" "$run_dir/slice-graph.json" "$run_dir/slice-candidates.json"
+  printf '[]\n' > "$run_dir/slice-candidate-flags.json"
+  ! _slices_graph_artifacts_valid "$run_dir"
+}
+
 @test "_tickets_prune_invalid_dependency_gates handles large ticket queues" {
   queue_file="$(mktemp)"
   {

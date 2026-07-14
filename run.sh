@@ -198,7 +198,8 @@ _run_stage_artifact_complete() {
       _disciplines_validate_json "$(cat "${RUN_DIR}/disciplines.json")"
       ;;
     slice)
-      [[ -f "${RUN_DIR}/disciplines.json" && -f "${RUN_DIR}/slices.json" && -f "${RUN_DIR}/slice-flags.json" ]] || return 1
+      [[ -f "${RUN_DIR}/disciplines.json" ]] || return 1
+      _slices_graph_artifacts_valid "$RUN_DIR" || return 1
       jq -e --slurpfile disciplines "${RUN_DIR}/disciplines.json" '
         . as $slices |
         type == "array" and length > 0 and
@@ -307,9 +308,11 @@ _run_should_use_existing_stage() {
 
 _run_discipline_has_slices() {
   local discipline="$1"
+  local source_file="${RUN_DIR}/slice-candidates.json"
 
-  [[ -f "${RUN_DIR}/slices.json" ]] || return 1
-  jq -e --arg discipline "$discipline" 'any(.[]; .discipline == $discipline)' "${RUN_DIR}/slices.json" > /dev/null 2>&1
+  [[ -f "$source_file" ]] || source_file="${RUN_DIR}/slices.json"
+  [[ -f "$source_file" ]] || return 1
+  jq -e --arg discipline "$discipline" 'any(.[]; .discipline == $discipline)' "$source_file" > /dev/null 2>&1
 }
 
 _run_slice_has_ticket() {
@@ -792,6 +795,7 @@ else
       _run_stage "slice" --run "$RUN_ID" --discipline "$discipline"
       _verbose_logf 'Slice loop finish: discipline %s/%s: %s' "$discipline_index" "$discipline_total" "$discipline"
     done < <(_jq_text '.[] | .discipline' "${RUN_DIR}/disciplines.json")
+    _run_stage "slice" --run "$RUN_ID" --finalize
     executed_steps+=("slice")
   fi
 

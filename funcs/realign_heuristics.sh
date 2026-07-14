@@ -113,6 +113,82 @@ _realign_append_why() {
   jq -nc --argjson current "$current_json" --arg note "$note" '$current + [$note]'
 }
 
+_realign_dependency_amendments_json() {
+  local draft_file="$1"
+  local final_file="$2"
+  local justification_file="${3:-}"
+  local empty_justification=""
+
+  if [[ -z "$justification_file" || ! -f "$justification_file" ]]; then
+    empty_justification=$(mktemp) || return 1
+    : > "$empty_justification"
+    justification_file="$empty_justification"
+  fi
+
+  jq -n --slurpfile draft "$draft_file" --slurpfile final "$final_file" --rawfile justification "$justification_file" '
+    def section($ticket; $heading):
+      ((try (($ticket.description // "") | capture("(?s)## " + $heading + "\\r?\\n(?<body>.*?)(\\r?\\n## |$)").body) catch "") // "")
+      | gsub("\\r\\n"; "\\n") | sub("^[[:space:]]+"; "") | sub("[[:space:]]+$"; "");
+    def identity($ticket):
+      (($ticket.disciplines // []) | map(ascii_downcase) | sort | join(",")) + "|" + (($ticket.title // "") | ascii_downcase | gsub("\\s+"; " "));
+    def gates($ticket):
+      ((try (($ticket.description // "") | capture("(?s)## Dependency Gates\\r?\\n(?<body>.*)$").body) catch "") // "");
+    def proof($ticket):
+      {
+        acceptance_criteria: section($ticket; "Acceptance Criteria"),
+        local_verification: section($ticket; "Local Verification"),
+        verification_contract: section($ticket; "Verification Contract")
+      };
+    def graph($queue):
+      ($queue | map({key:(.id|tostring),value:identity(.)}) | from_entries) as $id_map
+      | if (($queue | map(identity(.)) | unique | length) != ($queue | length)) then
+          error("duplicate realign ticket identity")
+        else [
+          $queue[]
+          | {
+              identity: identity(.),
+              title: .title,
+              dependencies: ([.dependencies[]? | $id_map[(tostring)]] | sort),
+              dependency_gates: gates(.),
+              proof_ownership: proof(.)
+            }
+        ] end;
+    ($justification | gsub("\\r\\n"; "\\n") | sub("^[[:space:]]+"; "") | sub("[[:space:]]+$"; "")) as $justification_text
+    | (graph($draft[0] // [])) as $before
+    | (graph($final[0] // [])) as $after
+    | (($before | map(.identity)) + ($after | map(.identity)) | unique | sort) as $identities
+    | [
+        $identities[] as $identity
+        | ([$before[] | select(.identity == $identity)][0] // null) as $old
+        | ([$after[] | select(.identity == $identity)][0] // null) as $new
+        | if $old == null then
+            {kind:"ticket_added",ticket_identity:$identity,before:null,after:$new,reason:"Realign added a new semantic queue scope."}
+          elif $new == null then
+            {kind:"ticket_removed",ticket_identity:$identity,before:$old,after:null,reason:"Realign removed a draft semantic queue scope."}
+          else
+            (if ($old.dependencies != $new.dependencies or $old.dependency_gates != $new.dependency_gates) then
+              {kind:"dependency_amended",ticket_identity:$identity,before:{dependencies:$old.dependencies,dependency_gates:$old.dependency_gates},after:{dependencies:$new.dependencies,dependency_gates:$new.dependency_gates},reason:"Realign amended prerequisite or completion-gate semantics."}
+            else empty end),
+            (if $old.proof_ownership != $new.proof_ownership then
+              {kind:"proof_ownership_amended",ticket_identity:$identity,before:$old.proof_ownership,after:$new.proof_ownership,reason:"Realign amended acceptance or verification ownership."}
+            else empty end)
+          end
+      ]
+    | to_entries
+    | map(.value + {
+        amendment_id:("realign:" + ((.key + 1) | tostring)),
+        justification:(if ($justification_text | length) > 0 then $justification_text else null end),
+        justification_source:(if ($justification_text | length) > 0 then "realign-report.md" else null end)
+      })
+    | if length > 0 and ($justification_text | length) == 0 then
+        error("realign amendments require a substantive report")
+      else . end
+  '
+  local status=$?
+  [[ -n "$empty_justification" ]] && rm -f "$empty_justification"
+  return "$status"
+}
+
 _realign_ids_for_ticket_filter() {
   local tickets_json="$1"
   local filter_name="$2"

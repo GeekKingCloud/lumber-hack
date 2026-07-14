@@ -24,6 +24,11 @@ teardown() {
   [ "$status" -eq 0 ]
 
   [[ -f ".lumber-hack/runs/001/slices.json" ]]
+  [[ -f ".lumber-hack/runs/001/slice-candidates.json" ]]
+  [[ -f ".lumber-hack/runs/001/slice-candidate-flags.json" ]]
+  [[ -f ".lumber-hack/runs/001/slice-candidate-state.json" ]]
+  [[ -f ".lumber-hack/runs/001/slice-graph-execution-memory.md" ]]
+  [[ -f ".lumber-hack/runs/001/slice-graph.json" ]]
   [[ -f ".lumber-hack/runs/001/slice-flags.json" ]]
   [[ -f ".lumber-hack/runs/001/slice-flags.md" ]]
   [[ -s ".lumber-hack/runs/001/slices.json" ]]
@@ -39,6 +44,15 @@ teardown() {
   jq -e '.[0].context' .lumber-hack/runs/001/slices.json > /dev/null
   jq -e 'all(.[]; has("estimated_tickets") | not)' .lumber-hack/runs/001/slices.json > /dev/null
   jq -e 'all(.[]; has("priority") | not)' .lumber-hack/runs/001/slices.json > /dev/null
+  jq -e '
+    [.[].slice_id] == ["slice-1","slice-2","slice-3","slice-4","slice-5","slice-6","slice-7","slice-8","slice-9","slice-10"]
+    and [.[].candidate_ordinal] == [0,1,2,3,4,5,6,7,8,9]
+    and all(.[]; .slice_role == "implementation" and .acceptance_for == [])
+  ' .lumber-hack/runs/001/slices.json > /dev/null
+  jq -e '.schema_version == 2 and .status == "linked" and .slices == $slices[0] and .flags == $flags[0]' \
+    --slurpfile slices .lumber-hack/runs/001/slices.json \
+    --slurpfile flags .lumber-hack/runs/001/slice-flags.json \
+    .lumber-hack/runs/001/slice-graph.json > /dev/null
 }
 
 @test "slice preserves workflow-first ordering" {
@@ -103,8 +117,8 @@ Wire Preview and Export Controls"
   echo "$output" | jq -e '.slice_flags != null' > /dev/null
 }
 
-@test "slice --discipline appends to existing slices and flags" {
-  cat > .lumber-hack/runs/001/slices.json <<'EOF'
+@test "slice --discipline appends candidates without publishing a mixed graph" {
+  cat > .lumber-hack/runs/001/slice-candidates.json <<'EOF'
 [
   {
     "discipline": "DevOps",
@@ -113,7 +127,7 @@ Wire Preview and Export Controls"
   }
 ]
 EOF
-  cat > .lumber-hack/runs/001/slice-flags.json <<'EOF'
+  cat > .lumber-hack/runs/001/slice-candidate-flags.json <<'EOF'
 [
   {
     "discipline": "DevOps",
@@ -132,10 +146,27 @@ EOF
   run bash "$LUMBERHACK_DIR/slice.sh" --quiet --run 001 --discipline Architecture
   [ "$status" -eq 0 ]
 
-  jq -e '. | length == 3' .lumber-hack/runs/001/slices.json > /dev/null
-  jq -e '.[] | select(.discipline == "DevOps" and .slice == "Preexisting Baseline Slice")' .lumber-hack/runs/001/slices.json > /dev/null
-  jq -e '([.[] | select(.discipline == "Architecture") | .slice] | sort) == ["Bootstrap Windows Desktop Shell","Create Edit Session Model"]' .lumber-hack/runs/001/slices.json > /dev/null
-  jq -e '.[] | select(.discipline == "DevOps" and .slice == "Preexisting Baseline Slice") | .flags[0].summary == "Baseline"' .lumber-hack/runs/001/slice-flags.json > /dev/null
+  jq -e '. | length == 3' .lumber-hack/runs/001/slice-candidates.json > /dev/null
+  jq -e '.[] | select(.discipline == "DevOps" and .slice == "Preexisting Baseline Slice")' .lumber-hack/runs/001/slice-candidates.json > /dev/null
+  jq -e '([.[] | select(.discipline == "Architecture") | .slice] | sort) == ["Bootstrap Windows Desktop Shell","Create Edit Session Model"]' .lumber-hack/runs/001/slice-candidates.json > /dev/null
+  jq -e '.[] | select(.discipline == "DevOps" and .slice == "Preexisting Baseline Slice") | .flags[0].summary == "Baseline"' .lumber-hack/runs/001/slice-candidate-flags.json > /dev/null
+  [[ ! -e .lumber-hack/runs/001/slice-graph.json ]]
+}
+
+@test "slice candidate state restores interrupted projection writes" {
+  run bash "$LUMBERHACK_DIR/slice.sh" --quiet --run 001
+  [ "$status" -eq 0 ]
+
+  printf '{\n' > .lumber-hack/runs/001/slice-candidates.json
+  printf '[]\n' > .lumber-hack/runs/001/slice-candidate-flags.json
+
+  run bash "$LUMBERHACK_DIR/slice.sh" --quiet --run 001 --finalize
+  [ "$status" -eq 0 ]
+  jq -e '.schema_version == 1 and (.slices | length) == 10 and (.flags | length) == 10' \
+    .lumber-hack/runs/001/slice-candidate-state.json > /dev/null
+  jq -e 'length == 10' .lumber-hack/runs/001/slice-candidates.json > /dev/null
+  jq -e 'length == 10' .lumber-hack/runs/001/slice-candidate-flags.json > /dev/null
+  _slices_graph_artifacts_valid .lumber-hack/runs/001
 }
 
 @test "slice salvages valid slices when only planning flags are malformed" {

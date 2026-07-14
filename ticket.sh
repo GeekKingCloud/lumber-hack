@@ -62,6 +62,7 @@ _pipeline_require_ticket_inputs
 print_section "Generating tickets"
 
 slices_json=$(cat "${RUN_DIR}/slices.json")
+slices_json=$(printf '%s' "$slices_json" | jq 'map(.depends_on_slices = (.depends_on_slices // []))')
 disciplines_json=$(cat "${RUN_DIR}/disciplines.json")
 slice_flag_groups="[]"
 if [[ -f "${RUN_DIR}/slice-flags.json" ]]; then
@@ -119,6 +120,7 @@ while IFS= read -r slice_entry; do
 
   discipline=$(printf '%s' "$slice_entry" | jq -r '.discipline')
   slice_name=$(printf '%s' "$slice_entry" | jq -r '.slice')
+  slice_id=$(printf '%s' "$slice_entry" | jq -r '.slice_id // empty')
   discipline_context=$(printf '%s' "$disciplines_json" | jq -r --arg discipline "$discipline" 'map(select(.discipline == $discipline))[0].context // empty')
   current_slice_flags=$(_grouped_flags_select_slice_group "$slice_flag_groups" "$discipline" "$slice_name")
   starting_id=$((last_id + 1))
@@ -130,6 +132,13 @@ while IFS= read -r slice_entry; do
   contract_issues=""
   current_failures_tmp=""
   existing_ticket_ids_json=$(printf '%s' "$tickets_array" | jq -c '[.[].id]')
+  if [[ -n "$slice_id" ]]; then
+    if ! required_dependency_ids=$(_slice_dependency_ticket_ids "$slice_entry" "$ticket_sources" "$tickets_array" 2>/dev/null); then
+      _error "Cannot resolve linked prerequisites for ${discipline} / ${slice_name}. Resume the slice stage to repair the graph."
+    fi
+  else
+    required_dependency_ids='[]'
+  fi
 
   _verbose_logf 'Processing slice: %s / %s' "$discipline" "$slice_name"
   _verbose_logf 'Next draft ticket id: #%s' "$starting_id"
@@ -168,6 +177,7 @@ while IFS= read -r slice_entry; do
       --arg slices_file "${RUN_DIR}/slices.json" \
       --arg output_file "$output_file" \
       --argjson starting_id "$starting_id" \
+      --argjson required_dependency_ids "$required_dependency_ids" \
       --rawfile discipline_context "$discipline_context_file" \
       --rawfile retry_feedback "$retry_feedback_file" \
       --slurpfile slice "$slice_entry_file" \
@@ -187,6 +197,7 @@ while IFS= read -r slice_entry; do
         slice: $slice[0],
         slice_flags: $slice_flags[0],
         starting_id: $starting_id,
+        required_dependency_ids: $required_dependency_ids,
         existing_tickets: $existing_tickets[0],
         timeout_guidance: $timeout_guidance[0],
         retry_feedback: $retry_feedback,
@@ -196,6 +207,9 @@ while IFS= read -r slice_entry; do
     _agent_task_run_json "ticket" "prompts/commands/TICKET.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds ticket)" "ticket" "$prompt_file" "$response_file"
     agent_response="$(cat "$response_file")"
     slice_result="$(cat "$output_file")"
+    if [[ -n "$slice_id" ]] && printf '%s' "$slice_result" | jq -e 'type == "object" and (.ticket | type) == "object"' > /dev/null 2>&1; then
+      slice_result=$(_ticket_result_apply_required_dependencies "$slice_result" "$required_dependency_ids")
+    fi
     contract_issues=$(_ticket_result_contract_issues "$slice_result" "$discipline" "$starting_id" "$existing_ticket_ids_json")
     if [[ -z "$contract_issues" ]]; then
       break
@@ -220,18 +234,23 @@ while IFS= read -r slice_entry; do
       ticket_json=$(printf '%s' "$slice_result" | jq -c '.ticket')
       if printf '%s' "$slice_result" | jq -e '(.flags | type == "array")' > /dev/null 2>&1; then
         flags_json=$(printf '%s' "$slice_result" | jq -c '.flags')
+        flags_tmp=$(mktemp)
+        existing_ids_tmp=$(mktemp)
+        printf '%s\n' "$flags_json" > "$flags_tmp"
+        printf '%s\n' "$existing_ticket_ids_json" > "$existing_ids_tmp"
         flags_json=$(jq -nc \
-          --argjson flags "$flags_json" \
-          --argjson existing_ids "$existing_ticket_ids_json" '
-          $flags
+          --slurpfile flags "$flags_tmp" \
+          --slurpfile existing_ids "$existing_ids_tmp" '
+          $flags[0]
           | map(
               if .kind == "overlap" and (.ticket_ids | type) == "array" then
-                .ticket_ids |= map(select(. as $ticket_id | ($existing_ids | index($ticket_id)) != null))
+                .ticket_ids |= map(select(. as $ticket_id | ($existing_ids[0] | index($ticket_id)) != null))
               else
                 .
               end
             )
         ')
+        rm -f "$flags_tmp" "$existing_ids_tmp"
       else
         flags_json='[]'
       fi
@@ -250,7 +269,7 @@ while IFS= read -r slice_entry; do
           details: ("Ticket preserved this slice for realign because the generated ticket violated the ticket contract: " + $issues),
           ticket_ids: $ticket_ids
         }]')
-      flags_json=$(jq -nc --argjson existing "$flags_json" --argjson extra "$contract_failure_flag" '$existing + $extra')
+      flags_json=$(_tickets_merge_arrays "$flags_json" "$contract_failure_flag")
 
       current_failures_tmp=$(mktemp)
       printf '%s\n' "$ticket_contract_failures" > "$current_failures_tmp"
@@ -306,22 +325,29 @@ while IFS= read -r slice_entry; do
   fi
 
   deterministic_timing_flags=$(_ticket_timing_risk_flags_json "$ticket_json")
-  flags_json=$(jq -nc --argjson existing "$flags_json" --argjson extra "$deterministic_timing_flags" '$existing + $extra')
+  flags_json=$(_tickets_merge_arrays "$flags_json" "$deterministic_timing_flags")
 
   tickets_array=$(_tickets_merge_arrays "$tickets_array" "$(printf '%s' "$ticket_json" | jq -cs '.')")
+  ticket_sources_tmp=$(mktemp)
+  printf '%s\n' "$ticket_sources" > "$ticket_sources_tmp"
   ticket_sources=$(jq -nc \
-    --argjson current "$ticket_sources" \
+    --slurpfile current "$ticket_sources_tmp" \
     --argjson id "$starting_id" \
     --arg discipline "$discipline" \
-    --arg slice "$slice_name" '
-    $current + [{id: $id, discipline: $discipline, slice: $slice}]
+    --arg slice "$slice_name" \
+    --arg slice_id "$slice_id" '
+    $current[0] + [({id: $id, discipline: $discipline, slice: $slice} + if ($slice_id | length) > 0 then {slice_id:$slice_id} else {} end)]
     | unique_by(.id)
   ')
+  rm -f "$ticket_sources_tmp"
+  flags_tmp=$(mktemp)
+  printf '%s\n' "$flags_json" > "$flags_tmp"
   ticket_group=$(jq -nc \
     --arg discipline "$discipline" \
     --arg slice "$slice_name" \
-    --argjson flags "$flags_json" \
-    '[{discipline: $discipline, slice: $slice, flags: $flags}]')
+    --slurpfile flags "$flags_tmp" \
+    '[{discipline: $discipline, slice: $slice, flags: $flags[0]}]')
+  rm -f "$flags_tmp"
   ticket_flag_groups=$(_grouped_flags_merge "$ticket_flag_groups" "$ticket_group")
   _outf '  Finished %s / %s: ticket #%s, %s flag(s)\n' \
     "$discipline" \
