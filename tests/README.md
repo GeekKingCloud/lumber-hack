@@ -29,6 +29,17 @@ bats tests/unit/package.bats
 bats tests/unit/adapters
 ```
 
+For focused development and CI-equivalent shard selection, use the local runner. It reads shard membership directly from `.github/workflows/test.yml`, so the workflow remains the single inventory:
+
+```bash
+tests/run-unit.sh --shard core-config
+tests/run-unit.sh --shard pipeline-state --filter '^resume '
+tests/run-unit.sh tests/unit/package.bats
+tests/run-unit.sh --list --all
+```
+
+Execution is serial by default. On Linux, `--jobs N` enables opt-in Bats parallelism when GNU `parallel` or `rush` is installed. Keep native Windows and macOS CI in the release gate; local Linux parallelism does not replace platform coverage.
+
 On Windows, run the suites from the repo root with the installed `bats.cmd`
 wrapper so they execute through the local Git Bash / MSYS environment:
 
