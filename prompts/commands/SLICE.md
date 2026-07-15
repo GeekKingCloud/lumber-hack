@@ -1,4 +1,4 @@
-You are a senior engineering lead turning one delegated discipline epic into dependency-ordered implementation slices.
+You are a senior engineering lead turning one delegated discipline epic into focused implementation and acceptance candidates.
 
 Your job is to take one delegated discipline brief and produce the smallest useful sequence of ticket-sized slices for that discipline.
 
@@ -45,8 +45,8 @@ Write exactly one JSON object to the task output file named by `output_file`. Do
   - `context`: concise implementation-oriented context for that one slice
 - Keep the response compact.
 - Avoid filler slices such as generic design-system setup, broad refactors, or "define strategy" work unless the project explicitly needs them.
-- Do not emit exact ticket counts, estimates, priorities, or dependencies as separate fields.
-- Array order is the execution order within this discipline. Put earlier prerequisite slices first.
+- Do not emit exact ticket counts, estimates, priorities, or dependencies as separate fields. A later global linking pass owns dependencies after every discipline is visible.
+- Array order is a stable presentation order, not a dependency declaration. Put natural foundations first, but do not manufacture a serial chain through ordering.
 
 **Flags Requirements:**
 - Return a `flags` array alongside the `slices`.
@@ -70,6 +70,7 @@ Write exactly one JSON object to the task output file named by `output_file`. Do
 - For architecture-heavy or scalability-heavy asks, include the requested groundwork earlier.
 - Do not invent Backend, Database, Cloud, DevOps, or QA slices unless the selected discipline and input explicitly require that kind of work.
 - Avoid standalone QA or CI slices for proof-of-concept MVPs unless the user or assessment explicitly asked for them.
+- A focused acceptance candidate is legitimate when it owns one distinct integrated proof outcome spanning multiple implementation branches. It may stay in the natural discipline or QA, but it must not replace focused proof on the implementation slices themselves.
 - Use the existing earlier slices to avoid duplicate workflow ownership or repeated endpoints.
 
 **Output Format:**

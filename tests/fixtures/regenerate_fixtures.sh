@@ -3,14 +3,16 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FIXTURES_DIR="$ROOT_DIR/tests/fixtures"
-RESPONSES_DIR="$FIXTURES_DIR/ai_responses"
-ASSESSMENT_DIR="$RESPONSES_DIR/assessment"
+TRACKED_RESPONSES_DIR="$FIXTURES_DIR/ai_responses"
+TRACKED_EXAMPLE_RUN_DIR="$ROOT_DIR/.lumber-hack.example/runs/001"
 ASSESSMENT_ITERATIONS_DIR="$FIXTURES_DIR/assessment_iterations/assessment"
 SAMPLE_PROJECT_DIR="$FIXTURES_DIR/sample_project"
-EXAMPLE_RUN_DIR="$ROOT_DIR/.lumber-hack.example/runs/001"
 TMP_PARENT="$FIXTURES_DIR/.tmp"
 mkdir -p "$TMP_PARENT"
 TMP_DIR="$(mktemp -d "$TMP_PARENT/lumber-hack-fixtures.XXXXXX")"
+RESPONSES_DIR="$TMP_DIR/publish/ai_responses"
+ASSESSMENT_DIR="$RESPONSES_DIR/assessment"
+EXAMPLE_RUN_DIR="$TMP_DIR/publish/example-run"
 config_source=""
 
 usage() {
@@ -80,20 +82,28 @@ concept="Build TrackShift, a Windows executable that lets a user open a video fi
 cp -R "$SAMPLE_PROJECT_DIR"/. "$TMP_DIR"
 mkdir -p "$TMP_DIR/.lumber-hack"
 cp "$config_source" "$TMP_DIR/.lumber-hack/config.env"
+mkdir -p "$RESPONSES_DIR" "$EXAMPLE_RUN_DIR"
+cp -R "$TRACKED_RESPONSES_DIR"/. "$RESPONSES_DIR"
+cp -R "$TRACKED_EXAMPLE_RUN_DIR"/. "$EXAMPLE_RUN_DIR"
 
 source "$ROOT_DIR/funcs/config.sh"
 
-run_lumberhack() {
+run_internal_stage() {
+  local stage="$1"
+  shift
+
+  # Fixture refresh needs intermediate planning artifacts that the public
+  # full-pipeline command intentionally does not expose as separate commands.
   (
     cd "$TMP_DIR"
-    bash "$ROOT_DIR/lumber-hack.sh" "$@"
+    bash "$ROOT_DIR/${stage}.sh" "$@"
   )
 }
 
 capture_initial_assessment() {
   (
     cd "$TMP_DIR"
-    bash "$ROOT_DIR/assess.sh" --quiet "$concept" >/dev/null || true
+    run_internal_stage assess --quiet "$concept" >/dev/null || true
     source "$ROOT_DIR/funcs/helpers.sh"
     _setup
     _use_run latest > /dev/null
@@ -103,14 +113,14 @@ capture_initial_assessment() {
 
 mkdir -p "$ASSESSMENT_DIR"
 
-run_lumberhack --quiet scan
+run_internal_stage scan --quiet
 capture_initial_assessment > "$ASSESSMENT_DIR/assessment-initial.md"
-run_lumberhack --quiet assess "$concept" || true
+run_internal_stage assess --quiet "$concept" || true
 
 assessment_status=$(jq -r '.status' "$TMP_DIR/.lumber-hack/runs/001/meta.json")
 if [[ "$assessment_status" != "validated" ]]; then
   cp "$ASSESSMENT_ITERATIONS_DIR/assessment-input-1.json" "$TMP_DIR/.lumber-hack/runs/001/answers.json"
-  run_lumberhack --quiet assess --answer || true
+  run_internal_stage assess --quiet --answer || true
   assessment_status=$(jq -r '.status' "$TMP_DIR/.lumber-hack/runs/001/meta.json")
 fi
 
@@ -119,10 +129,10 @@ if [[ "$assessment_status" != "validated" ]]; then
   exit 1
 fi
 
-run_lumberhack --quiet delegate
-run_lumberhack --quiet slice
-run_lumberhack --quiet ticket
-run_lumberhack --quiet realign
+run_internal_stage delegate --quiet
+run_internal_stage slice --quiet
+run_internal_stage ticket --quiet
+run_internal_stage realign --quiet
 
 mkdir -p "$RESPONSES_DIR/tickets"
 mkdir -p "$EXAMPLE_RUN_DIR"
@@ -130,16 +140,26 @@ mkdir -p "$EXAMPLE_RUN_DIR"
 cp "$TMP_DIR/.lumber-hack/runs/001/project_context.md" "$RESPONSES_DIR/project_context.md"
 cp "$TMP_DIR/.lumber-hack/runs/001/scan_metadata.json" "$RESPONSES_DIR/scan_metadata.json"
 cp "$TMP_DIR/.lumber-hack/runs/001/development_plan.md" "$RESPONSES_DIR/development_plan.md"
+cp "$TMP_DIR/.lumber-hack/runs/001/delivery-target.json" "$RESPONSES_DIR/delivery-target.json"
 cp "$TMP_DIR/.lumber-hack/runs/001/execution_memory.md" "$RESPONSES_DIR/execution_memory.md"
 cp "$TMP_DIR/.lumber-hack/runs/001/disciplines.json" "$RESPONSES_DIR/disciplines.json"
 jq '.[0:1]' "$TMP_DIR/.lumber-hack/runs/001/disciplines.json" > "$RESPONSES_DIR/disciplines-minimal.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/slice-candidates.json" "$RESPONSES_DIR/slice-candidates.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/slice-candidate-flags.json" "$RESPONSES_DIR/slice-candidate-flags.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/slice-candidate-state.json" "$RESPONSES_DIR/slice-candidate-state.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/slice-graph-execution-memory.md" "$RESPONSES_DIR/slice-graph-execution-memory.md"
+cp "$TMP_DIR/.lumber-hack/runs/001/slice-graph.json" "$RESPONSES_DIR/slice-graph.json"
 cp "$TMP_DIR/.lumber-hack/runs/001/slices.json" "$RESPONSES_DIR/slices.json"
 cp "$TMP_DIR/.lumber-hack/runs/001/slice-flags.json" "$RESPONSES_DIR/slice-flags.json"
 cp "$TMP_DIR/.lumber-hack/runs/001/slice-flags.md" "$RESPONSES_DIR/slice-flags.md"
 cp "$TMP_DIR/.lumber-hack/runs/001/unapproved_tickets.json" "$RESPONSES_DIR/unapproved_tickets.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/ticket-sources.json" "$RESPONSES_DIR/ticket-sources.json"
 cp "$TMP_DIR/.lumber-hack/runs/001/tickets.json" "$RESPONSES_DIR/tickets.json"
 cp "$TMP_DIR/.lumber-hack/runs/001/ticket-flags.json" "$RESPONSES_DIR/ticket-flags.json"
 cp "$TMP_DIR/.lumber-hack/runs/001/ticket-flags.md" "$RESPONSES_DIR/ticket-flags.md"
+cp "$TMP_DIR/.lumber-hack/runs/001/realign-dependency-amendments.json" "$RESPONSES_DIR/realign-dependency-amendments.json"
+cp "$TMP_DIR/.lumber-hack/runs/001/realign-dependency-amendments.md" "$RESPONSES_DIR/realign-dependency-amendments.md"
+cp "$TMP_DIR/.lumber-hack/runs/001/realign-report.md" "$RESPONSES_DIR/realign-report.md"
 if [[ -f "$TMP_DIR/.lumber-hack/runs/001/ticket-contract-failures.json" ]]; then
   cp "$TMP_DIR/.lumber-hack/runs/001/ticket-contract-failures.json" "$RESPONSES_DIR/ticket-contract-failures.json"
 else
@@ -170,6 +190,7 @@ cat > "$EXAMPLE_RUN_DIR/project-context/references.json" <<'EOF'
 ]
 EOF
 cp "$RESPONSES_DIR/development_plan.md" "$EXAMPLE_RUN_DIR/development_plan.md"
+cp "$RESPONSES_DIR/delivery-target.json" "$EXAMPLE_RUN_DIR/delivery-target.json"
 mkdir -p "$EXAMPLE_RUN_DIR/spec/references"
 cp "$RESPONSES_DIR/development_plan.md" "$EXAMPLE_RUN_DIR/spec/spec.md"
 cp "$RESPONSES_DIR/development_plan.md" "$EXAMPLE_RUN_DIR/spec/development_plan.md"
@@ -221,14 +242,36 @@ cat > "$EXAMPLE_RUN_DIR/spec/questions.json" <<'EOF'
 EOF
 cp "$RESPONSES_DIR/execution_memory.md" "$EXAMPLE_RUN_DIR/execution_memory.md"
 cp "$RESPONSES_DIR/disciplines.json" "$EXAMPLE_RUN_DIR/disciplines.json"
+cp "$RESPONSES_DIR/slice-candidates.json" "$EXAMPLE_RUN_DIR/slice-candidates.json"
+cp "$RESPONSES_DIR/slice-candidate-flags.json" "$EXAMPLE_RUN_DIR/slice-candidate-flags.json"
+cp "$RESPONSES_DIR/slice-candidate-state.json" "$EXAMPLE_RUN_DIR/slice-candidate-state.json"
+cp "$RESPONSES_DIR/slice-graph-execution-memory.md" "$EXAMPLE_RUN_DIR/slice-graph-execution-memory.md"
+cp "$RESPONSES_DIR/slice-graph.json" "$EXAMPLE_RUN_DIR/slice-graph.json"
 cp "$RESPONSES_DIR/slices.json" "$EXAMPLE_RUN_DIR/slices.json"
 cp "$RESPONSES_DIR/slice-flags.json" "$EXAMPLE_RUN_DIR/slice-flags.json"
 cp "$RESPONSES_DIR/slice-flags.md" "$EXAMPLE_RUN_DIR/slice-flags.md"
 cp "$RESPONSES_DIR/unapproved_tickets.json" "$EXAMPLE_RUN_DIR/unapproved_tickets.json"
+cp "$RESPONSES_DIR/ticket-sources.json" "$EXAMPLE_RUN_DIR/ticket-sources.json"
 cp "$RESPONSES_DIR/tickets.json" "$EXAMPLE_RUN_DIR/tickets.json"
 cp "$RESPONSES_DIR/ticket-flags.json" "$EXAMPLE_RUN_DIR/ticket-flags.json"
 cp "$RESPONSES_DIR/ticket-flags.md" "$EXAMPLE_RUN_DIR/ticket-flags.md"
+cp "$RESPONSES_DIR/realign-dependency-amendments.json" "$EXAMPLE_RUN_DIR/realign-dependency-amendments.json"
+cp "$RESPONSES_DIR/realign-dependency-amendments.md" "$EXAMPLE_RUN_DIR/realign-dependency-amendments.md"
+cp "$RESPONSES_DIR/realign-report.md" "$EXAMPLE_RUN_DIR/realign-report.md"
 cp "$RESPONSES_DIR/ticket-contract-failures.json" "$EXAMPLE_RUN_DIR/ticket-contract-failures.json"
 cp "$TMP_DIR/.lumber-hack/runs/001/meta.json" "$EXAMPLE_RUN_DIR/meta.json"
 
-printf 'Updated fixtures from live run in %s\n' "$TMP_DIR"
+while IFS= read -r json_file; do
+  jq -e . "$json_file" > /dev/null
+done < <(find "$RESPONSES_DIR" "$EXAMPLE_RUN_DIR" -type f -name '*.json' -print)
+
+source "$ROOT_DIR/funcs/helpers.sh"
+_slices_graph_artifacts_valid "$EXAMPLE_RUN_DIR"
+_run_retry_realign_valid "$EXAMPLE_RUN_DIR"
+
+# Publish only after the entire generated family validates. A failed agent run
+# or contract check leaves both tracked trees untouched.
+cp -R "$RESPONSES_DIR"/. "$TRACKED_RESPONSES_DIR"
+cp -R "$EXAMPLE_RUN_DIR"/. "$TRACKED_EXAMPLE_RUN_DIR"
+
+printf 'Updated checked-in fixtures from one validated live run.\n'

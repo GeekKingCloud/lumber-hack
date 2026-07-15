@@ -339,6 +339,7 @@ _build_realign_prompt() {
     _prompt_execution_memory_section "$run_dir" 140 "## Execution Memory"
     printf '## Draft Queue\n\n%s\n\n' "$(_prompt_excerpt "$draft_tickets_file")"
     [[ -f "${run_dir}/slices.json" ]] && printf '## Slices\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/slices.json")"
+    [[ -f "${run_dir}/slice-flags.json" ]] && printf '## Slice Flags\n\n%s\n\n' "$(_prompt_excerpt "${run_dir}/slice-flags.json")"
     [[ -n "$flags_file" ]] && printf '## Ticket Flags\n\n%s\n\n' "$(_prompt_excerpt "$flags_file")"
     [[ -n "$contract_failures_file" ]] && printf '## Ticket Contract Failures\n\n%s\n\n' "$(_prompt_excerpt "$contract_failures_file")"
     if [[ -n "$approval_findings" ]]; then

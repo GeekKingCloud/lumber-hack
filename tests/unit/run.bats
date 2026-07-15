@@ -34,9 +34,10 @@ seed_ticket_complete_run() {
   seed_ready_run
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slice-flags.json" .lumber-hack/runs/001/
+  seed_linked_slice_graph .lumber-hack/runs/001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/unapproved_tickets.json" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-flags.json" .lumber-hack/runs/001/
-  jq -n --slurpfile slices .lumber-hack/runs/001/slices.json '$slices[0] | to_entries | map({id:(.key+1),discipline:.value.discipline,slice:.value.slice})' > .lumber-hack/runs/001/ticket-sources.json
+  jq -n --slurpfile slices .lumber-hack/runs/001/slices.json '$slices[0] | to_entries | map({id:(.key+1),slice_id:.value.slice_id,discipline:.value.discipline,slice:.value.slice})' > .lumber-hack/runs/001/ticket-sources.json
   jq '.status="ticket_complete" | .ticket_count=10' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
   mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
 }
@@ -48,6 +49,8 @@ seed_ticket_complete_run() {
   [ "$(printf '%s\n' "$output" | jq -r '.status')" = "pipeline_complete" ]
   [ "$(printf '%s\n' "$output" | jq -r '.executed_steps | join(",")')" = "scan,assess,delegate,slice,ticket,realign,apply" ]
   jq -e '.status == "pipeline_complete" and .apply.status == "completed"' .lumber-hack/runs/001/meta.json >/dev/null
+  jq -e '.schema_version == 2 and .status == "linked" and (.slices | length) == 10' .lumber-hack/runs/001/slice-graph.json >/dev/null
+  jq -e '[.[].dependencies] == [[],[1],[2],[3],[4],[5],[3],[4,7],[5,8],[6,9]]' .lumber-hack/runs/001/unapproved_tickets.json >/dev/null
 }
 
 @test "run rejects selectors" {
@@ -180,12 +183,18 @@ JSON
 @test "resume continues partial slicing without duplicating covered disciplines" {
   seed_ready_run
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" .lumber-hack/runs/001/disciplines.json
-  printf '[{"discipline":"Architecture","slice":"Bootstrap Windows Desktop Shell","context":"Existing coverage."}]\n' > .lumber-hack/runs/001/slices.json
-  printf '[{"discipline":"Architecture","slice":"Bootstrap Windows Desktop Shell","flags":[]}]\n' > .lumber-hack/runs/001/slice-flags.json
+  jq '[.[] | select(.discipline == "Architecture") | {discipline,slice,context}]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" > .lumber-hack/runs/001/slice-candidates.json
+  jq '[.[] | select(.discipline == "Architecture") | {discipline,slice,flags:[]}]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" > .lumber-hack/runs/001/slice-candidate-flags.json
+  jq -n \
+    --slurpfile slices .lumber-hack/runs/001/slice-candidates.json \
+    --slurpfile flags .lumber-hack/runs/001/slice-candidate-flags.json \
+    '{schema_version:1,slices:$slices[0],flags:$flags[0]}' \
+    > .lumber-hack/runs/001/slice-candidate-state.json
 
   run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
   [ "$status" -eq 0 ]
-  jq -e '[.[] | select(.discipline == "Architecture")] | length == 1' .lumber-hack/runs/001/slices.json >/dev/null
+  jq -e '[.[] | select(.discipline == "Architecture")] | length == 2' .lumber-hack/runs/001/slices.json >/dev/null
+  jq -e '.schema_version == 2 and (.slices | length) == 10' .lumber-hack/runs/001/slice-graph.json >/dev/null
 }
 
 @test "resume reuses validated assessment artifacts without regeneration" {

@@ -220,6 +220,7 @@ realign_report=""
 realign_timeout="$(_pipeline_stage_timeout_seconds realign)"
 final_findings_json=""
 edit_budget_issues=""
+dependency_amendments_json='[]'
 
 print_section "Approving ticket queue"
 if [[ "$quiet" != "1" ]]; then
@@ -384,6 +385,20 @@ if [[ -z "$normalized_tickets_json" ]]; then
   _error "Realign failed after ${max_attempts} attempts: ${last_failure_reason:-failed}"
 fi
 
+printf '%s\n' "$realign_report" > "${RUN_DIR}/realign-report.md"
+if ! dependency_amendments_json=$(_realign_dependency_amendments_json "$draft_tickets_file" "$tickets_file" "${RUN_DIR}/realign-report.md"); then
+  _error "Realign could not build an unambiguous dependency and proof-ownership amendment audit."
+fi
+printf '%s\n' "$dependency_amendments_json" > "${RUN_DIR}/realign-dependency-amendments.json"
+{
+  printf '# Realign Dependency Amendments\n\n'
+  if [[ "$(printf '%s' "$dependency_amendments_json" | jq 'length')" -eq 0 ]]; then
+    printf -- '- No dependency or source-scope amendments.\n'
+  else
+    printf '%s' "$dependency_amendments_json" | jq -r '.[] | "- `" + .amendment_id + "` [" + .kind + "] " + .ticket_identity + ": " + .reason'
+  fi
+} > "${RUN_DIR}/realign-dependency-amendments.md"
+
 if [[ -n "$final_findings_json" && "$(_realign_findings_issue_count "$final_findings_json")" -eq 0 ]]; then
   rm -f "${RUN_DIR}/realign-flags.json" "${RUN_DIR}/realign-flags.md"
 fi
@@ -435,6 +450,9 @@ if [[ "$json" == "1" ]]; then
   "run_id": "$RUN_ID",
   "draft_tickets_file": "$draft_tickets_file",
   "tickets_file": "$tickets_file",
+  "dependency_amendments_json": "${RUN_DIR}/realign-dependency-amendments.json",
+  "dependency_amendments": "${RUN_DIR}/realign-dependency-amendments.md",
+  "realign_report": "${RUN_DIR}/realign-report.md",
   "realign_flags_json": $(_pipeline_json_file_value "${RUN_DIR}/realign-flags.json"),
   "realign_flags": $(_pipeline_json_file_value "${RUN_DIR}/realign-flags.md"),
   "ticket_count": $ticket_count,

@@ -802,30 +802,27 @@ _run_retry_delegate_valid() {
 }
 
 _run_retry_slice_prefix_json() {
-  local d="$1" discipline group group_flags result='[]'
-  [[ -f "$d/slices.json" && -f "$d/slice-flags.json" ]] || { printf '[]\n'; return; }
-  while IFS= read -r discipline; do
-    group="$(jq -c --arg discipline "$discipline" '[.[] | select(.discipline == $discipline)]' "$d/slices.json" 2>/dev/null)" || break
-    [[ "$(printf '%s' "$group" | jq 'length')" -gt 0 ]] || break
-    _slices_validate_json "$group" || break
-    group_flags="$(_run_retry_grouped_flags_for_slices "$d/slice-flags.json" "$group")" || break
-    result="$(jq -cn --argjson existing "$result" --argjson group "$group" '$existing + $group')"
-  done < <(_jq_text '.[].discipline' "$d/disciplines.json")
-  printf '%s\n' "$result"
+  local d="$1"
+
+  _slices_graph_artifacts_valid "$d" || { printf '[]\n'; return; }
+  cat "$d/slices.json"
 }
 
 _run_retry_grouped_flags_for_slices() {
-  local flags_file="$1" slices_json="$2" exact="${3:-0}" selected issues
+  local flags_file="$1" slices_json="$2" exact="${3:-0}" selected issues slices_file
   [[ -f "$flags_file" ]] || return 1
   if [[ "$exact" == 1 ]] && [[ "$(jq 'length' "$flags_file" 2>/dev/null)" -ne "$(jq 'length' <<< "$slices_json" 2>/dev/null)" ]]; then
     return 1
   fi
-  selected="$(jq -c --argjson slices "$slices_json" '
-    [ $slices[] as $slice
+  slices_file=$(mktemp) || return 1
+  printf '%s\n' "$slices_json" > "$slices_file"
+  selected="$(jq -c --slurpfile slices "$slices_file" '
+    [ $slices[0][] as $slice
       | [ .[] | select(.discipline == $slice.discipline and .slice == $slice.slice) ]
       | if length == 1 then .[0] else error("group identity mismatch") end
     ]
-  ' "$flags_file" 2>/dev/null)" || return 1
+  ' "$flags_file" 2>/dev/null)" || { rm -f "$slices_file"; return 1; }
+  rm -f "$slices_file"
   issues="$(_grouped_flags_contract_issues "$selected")"
   [[ -z "$issues" ]] || return 1
   printf '%s\n' "$selected"
@@ -833,10 +830,17 @@ _run_retry_grouped_flags_for_slices() {
 
 _run_retry_ticket_prefix() {
   local d="$1" output="$2" sources_output="$3"
-  local slice source source_matches ticket ticket_matches ticket_id expected_id=1 candidate flags candidate_flags tickets='[]' sources='[]'
+  local slice source source_matches ticket ticket_matches ticket_id expected_id=1 candidate flags
+  local ticket_file source_file flags_file candidate_file source_candidate_file candidate_flags_file next_flags_file
+
+  printf '[]\n' > "$output"
+  printf '[]\n' > "$sources_output"
+  candidate_flags_file=$(mktemp) || return 1
+  printf '[]\n' > "$candidate_flags_file"
+
   while IFS= read -r slice; do
-    source_matches="$(jq -c --arg discipline "$(_jq_text '.discipline' <<< "$slice")" --arg slice "$(_jq_text '.slice' <<< "$slice")" \
-      '[.[] | select(.discipline == $discipline and .slice == $slice)]' "$d/ticket-sources.json" 2>/dev/null)" || break
+    source_matches="$(jq -c --arg slice_id "$(_jq_text '.slice_id' <<< "$slice")" \
+      '[.[] | select(.slice_id == $slice_id)]' "$d/ticket-sources.json" 2>/dev/null)" || break
     [[ "$(printf '%s' "$source_matches" | jq 'length')" -eq 1 ]] || break
     source="$(_jq_text '.[0]' <<< "$source_matches")"
     ticket_id="$(_jq_text '.id // empty' <<< "$source")"
@@ -848,26 +852,43 @@ _run_retry_ticket_prefix() {
     jq -e --argjson id "$ticket_id" --arg discipline "$(_jq_text '.discipline' <<< "$slice")" --arg slice_name "$(_jq_text '.slice' <<< "$slice")" '
       .id == $id and .disciplines == [$discipline]
     ' <<< "$ticket" >/dev/null 2>&1 || break
-    jq -e --argjson id "$ticket_id" --arg discipline "$(_jq_text '.discipline' <<< "$slice")" --arg slice_name "$(_jq_text '.slice' <<< "$slice")" '
-      . == {id:$id,discipline:$discipline,slice:$slice_name}
+    jq -e --argjson id "$ticket_id" --arg slice_id "$(_jq_text '.slice_id' <<< "$slice")" --arg discipline "$(_jq_text '.discipline' <<< "$slice")" --arg slice_name "$(_jq_text '.slice' <<< "$slice")" '
+      . == {id:$id,discipline:$discipline,slice:$slice_name,slice_id:$slice_id}
     ' <<< "$source" >/dev/null 2>&1 || break
-    candidate="$(jq -cn --argjson existing "$tickets" --argjson ticket "$ticket" '$existing + [$ticket]')"
+
+    ticket_file=$(mktemp) || break
+    source_file=$(mktemp) || { rm -f "$ticket_file"; break; }
+    flags_file=$(mktemp) || { rm -f "$ticket_file" "$source_file"; break; }
+    candidate_file=$(mktemp) || { rm -f "$ticket_file" "$source_file" "$flags_file"; break; }
+    source_candidate_file=$(mktemp) || { rm -f "$ticket_file" "$source_file" "$flags_file" "$candidate_file"; break; }
+    next_flags_file=$(mktemp) || { rm -f "$ticket_file" "$source_file" "$flags_file" "$candidate_file" "$source_candidate_file"; break; }
+    printf '%s\n' "$ticket" > "$ticket_file"
+    printf '%s\n' "$source" > "$source_file"
+    jq -c --slurpfile next "$ticket_file" '. + [$next[0]]' "$output" > "$candidate_file" || {
+      rm -f "$ticket_file" "$source_file" "$flags_file" "$candidate_file" "$source_candidate_file" "$next_flags_file"
+      break
+    }
+    candidate=$(cat "$candidate_file")
     _tickets_dependencies_are_valid "$candidate" || break
     _tickets_ids_are_sequential "$candidate" 1 || break
     flags="$(_run_retry_grouped_flags_for_slices "$d/ticket-flags.json" "[$slice]")" || break
-    candidate_flags="$(jq -cn --argjson existing "${candidate_flags:-[]}" --argjson next "$flags" '$existing + $next')"
-    jq -e --argjson max_id "$ticket_id" 'all(.[]; all(.flags[]?.ticket_ids[]?; . >= 1 and . <= $max_id))' <<< "$candidate_flags" >/dev/null 2>&1 || break
-    tickets="$candidate"
-    sources="$(jq -cn --argjson existing "$sources" --argjson source "$source" '$existing + [$source]')"
+    printf '%s\n' "$flags" > "$flags_file"
+    jq -c --slurpfile next "$flags_file" '. + $next[0]' "$candidate_flags_file" > "$next_flags_file" || break
+    jq -e --argjson max_id "$ticket_id" 'all(.[]; all(.flags[]?.ticket_ids[]?; . >= 1 and . <= $max_id))' "$next_flags_file" >/dev/null 2>&1 || break
+    jq -c --slurpfile next "$source_file" '. + [$next[0]]' "$sources_output" > "$source_candidate_file" || break
+
+    mv "$candidate_file" "$output"
+    mv "$source_candidate_file" "$sources_output"
+    mv "$next_flags_file" "$candidate_flags_file"
+    rm -f "$ticket_file" "$source_file" "$flags_file"
     expected_id=$((expected_id + 1))
   done < <(jq -c '.[]' "$d/slices.json")
-  printf '%s\n' "$tickets" > "$output"
-  printf '%s\n' "$sources" > "$sources_output"
+  rm -f "${ticket_file:-}" "${source_file:-}" "${flags_file:-}" "${candidate_file:-}" "${source_candidate_file:-}" "${next_flags_file:-}" "$candidate_flags_file"
 }
 
 _run_retry_slice_complete() {
   local d="$1" expected actual
-  [[ -f "$d/slices.json" && -f "$d/slice-flags.json" ]] || return 1
+  _slices_graph_artifacts_valid "$d" || return 1
   _run_retry_grouped_flags_for_slices "$d/slice-flags.json" "$(cat "$d/slices.json")" 1 >/dev/null || return 1
   expected="$(jq 'length' "$d/disciplines.json" 2>/dev/null || printf 0)"
   actual="$(_run_retry_slice_prefix_json "$d" | jq '[.[].discipline] | unique | length')"
@@ -889,10 +910,21 @@ _run_retry_ticket_complete() {
 }
 
 _run_retry_realign_valid() {
-  [[ -f "$1/tickets.json" ]] && jq -e 'type == "array" and length > 0' "$1/tickets.json" >/dev/null 2>&1 &&
-    _tickets_validate_shape "$(cat "$1/tickets.json")" &&
-    _tickets_dependencies_are_valid "$(cat "$1/tickets.json")" &&
-    _tickets_ids_are_sequential "$(cat "$1/tickets.json")" 1
+  local d="$1"
+  local expected_amendments=""
+
+  [[ -f "$d/tickets.json" && -f "$d/unapproved_tickets.json" \
+    && -f "$d/realign-dependency-amendments.json" \
+    && -s "$d/realign-dependency-amendments.md" \
+    && -s "$d/realign-report.md" ]] || return 1
+  jq -e 'type == "array" and length > 0' "$d/tickets.json" >/dev/null 2>&1 || return 1
+  _tickets_validate_shape "$(cat "$d/tickets.json")" || return 1
+  _tickets_dependencies_are_valid "$(cat "$d/tickets.json")" || return 1
+  _tickets_ids_are_sequential "$(cat "$d/tickets.json")" 1 || return 1
+  expected_amendments=$(_realign_dependency_amendments_json \
+    "$d/unapproved_tickets.json" "$d/tickets.json" "$d/realign-report.md") || return 1
+  [[ "$(printf '%s' "$expected_amendments" | jq -S -c .)" \
+    == "$(jq -S -c . "$d/realign-dependency-amendments.json" 2>/dev/null)" ]]
 }
 
 _run_retry_meta_stage_complete() {
@@ -1009,14 +1041,23 @@ _run_retry_copy_prefix() {
   fi
   if (( first_index > 2 )); then cp "$s/disciplines.json" "$d/disciplines.json"; fi
 
-  if (( first_index >= 3 )) && [[ -f "$s/slices.json" ]]; then
-    _run_retry_slice_prefix_json "$s" > "$d/slices.json"
-    if _run_retry_grouped_flags_for_slices "$s/slice-flags.json" "$(cat "$d/slices.json")" > "$d/slice-flags.json"; then
+  if (( first_index >= 3 )); then
+    if _slices_graph_artifacts_valid "$s"; then
+      for name in \
+        slice-candidate-state.json slice-candidates.json slice-candidate-flags.json \
+        slice-graph-execution-memory.md slice-graph.json slices.json slice-flags.json; do
+        cp "$s/$name" "$d/$name"
+      done
       _run_retry_render_flags "$d/slice-flags.json" "$d/slice-flags.md" "Slice Flags"
+    elif _slice_candidate_bundle_valid "$s"; then
+      cp "$s/slice-candidate-state.json" "$d/slice-candidate-state.json"
+      cp "$s/slice-candidates.json" "$d/slice-candidates.json"
+      cp "$s/slice-candidate-flags.json" "$d/slice-candidate-flags.json"
     fi
   fi
 
-  if (( first_index >= 4 )) && [[ -f "$s/unapproved_tickets.json" && -f "$s/ticket-sources.json" ]]; then
+  if (( first_index >= 4 )) && _slices_graph_artifacts_valid "$s" \
+    && [[ -f "$s/unapproved_tickets.json" && -f "$s/ticket-sources.json" ]]; then
     _run_retry_ticket_prefix "$s" "$d/unapproved_tickets.json" "$d/ticket-sources.json"
     if _run_retry_grouped_flags_for_slices "$s/ticket-flags.json" "$(cat "$d/ticket-sources.json")" > "$d/ticket-flags.json"; then
       _run_retry_render_flags "$d/ticket-flags.json" "$d/ticket-flags.md" "Ticket Flags"
@@ -1025,6 +1066,9 @@ _run_retry_copy_prefix() {
 
   if (( first_index > 5 )); then
     cp "$s/tickets.json" "$d/tickets.json"
+    _run_retry_copy_if_file "$s" "$d" "realign-dependency-amendments.json"
+    _run_retry_copy_if_file "$s" "$d" "realign-dependency-amendments.md"
+    _run_retry_copy_if_file "$s" "$d" "realign-report.md"
     if [[ -f "$s/realign-flags.json" ]] && jq -e 'type == "array"' "$s/realign-flags.json" >/dev/null 2>&1; then
       cp "$s/realign-flags.json" "$d/realign-flags.json"
       _run_retry_render_flags "$d/realign-flags.json" "$d/realign-flags.md" "Realign Flags"

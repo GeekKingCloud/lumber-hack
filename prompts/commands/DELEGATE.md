@@ -67,7 +67,7 @@ Write the discipline JSON array to the task output file named by `output_file`. 
 - Frontend is valid for user-facing surfaces, interaction flows, visual states, accessibility, and client-side behavior.
 - DevOps is valid only when CI/CD, packaging automation, artifact publishing, release channels, operational monitoring, or deployment automation is explicitly in scope or required before the first runnable path.
 - Automation is valid only when there is real repository tooling or script work beyond normal build/test wiring.
-- QA is valid only when there is explicit separate test strategy, regression-suite, E2E-program, compliance validation, or quality-gate work that cannot fit naturally into implementation tickets.
+- QA is valid only when there is explicit separate test strategy, regression-suite, E2E-program, compliance validation, quality-gate work, or distinct integrated acceptance evidence that spans multiple independently completable implementation branches and cannot fit naturally into one implementation ticket.
 - Do not create DevOps or QA just because the repo is greenfield, the implementation is complex, or broad maintainability would be nice.
 - Fold basic testing, build setup, packaging basics, and release basics into Architecture, Core, Backend, or Frontend unless the user explicitly asks for a separate hardening, QA, CI/CD, or release workstream.
 - For greenfield repos, bias toward an early runnable vertical slice over a stack of design-only or UI-only briefs.
@@ -87,6 +87,7 @@ Write the discipline JSON array to the task output file named by `output_file`. 
 - Reject `Cloud` if the work is only packaging, local runtime setup, repo bootstrap, or general deployment possibility.
 - Reject `DevOps` if the only work is generic CI, environment docs, or release ceremony for a product that is not yet runnable.
 - Reject `QA` if the only work is generic test coverage planning or broad regression setup that could be embedded into implementation tickets.
+- Do not reject a focused QA brief when one expensive browser, device, OS, hardware, live-service, end-to-end, or release sequence must prove the integration of multiple implementation branches exactly once. Keep implementation-local proof in those implementation disciplines; the QA brief owns only the distinct integrated outcome.
 
 **Brief Requirements:**
 - Each item must have:

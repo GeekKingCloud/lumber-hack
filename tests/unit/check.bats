@@ -144,32 +144,16 @@ write_valid_realign_run() {
   cp "$fixtures/project_context.md" "$run_dir/project_context.md"
   cp "$fixtures/scan_metadata.json" "$run_dir/scan_metadata.json"
   cp "$fixtures/development_plan.md" "$run_dir/development_plan.md"
+  cp "$fixtures/delivery-target.json" "$run_dir/delivery-target.json"
   cp "$fixtures/disciplines.json" "$run_dir/disciplines.json"
-  cp "$fixtures/slices.json" "$run_dir/slices.json"
-  cp "$fixtures/slice-flags.json" "$run_dir/slice-flags.json"
+  seed_linked_slice_graph "$run_dir"
   cp "$fixtures/unapproved_tickets.json" "$run_dir/unapproved_tickets.json"
   cp "$fixtures/ticket-flags.json" "$run_dir/ticket-flags.json"
   cp "$fixtures/tickets-approved.json" "$run_dir/tickets.json"
-  jq '[to_entries[] | {id:(.key + 1),discipline:.value.discipline,slice:.value.slice}]' \
-    "$run_dir/slices.json" > "$run_dir/ticket-sources.json"
-  cat > "$run_dir/delivery-target.json" <<'JSON'
-{
-  "schema_version": 1,
-  "status": "validated",
-  "product_type": "cli",
-  "target_platforms": ["linux", "macos", "windows"],
-  "target_runtimes": ["bash"],
-  "execution_model": "local command",
-  "primary_toolchain": "bash",
-  "required_tools": ["jq", "git"],
-  "proof_environment": "local fixture",
-  "first_runnable_workflow": "bats tests/unit/check.bats",
-  "deployment_target": "local shell",
-  "explicit_non_goals": [],
-  "assumptions": [],
-  "open_questions": []
-}
-JSON
+  cp "$fixtures/ticket-sources.json" "$run_dir/ticket-sources.json"
+  cp "$fixtures/realign-report.md" "$run_dir/realign-report.md"
+  cp "$fixtures/realign-dependency-amendments.json" "$run_dir/realign-dependency-amendments.json"
+  cp "$fixtures/realign-dependency-amendments.md" "$run_dir/realign-dependency-amendments.md"
   jq '.status = "realign_complete"' "$run_dir/meta.json" > "$run_dir/meta.tmp"
   mv "$run_dir/meta.tmp" "$run_dir/meta.json"
 }
@@ -482,6 +466,36 @@ EOF
   [ "$(jq -c '.fix.before.issues | map(.reason)' <<< "$output")" = "$first_reasons" ]
   [[ "$(jq -r '.fix.before_report.report_file' <<< "$output")" == */check_reports/002/report.md ]]
   [ "$(jq -r '.fix.before.artifact_hashes.project_context.hash | length > 0' <<< "$output")" = "true" ]
+}
+
+@test "check reports incomplete slice graph state with resume guidance" {
+  write_valid_realign_run
+  rm .lumber-hack/runs/003/slice-graph.json
+
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 3 --json
+
+  [ "$status" -eq 0 ]
+  jq -e 'any(.issues[];
+    .reason == "incomplete_slice_graph"
+    and .next_command == "lumberhack resume 003"
+    and .auto_fixable == false
+  )' <<< "$output" > /dev/null
+}
+
+@test "check report identity binds slice graph artifacts" {
+  write_valid_realign_run
+
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 3 --json
+  [ "$status" -eq 0 ]
+  first_identity="$(jq -r '.check_report.input_identity' <<< "$output")"
+
+  jq '.status="damaged"' .lumber-hack/runs/003/slice-graph.json > .lumber-hack/runs/003/slice-graph.tmp
+  mv .lumber-hack/runs/003/slice-graph.tmp .lumber-hack/runs/003/slice-graph.json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 3 --json
+
+  [ "$status" -eq 0 ]
+  [ "$(jq -r --arg old "$first_identity" '.check_report.input_identity != $old' <<< "$output")" = true ]
+  [ "$(jq -r '.artifact_hashes.slice_graph.hash | length > 0' <<< "$output")" = true ]
 }
 
 @test "check fix performs only deterministic bounded metadata repair" {

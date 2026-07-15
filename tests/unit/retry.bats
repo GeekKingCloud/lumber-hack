@@ -196,34 +196,73 @@ EOF
   [ "$(_latest_existing_run_id)" = 001 ]
 }
 
-@test "partial slice and ticket progress is truncated to a valid contiguous prefix" {
+@test "retry copies partial slice progress only from a coherent candidate bundle" {
   seed_scan 001
   d=.lumber-hack/runs/001
   seed_complete_assessment "$d"
-  cat > "$d/disciplines.json" <<'JSON'
-[{"discipline":"Architecture","context":"A"},{"discipline":"Core","context":"B"}]
-JSON
-  cat > "$d/slices.json" <<'JSON'
-[{"discipline":"Architecture","slice":"First","context":"Valid"},{"discipline":"Core","slice":7,"context":"Invalid"},{"discipline":"Core","slice":"Stale","context":"Stale"}]
-JSON
-  printf '[{"discipline":"Architecture","slice":"First","flags":[]}]\n' > "$d/slice-flags.json"
+  printf '[{"discipline":"Architecture","context":"A"},{"discipline":"Core","context":"B"}]\n' > "$d/disciplines.json"
+  printf '[{"discipline":"Architecture","slice":"First","context":"Valid"}]\n' > "$d/slice-candidates.json"
+  printf '[{"discipline":"Architecture","slice":"First","flags":[]}]\n' > "$d/slice-candidate-flags.json"
+  jq -n --slurpfile slices "$d/slice-candidates.json" --slurpfile flags "$d/slice-candidate-flags.json" \
+    '{schema_version:1,slices:$slices[0],flags:$flags[0]}' > "$d/slice-candidate-state.json"
+
+  printf '[]\n' > "$d/slice-candidates.json"
   mkdir -p .lumber-hack/runs/002
   _run_retry_copy_prefix "$d" .lumber-hack/runs/002 slice
-  jq -e 'length == 1 and .[0].slice == "First"' .lumber-hack/runs/002/slices.json >/dev/null
+  [[ ! -e .lumber-hack/runs/002/slice-candidate-state.json ]]
+  [[ ! -e .lumber-hack/runs/002/slice-candidates.json ]]
 
-  cat > "$d/slices.json" <<'JSON'
-[{"discipline":"Architecture","slice":"First","context":"Valid"},{"discipline":"Core","slice":"Second","context":"Valid"}]
-JSON
-  jq '[.[0], .[1] | .id = (if .id == 2 then 99 else .id end)]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" > "$d/unapproved_tickets.json"
-  cat > "$d/ticket-sources.json" <<'JSON'
-[{"id":1,"discipline":"Architecture","slice":"First"},{"id":2,"discipline":"Core","slice":"Second"}]
-JSON
-  printf '[{"discipline":"Architecture","slice":"First","flags":[]},{"discipline":"Core","slice":"Second","flags":[]}]\n' > "$d/ticket-flags.json"
+  jq '.slices' "$d/slice-candidate-state.json" > "$d/slice-candidates.json"
   rm -rf .lumber-hack/runs/002
   mkdir -p .lumber-hack/runs/002
+  _run_retry_copy_prefix "$d" .lumber-hack/runs/002 slice
+  cmp "$d/slice-candidate-state.json" .lumber-hack/runs/002/slice-candidate-state.json
+  cmp "$d/slice-candidates.json" .lumber-hack/runs/002/slice-candidates.json
+  cmp "$d/slice-candidate-flags.json" .lumber-hack/runs/002/slice-candidate-flags.json
+  [[ ! -e .lumber-hack/runs/002/slice-graph.json ]]
+}
+
+@test "retry preserves a validated slice graph after rewriting destination run identity" {
+  seed_scan 001
+  d=.lumber-hack/runs/001
+  seed_complete_assessment "$d"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" "$d/disciplines.json"
+  jq '[.[] | {discipline,slice,context}]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" > "$d/slice-candidates.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" "$d/slices.json"
+  jq '[.[] | {discipline,slice,flags:[]}]' "$d/slices.json" > "$d/slice-candidate-flags.json"
+  jq -n --slurpfile slices "$d/slice-candidates.json" --slurpfile flags "$d/slice-candidate-flags.json" \
+    '{schema_version:1,slices:$slices[0],flags:$flags[0]}' > "$d/slice-candidate-state.json"
+  cp "$d/execution_memory.md" "$d/slice-graph-execution-memory.md"
+  cp "$d/slice-candidate-flags.json" "$d/slice-flags.json"
+  digest="$(_slices_graph_input_digest "$d/slice-candidates.json" "$d/slice-candidate-flags.json" "$d")"
+  jq -n --arg digest "$digest" --slurpfile slices "$d/slices.json" --slurpfile flags "$d/slice-flags.json" \
+    '{schema_version:2,status:"linked",input_digest:$digest,slices:$slices[0],flags:$flags[0]}' > "$d/slice-graph.json"
+
+  mkdir -p .lumber-hack/runs/002
   _run_retry_copy_prefix "$d" .lumber-hack/runs/002 ticket
-  jq -e 'length == 1 and .[0].id == 1' .lumber-hack/runs/002/unapproved_tickets.json >/dev/null
-  jq -e 'length == 1 and .[0].id == 1' .lumber-hack/runs/002/ticket-sources.json >/dev/null
+  cmp "$d/slice-candidates.json" .lumber-hack/runs/002/slice-candidates.json
+  cmp "$d/slice-candidate-state.json" .lumber-hack/runs/002/slice-candidate-state.json
+  cmp "$d/slice-graph-execution-memory.md" .lumber-hack/runs/002/slice-graph-execution-memory.md
+  cmp "$d/slice-graph.json" .lumber-hack/runs/002/slice-graph.json
+  cmp "$d/slices.json" .lumber-hack/runs/002/slices.json
+  [ "$(grep '^- \*\*Run ID\*\*:' .lumber-hack/runs/002/development_plan.md)" = "- **Run ID**: 002" ]
+  _slices_graph_artifacts_valid .lumber-hack/runs/002
+}
+
+@test "retry reconstructs a large linked ticket prefix without argv expansion" {
+  d=.lumber-hack/runs/001
+  mkdir -p "$d"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/slices.json" "$d/slices.json"
+  jq 'map(.description += ("A" * 6000))' \
+    "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" > "$d/unapproved_tickets.json"
+  jq 'to_entries | map({id:(.key + 1),slice_id:.value.slice_id,discipline:.value.discipline,slice:.value.slice})' \
+    "$d/slices.json" > "$d/ticket-sources.json"
+  jq 'map({discipline,slice,flags:[]})' "$d/slices.json" > "$d/ticket-flags.json"
+
+  _run_retry_ticket_prefix "$d" "$d/kept.json" "$d/kept-sources.json"
+  jq -e 'length == 10 and [.[].id] == [1,2,3,4,5,6,7,8,9,10]' "$d/kept.json" >/dev/null
+  jq -e 'length == 10 and [.[].slice_id] == ["slice-1","slice-2","slice-3","slice-4","slice-5","slice-6","slice-7","slice-8","slice-9","slice-10"]' \
+    "$d/kept-sources.json" >/dev/null
 }
 
 @test "partial assessment progress is preserved and destination mirrors are rebuilt" {
@@ -387,16 +426,18 @@ EOF
   [ "$(_run_retry_first_incomplete_stage "$d")" = assess ]
   seed_complete_assessment "$d"
   [ "$(_run_retry_first_incomplete_stage "$d")" = delegate ]
-  printf '[{"discipline":"Architecture","context":"A"}]\n' > "$d/disciplines.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines.json" "$d/disciplines.json"
   [ "$(_run_retry_first_incomplete_stage "$d")" = slice ]
-  printf '[{"discipline":"Architecture","slice":"First","context":"Valid"}]\n' > "$d/slices.json"
-  printf '[{"discipline":"Architecture","slice":"First","flags":[]}]\n' > "$d/slice-flags.json"
+  seed_linked_slice_graph "$d"
   [ "$(_run_retry_first_incomplete_stage "$d")" = ticket ]
-  jq '[.[0]]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" > "$d/unapproved_tickets.json"
-  printf '[{"id":1,"discipline":"Architecture","slice":"First"}]\n' > "$d/ticket-sources.json"
-  printf '[{"discipline":"Architecture","slice":"First","flags":[]}]\n' > "$d/ticket-flags.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/unapproved_tickets.json" "$d/unapproved_tickets.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-sources.json" "$d/ticket-sources.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-flags.json" "$d/ticket-flags.json"
   [ "$(_run_retry_first_incomplete_stage "$d")" = realign ]
-  cp "$d/unapproved_tickets.json" "$d/tickets.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" "$d/tickets.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/realign-report.md" "$d/realign-report.md"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/realign-dependency-amendments.json" "$d/realign-dependency-amendments.json"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/realign-dependency-amendments.md" "$d/realign-dependency-amendments.md"
   [ "$(_run_retry_first_incomplete_stage "$d")" = apply ]
   seed_completed_receipt_apply "$d"
   [ "$(_run_retry_first_incomplete_stage "$d")" = pipeline_complete ]

@@ -199,7 +199,8 @@ _run_stage_artifact_complete() {
       _disciplines_validate_json "$(cat "${RUN_DIR}/disciplines.json")"
       ;;
     slice)
-      [[ -f "${RUN_DIR}/disciplines.json" && -f "${RUN_DIR}/slices.json" && -f "${RUN_DIR}/slice-flags.json" ]] || return 1
+      [[ -f "${RUN_DIR}/disciplines.json" ]] || return 1
+      _slices_graph_artifacts_valid "$RUN_DIR" || return 1
       jq -e --slurpfile disciplines "${RUN_DIR}/disciplines.json" '
         . as $slices |
         type == "array" and length > 0 and
@@ -207,16 +208,10 @@ _run_stage_artifact_complete() {
       ' "${RUN_DIR}/slices.json" > /dev/null 2>&1
       ;;
     ticket)
-      [[ -f "${RUN_DIR}/slices.json" && -f "${RUN_DIR}/unapproved_tickets.json" && -f "${RUN_DIR}/ticket-sources.json" ]] || return 1
-      _pipeline_require_ticket_flags_artifact > /dev/null 2>&1 || return 1
-      jq -e --slurpfile slices "${RUN_DIR}/slices.json" '
-        . as $sources |
-        type == "array" and length > 0 and
-        all($slices[0][]; .discipline as $discipline | .slice as $slice | any($sources[]; .discipline == $discipline and .slice == $slice))
-      ' "${RUN_DIR}/ticket-sources.json" > /dev/null 2>&1
+      _run_retry_ticket_complete "$RUN_DIR"
       ;;
     realign)
-      [[ -f "${RUN_DIR}/tickets.json" ]] && jq -e 'type == "array" and length > 0' "${RUN_DIR}/tickets.json" > /dev/null 2>&1
+      _run_retry_realign_valid "$RUN_DIR"
       ;;
     apply)
       [[ -f "${RUN_DIR}/meta.json" ]] && jq -e '.apply.status == "completed"' "${RUN_DIR}/meta.json" > /dev/null 2>&1
@@ -251,11 +246,6 @@ _run_stage_meta_complete() {
       ;;
     delegate)
       case "$status" in
-        '')
-          # Legacy fixtures and older interrupted runs may have valid discipline
-          # artifacts without stage metadata. Trust the artifact validator there,
-          # but do not treat an explicit pre-delegate status as complete.
-          return 0 ;;
         delegation_complete|slice_complete|ticket_complete|realign_complete|adapter_apply_complete|pipeline_complete)
           return 0 ;;
         *)
@@ -308,18 +298,19 @@ _run_should_use_existing_stage() {
 
 _run_discipline_has_slices() {
   local discipline="$1"
+  local state_file="${RUN_DIR}/slice-candidate-state.json"
 
-  [[ -f "${RUN_DIR}/slices.json" ]] || return 1
-  jq -e --arg discipline "$discipline" 'any(.[]; .discipline == $discipline)' "${RUN_DIR}/slices.json" > /dev/null 2>&1
+  [[ -f "$state_file" ]] || return 1
+  _slice_candidate_state_valid "$state_file" || _error "Slice candidate state is invalid. Continue with: lumberhack retry ${RUN_ID}"
+  jq -e --arg discipline "$discipline" 'any(.slices[]; .discipline == $discipline)' "$state_file" > /dev/null 2>&1
 }
 
 _run_slice_has_ticket() {
-  local discipline="$1"
-  local slice_name="$2"
+  local slice_id="$1"
 
   [[ -f "${RUN_DIR}/unapproved_tickets.json" && -f "${RUN_DIR}/ticket-sources.json" ]] || return 1
-  jq -e --arg discipline "$discipline" --arg slice "$slice_name" '
-    any(.[]; .discipline == $discipline and .slice == $slice)
+  jq -e --arg slice_id "$slice_id" '
+    any(.[]; .slice_id == $slice_id)
   ' "${RUN_DIR}/ticket-sources.json" > /dev/null 2>&1
 }
 
@@ -840,6 +831,7 @@ else
       _run_stage "slice" --run "$RUN_ID" --discipline "$discipline"
       _verbose_logf 'Slice loop finish: discipline %s/%s: %s' "$discipline_index" "$discipline_total" "$discipline"
     done < <(_jq_text '.[] | .discipline' "${RUN_DIR}/disciplines.json")
+    _run_stage "slice" --run "$RUN_ID" --finalize
     executed_steps+=("slice")
   fi
 
@@ -855,9 +847,10 @@ else
     while IFS= read -r slice_json; do
       [[ -z "$slice_json" ]] && continue
       slice_index=$((slice_index + 1))
+      slice_id=$(printf '%s' "$slice_json" | _jq_text '.slice_id')
       discipline=$(printf '%s' "$slice_json" | _jq_text '.discipline')
       slice_name=$(printf '%s' "$slice_json" | _jq_text '.slice')
-      if [[ -n "$run_selector" ]] && _run_slice_has_ticket "$discipline" "$slice_name"; then
+      if [[ -n "$run_selector" ]] && _run_slice_has_ticket "$slice_id"; then
         _outf '  Ticket loop skip: slice %s/%s: %s / %s already has draft ticket coverage\n' "$slice_index" "$slice_total" "$discipline" "$slice_name"
         continue
       fi

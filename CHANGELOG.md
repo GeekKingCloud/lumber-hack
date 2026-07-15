@@ -4,9 +4,12 @@
 
 ### Changes
 
+- Added an atomic candidate-state bundle and versioned slice dependency graph with stable slice identities, all semantic linker inputs bound into its digest, cross-discipline linking, direct prerequisite-frontier edges, explicit optional acceptance scope, and deterministic slice-to-ticket dependency mapping.
+- Kept implementation proof local while giving distinct integrated acceptance slices an explicit non-implementation ticket contract; graph-derived dependencies preserve valid completion gates for exact prerequisites, and Realign dependency plus proof-ownership amendments reject blank justification and bind each diff to the substantive agent report.
+- Moved linked-slice and generated-ticket JSON through file-backed jq inputs so large contexts, descriptions, flags, and source maps do not cross Windows command-line limits.
 - Reduced the public workflow surface to `run`, `resume`, `retry`, `clean`, `check`, and `cancel`, plus setup/admin commands and their supported aliases.
 - Added `retry|salvage|stim` as immutable planning-lineage recovery into a new monotonic run.
-- Hardened retry preparation with source/destination link checks, before-and-after lineage hashing, automatic archival of rejected provisional runs, and explicit inherited apply provenance across repeated no-op retries.
+- Hardened retry preparation with source/destination link checks, before-and-after lineage hashing, automatic archival of rejected provisional runs, and fail-closed handling of ambiguous or partial apply evidence.
 - Made apply attempts use unique request/result artifacts so a fresh adapter attempt cannot accept stale output from an earlier side-effect boundary.
 - Made `run --json` emit one clean machine-readable document without decorative terminal output.
 - Removed dispatcher, menu, help, alias, and documentation paths for the internal scan, assess, delegate, slice, ticket, realign, and apply stages.

@@ -78,15 +78,22 @@ Requirements:
   - Preserve repeated proof when a later ticket changes the previously proved behavior, exercises a different proof layer, covers another target runtime, owns a distinct integration boundary, or promotes provisional evidence to final acceptance, packaging, or migration proof.
   - For expensive browser, device, OS, hardware, live-service, end-to-end, or other target-runtime proof, prefer one primary owner for the same behavior and environment.
   - Compare proof obligations by the behavior and evidence they cover, not merely by identical command text or similar wording.
+- Review the dependency graph as an artifact graph, not a queue-order chain:
+  - Preserve real prerequisite edges and remove convenience edges that only mean “do this next.”
+  - Prefer direct prerequisite frontiers over dependencies on every transitive ancestor.
+  - When one acceptance ticket owns distinct integrated proof across multiple branches, let it fan in from the terminal prerequisite branches instead of serializing those branches or repeating the same expensive sequence on each implementation ticket.
+  - A serial chain may remain when every edge names a concrete artifact or behavior needed by the next ticket. Do not remove justified edges merely to make the graph look parallel.
+  - Report and justify every dependency, dependency-gate, fan-in, or proof-ownership amendment in the realign report.
 - Treat supplied `overlap` ticket flags as mandatory review inputs, not optional commentary. Validate each flag against the current queue, then either:
   - confirm the overlap, minimally consolidate or remove the redundant obligation, and identify the remaining primary owner;
   - preserve the repetition because it produces distinct evidence under the legitimate re-proof cases above, and state that specific reason in the realign report; or
   - leave the queue unchanged when the flag is stale or unsupported by the current queue, and state why in the realign report.
+- Treat slice flags about artificial chains, unclear prerequisites, missing fan-in, or repeated expensive proof as mandatory graph-review inputs under the same confirm, repair, or justified-retention rule.
 - When repairing redundant proof, prefer removing or narrowing duplicate acceptance and verification bullets. Remove a whole ticket only when it has no unique implementation, behavior, environment, or evidence ownership left; then repair IDs and dependencies according to the normal queue contract.
 - Do not merge independent implementation scope, strip focused ticket-local checks, or prohibit repeated verification categorically just to reduce the proof count.
 - If a ticket title or body promises live platform behavior, do not keep or introduce `Completion Mode: replay_allowed`.
 - Do not introduce backend, service, API, or server wording into ticket context or acceptance criteria unless the project truly includes backend work.
-- For local-first or proof-of-concept MVPs, do not add standalone QA, test-harness, CI/CD, or release-pipeline tickets unless the project context explicitly puts that hardening work in scope.
+- For local-first or proof-of-concept MVPs, do not add standalone QA, test-harness, CI/CD, or release-pipeline tickets unless the project context explicitly puts that hardening work in scope or the linked slice graph already identifies one distinct cross-branch acceptance outcome. Never turn ordinary ticket-local proof into a ceremonial QA ticket.
 - Do not modify `disciplines.json`, `development_plan.md`, `slices.json`, `ticket-flags.md`, or the draft queue file.
 - If ticket contract-failure details are provided, use them as concrete repair guidance for the affected draft tickets.
 

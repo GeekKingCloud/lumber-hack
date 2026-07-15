@@ -208,6 +208,11 @@ _check_artifact_files_json() {
     --arg delivery_target "${run_dir}/delivery-target.json" \
     --arg execution_memory "${run_dir}/execution_memory.md" \
     --arg disciplines "${run_dir}/disciplines.json" \
+    --arg slice_candidate_state "${run_dir}/slice-candidate-state.json" \
+    --arg slice_candidates "${run_dir}/slice-candidates.json" \
+    --arg slice_candidate_flags "${run_dir}/slice-candidate-flags.json" \
+    --arg slice_graph_execution_memory "${run_dir}/slice-graph-execution-memory.md" \
+    --arg slice_graph "${run_dir}/slice-graph.json" \
     --arg slices "${run_dir}/slices.json" \
     --arg slice_flags_json "${run_dir}/slice-flags.json" \
     --arg slice_flags "${run_dir}/slice-flags.md" \
@@ -219,6 +224,9 @@ _check_artifact_files_json() {
     --arg tickets "${run_dir}/tickets.json" \
     --arg realign_flags_json "${run_dir}/realign-flags.json" \
     --arg realign_flags "${run_dir}/realign-flags.md" \
+    --arg realign_dependency_amendments_json "${run_dir}/realign-dependency-amendments.json" \
+    --arg realign_dependency_amendments "${run_dir}/realign-dependency-amendments.md" \
+    --arg realign_report "${run_dir}/realign-report.md" \
     --arg apply_attempt "${run_dir}/apply-attempt.json" \
     --arg apply_receipt "${run_dir}/apply-receipt.json" \
     --arg apply_reconciliation "${run_dir}/apply-reconciliation.json" \
@@ -233,6 +241,11 @@ _check_artifact_files_json() {
       delivery_target: $delivery_target,
       execution_memory: $execution_memory,
       disciplines: $disciplines,
+      slice_candidate_state: $slice_candidate_state,
+      slice_candidates: $slice_candidates,
+      slice_candidate_flags: $slice_candidate_flags,
+      slice_graph_execution_memory: $slice_graph_execution_memory,
+      slice_graph: $slice_graph,
       slices: $slices,
       slice_flags_json: $slice_flags_json,
       slice_flags: $slice_flags,
@@ -244,6 +257,9 @@ _check_artifact_files_json() {
       tickets: $tickets,
       realign_flags_json: $realign_flags_json,
       realign_flags: $realign_flags,
+      realign_dependency_amendments_json: $realign_dependency_amendments_json,
+      realign_dependency_amendments: $realign_dependency_amendments,
+      realign_report: $realign_report,
       apply_attempt: $apply_attempt,
       apply_receipt: $apply_receipt,
       apply_reconciliation: $apply_reconciliation,
@@ -308,6 +324,11 @@ development_plan	development_plan.md
 delivery_target	delivery-target.json
 execution_memory	execution_memory.md
 disciplines	disciplines.json
+slice_candidate_state	slice-candidate-state.json
+slice_candidates	slice-candidates.json
+slice_candidate_flags	slice-candidate-flags.json
+slice_graph_execution_memory	slice-graph-execution-memory.md
+slice_graph	slice-graph.json
 slices	slices.json
 slice_flags_json	slice-flags.json
 slice_flags	slice-flags.md
@@ -319,6 +340,9 @@ ticket_sources	ticket-sources.json
 tickets	tickets.json
 realign_flags_json	realign-flags.json
 realign_flags	realign-flags.md
+realign_dependency_amendments_json	realign-dependency-amendments.json
+realign_dependency_amendments	realign-dependency-amendments.md
+realign_report	realign-report.md
 apply_attempt	apply-attempt.json
 apply_receipt	apply-receipt.json
 apply_reconciliation	apply-reconciliation.json
@@ -434,7 +458,7 @@ _check_stage_artifacts_present() {
     assessment_present) [[ -s "$run_dir/development_plan.md" ]] ;;
     assess) [[ -s "$run_dir/development_plan.md" && -f "$run_dir/delivery-target.json" ]] ;;
     delegate) [[ -f "$run_dir/disciplines.json" ]] ;;
-    slice) [[ -f "$run_dir/slices.json" && -f "$run_dir/slice-flags.json" ]] ;;
+    slice) _slices_graph_artifacts_valid "$run_dir" ;;
     ticket) [[ -f "$run_dir/unapproved_tickets.json" && -f "$run_dir/ticket-sources.json" && -f "$run_dir/ticket-flags.json" ]] ;;
     realign) [[ -f "$run_dir/tickets.json" ]] ;;
     *) return 1 ;;
@@ -994,6 +1018,44 @@ _check_json_identity() {
   printf '%s\n' "$json" | jq -S -c 'del(.deterministic_input_identity)' | git hash-object --stdin
 }
 
+_check_slice_graph_issue() {
+  local run_id="$1" status="$2" issues_json="$3"
+  local run_dir="${RUNS_DIR}/${run_id}"
+  local inspect_graph=0
+  local reason="invalid_slice_graph"
+  local what_happened="The slice dependency graph is incomplete or inconsistent."
+  local what_remains="Ticket generation cannot trust slice ownership or dependency order until the graph is complete."
+  local issue_json=""
+
+  case "$status" in
+    slice_failed|slice_complete|ticket_failed|ticket_complete|realign_failed|realign_complete|apply_started|apply_failed|adapter_apply_complete|pipeline_complete)
+      inspect_graph=1 ;;
+  esac
+  if [[ -f "$run_dir/slice-candidate-state.json" || -f "$run_dir/slice-candidates.json" || -f "$run_dir/slice-graph.json" ]]; then
+    inspect_graph=1
+  fi
+  [[ "$inspect_graph" == 1 ]] || { printf '%s\n' "$issues_json"; return 0; }
+  _slices_graph_artifacts_valid "$run_dir" && { printf '%s\n' "$issues_json"; return 0; }
+
+  if _slice_candidate_bundle_valid "$run_dir"; then
+    reason="incomplete_slice_graph"
+    what_happened="Validated slice candidates were saved, but the dependency graph was not finalized."
+    what_remains="Implementation-ready slice ownership, dependency order, and acceptance coverage still need to be linked."
+  fi
+
+  issue_json="$(_check_issue_json \
+    run error "$reason" \
+    "$what_happened" \
+    "$what_remains" \
+    "Resume the run so lumber-hack can regenerate or finalize the graph from validated planning state." \
+    "Inspect the slice candidate state and graph artifacts for run ${run_id}. Preserve validated candidates, repair only the graph contract, then run lumberhack resume ${run_id}." \
+    "lumberhack resume ${run_id}" \
+    false \
+    "$run_dir/slice-graph.json" \
+    '[]')"
+  _check_append_json "$issues_json" "$issue_json"
+}
+
 _check_report_json() {
   local run_id="$1"
   local run_dir="${RUNS_DIR}/${run_id}"
@@ -1020,9 +1082,14 @@ _check_report_json() {
     *) issues_json="$(_check_status_contract_issues "$run_id" "$status" "$issues_json")" ;;
   esac
   issues_json="$(_check_lifecycle_drift_issues "$run_id" "$status" "$validated_prefix_status" "$issues_json")"
+  issues_json="$(_check_slice_graph_issue "$run_id" "$status" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "scan_metadata.json" "object" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "delivery-target.json" "object" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "disciplines.json" "array" "$issues_json")"
+  issues_json="$(_check_file_json_type "$run_id" "slice-candidate-state.json" "object" "$issues_json")"
+  issues_json="$(_check_file_json_type "$run_id" "slice-candidates.json" "array" "$issues_json")"
+  issues_json="$(_check_file_json_type "$run_id" "slice-candidate-flags.json" "array" "$issues_json")"
+  issues_json="$(_check_file_json_type "$run_id" "slice-graph.json" "object" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "slices.json" "array" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "slice-flags.json" "array" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "unapproved_tickets.json" "array" "$issues_json")"
@@ -1031,6 +1098,7 @@ _check_report_json() {
   issues_json="$(_check_file_json_type "$run_id" "ticket-sources.json" "array" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "tickets.json" "array" "$issues_json")"
   issues_json="$(_check_file_json_type "$run_id" "realign-flags.json" "array" "$issues_json")"
+  issues_json="$(_check_file_json_type "$run_id" "realign-dependency-amendments.json" "array" "$issues_json")"
 
   issues_json="$(_check_report_flag_issues slice "${run_dir}/slice-flags.json" "$issues_json")"
   issues_json="$(_check_report_flag_issues ticket "${run_dir}/ticket-flags.json" "$issues_json")"

@@ -26,6 +26,7 @@ setup() {
   {"discipline":"Frontend","slice":"Wire Preview and Export Controls","flags":[{"kind":"scope_risk","summary":"Slice mixes preview and export workflow ownership","details":"Keep preview/playback ownership separate from export/render ownership so downstream tickets stay narrow and avoid overlap."}]}
 ]
 EOF
+  seed_linked_slice_graph .lumber-hack/runs/001
 
   _set_config_var "$CONFIG_FILE" "CODING_AGENT" "test_coding_agent"
   # Keep deterministic mock-agent tests off the Windows/MSYS watchdog path;
@@ -45,7 +46,7 @@ teardown() {
   [[ -f ".lumber-hack/runs/001/ticket-sources.json" ]]
   [[ -f ".lumber-hack/runs/001/ticket-flags.json" ]]
   [[ -f ".lumber-hack/runs/001/ticket-flags.md" ]]
-  jq -e 'length == 10 and .[0] == {"id":1,"discipline":"Architecture","slice":"Bootstrap Windows Desktop Shell"}' .lumber-hack/runs/001/ticket-sources.json > /dev/null
+  jq -e 'length == 10 and .[0] == {"id":1,"slice_id":"slice-1","discipline":"Architecture","slice":"Bootstrap Windows Desktop Shell"}' .lumber-hack/runs/001/ticket-sources.json > /dev/null
 }
 
 @test "ticket supports command-local json output" {
@@ -64,6 +65,8 @@ teardown() {
   jq -e '.[0].id == 1 and .[0].title == "Bootstrap Windows Desktop Shell"' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
   jq -e '.[9].id == 10 and .[9].title == "Wire Preview and Export Controls"' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
   jq -e '[.[].id] | . == [1,2,3,4,5,6,7,8,9,10]' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '[.[].dependencies] == [[],[1],[2],[3],[4],[5],[3],[4,7],[5,8],[6,9]]' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
+  jq -e '[.[].slice_id] == ["slice-1","slice-2","slice-3","slice-4","slice-5","slice-6","slice-7","slice-8","slice-9","slice-10"]' .lumber-hack/runs/001/ticket-sources.json > /dev/null
 }
 
 @test "ticket preserves structured descriptions and discipline ownership" {
@@ -151,6 +154,30 @@ teardown() {
   jq -e 'any(.[]; .slice == "Wire Preview and Export Controls")' "$early_slices_file" > /dev/null
 }
 
+@test "ticket writes acceptance slices as distinct proof work without product implementation" {
+  run_dir=.lumber-hack/runs/001
+  jq '.[9].slice_role="acceptance" | .[9].acceptance_for=["slice-1","slice-2","slice-3","slice-4","slice-5","slice-6","slice-7","slice-8","slice-9"]' \
+    "$run_dir/slices.json" > "$run_dir/slices.tmp" && mv "$run_dir/slices.tmp" "$run_dir/slices.json"
+  jq --slurpfile slices "$run_dir/slices.json" '.slices=$slices[0]' \
+    "$run_dir/slice-graph.json" > "$run_dir/slice-graph.tmp" && mv "$run_dir/slice-graph.tmp" "$run_dir/slice-graph.json"
+  jq '.[0:9]' "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets.json" > "$run_dir/unapproved_tickets.json"
+  jq '[.[0:9] | to_entries[] | {
+        id:(.key + 1),
+        discipline:.value.discipline,
+        slice:.value.slice,
+        slice_id:.value.slice_id
+      }]' "$run_dir/slices.json" > "$run_dir/ticket-sources.json"
+  printf '[]\n' > "$run_dir/ticket-flags.json"
+
+  run bash "$LUMBERHACK_DIR/ticket.sh" --quiet --run 001 \
+    --discipline Frontend --slice "Wire Preview and Export Controls"
+  [ "$status" -eq 0 ]
+  jq -e '.[9].dependencies == [6,9]' "$run_dir/unapproved_tickets.json" > /dev/null
+  jq -e '.[9].description | contains("Add no product implementation")' "$run_dir/unapproved_tickets.json" > /dev/null
+  request_file=$(find "$run_dir/agent-tasks/ticket" -name request.json -print | sort | tail -n 1)
+  jq -e '.slice.slice_role == "acceptance" and (.slice.acceptance_for | length) == 9' "$request_file" > /dev/null
+}
+
 @test "ticket retries invalid overlap references and preserves a calibrated fallback handoff" {
   run env TICKET_OVERLAP_SCENARIO=1 bash "$LUMBERHACK_DIR/ticket.sh" --run 001
   [ "$status" -eq 0 ]
@@ -161,7 +188,7 @@ teardown() {
     | select(.id == 10)
     | .size == "S"
       and .priority == "P2"
-      and .dependencies == [7]
+      and .dependencies == [6, 9]
       and (.description | contains("Run `npm test` as the acceptable cheap regression rerun."))
   ' .lumber-hack/runs/001/unapproved_tickets.json > /dev/null
   jq -e '
@@ -188,6 +215,7 @@ teardown() {
         fi
       done)
   [[ -n "$retry_request_file" ]]
+  jq -e '.required_dependency_ids == [6, 9]' "$retry_request_file" > /dev/null
 }
 
 @test "ticket updates meta.json" {
@@ -268,6 +296,12 @@ EOF
     done
     printf ']'
   } > .lumber-hack/runs/001/unapproved_tickets.json
+  cat > .lumber-hack/runs/001/ticket-sources.json <<'EOF'
+[
+  {"id":6,"slice_id":"slice-6","discipline":"Core","slice":"Implement Corrected Video Render Pipeline"},
+  {"id":9,"slice_id":"slice-9","discipline":"Frontend","slice":"Add Volume Control Point Editing"}
+]
+EOF
 
   run bash "$LUMBERHACK_DIR/ticket.sh" --quiet --run 001 --discipline Frontend --slice "Wire Preview and Export Controls"
   [ "$status" -eq 0 ]
@@ -283,5 +317,6 @@ EOF
 
   [[ -n "$request_file" ]]
   jq -e '.existing_tickets | length == 12' "$request_file" > /dev/null
+  jq -e '.required_dependency_ids == [6,9]' "$request_file" > /dev/null
   jq -e '.slices_file == (.run_dir + "/slices.json")' "$request_file" > /dev/null
 }
