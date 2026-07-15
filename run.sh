@@ -135,7 +135,7 @@ _run_collect_assess_sources_interactive() {
 
   [[ "$run_is_interactive" == "1" ]] || return 0
   [[ "${SKIP_MAP[assess]:-0}" != "1" ]] || return 0
-  [[ -f "${RUN_DIR}/development_plan.md" ]] && return 0
+  [[ -n "${RUN_DIR:-}" && -f "${RUN_DIR}/development_plan.md" ]] && return 0
 
   _outf '  Step 2B: Existing design, architecture, source files, or assets\n'
   _outf '    Give a path or describe the source; leave blank when there are no more.\n'
@@ -147,6 +147,7 @@ _run_collect_assess_sources_interactive() {
     done < <(_source_hint_resolve_paths "assess" "$source_path")
   done
 
+  assess_sources_collected_interactively=1
   _run_mark_assess_source_material_complete "${#assess_source_inputs[@]}"
   if [[ "${#assess_source_inputs[@]}" -eq "$initial_count" ]]; then
     _outf '    No assessment source material added.\n\n'
@@ -492,6 +493,7 @@ scan_source_inputs=()
 assess_source_inputs=()
 scan_sources_from_cli=0
 spec_sources_from_cli=0
+assess_sources_collected_interactively=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -659,6 +661,10 @@ if [[ -z "${concept//[[:space:]]/}" && "$run_is_interactive" != "1" && "${SKIP_M
   _error "run needs a concept for assessment in non-interactive mode. Pass one as an argument or run interactively."
 fi
 
+if [[ "$run_is_interactive" == "1" && -z "$run_selector" && "${SKIP_MAP[assess]:-0}" != "1" && "${#assess_source_inputs[@]}" -eq 0 ]]; then
+  _run_collect_assess_sources_interactive
+fi
+
 _acquire_project_command_lock "run"
 
 scan_sources_json="$(if [[ "${#scan_source_inputs[@]}" -gt 0 ]]; then printf '%s\n' "${scan_source_inputs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))'; else printf '[]'; fi)"
@@ -730,21 +736,9 @@ if [[ -n "$internal_target_run" && -f "${RUN_DIR}/spec/source_context.md" && "$(
   reuse_recorded_spec_snapshot=1
 fi
 
-if [[ "$reuse_recorded_spec_snapshot" != "1" && "${#assess_source_inputs[@]}" -gt 0 ]]; then
+if [[ "$reuse_recorded_spec_snapshot" != "1" && ( "${#assess_source_inputs[@]}" -gt 0 || "$assess_sources_collected_interactively" == "1" ) ]]; then
   _run_mark_assess_source_material_complete "${#assess_source_inputs[@]}"
-elif [[ "$run_is_interactive" == "1" && "$(_run_assess_source_material_status)" != "complete" ]]; then
-  _run_collect_assess_sources_interactive
 fi
-
-scan_sources_json="$(if [[ "${#scan_source_inputs[@]}" -gt 0 ]]; then printf '%s\n' "${scan_source_inputs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))'; else printf '[]'; fi)"
-spec_sources_json="$(if [[ "${#assess_source_inputs[@]}" -gt 0 ]]; then printf '%s\n' "${assess_source_inputs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))'; else printf '[]'; fi)"
-LUMBERHACK_INVOCATION_JSON="$(jq -nc \
-  --arg concept "$concept" \
-  --argjson scan_sources "$scan_sources_json" \
-  --argjson spec_sources "$spec_sources_json" \
-  --argjson assume "$([[ "$assume_mode" == "1" ]] && printf true || printf false)" \
-  '{schema_version:"1",concept:$concept,scan_sources:$scan_sources,spec_sources:$spec_sources,assume:$assume}')"
-_run_record_invocation_json "$RUN_DIR" "$LUMBERHACK_INVOCATION_JSON"
 
 if _run_should_use_existing_stage assess; then
   _run_require_skip_artifact assess

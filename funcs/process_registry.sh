@@ -42,8 +42,8 @@ _runtime_project_root() {
   (
     cd -P -- "$project_root" 2>/dev/null || exit 1
     # MSYS rewrites POSIX path arguments passed to native Windows tools such as
-    # jq. Canonicalize before signing so the serialized path and proof bind the
-    # same bytes on Windows; other shells fall back to their physical path.
+    # jq. Canonicalize so stored and current project identities compare the same
+    # path bytes on Windows; other shells fall back to their physical path.
     pwd -W 2>/dev/null || pwd -P
   )
 }
@@ -105,28 +105,16 @@ _authenticated_process_registry_root() {
   printf '%s\n' "$project_real"
 }
 
-_runtime_auth_proof() {
-  local secret="$1" project_root="$2" pid="$3" process_identity="$4" kind="$5" generation="$6"
-  local token_hash="$7" lock_id="$8"
-
-  [[ -n "$secret" && -n "$project_root" && "$pid" =~ ^[0-9]+$ && -n "$process_identity" ]] || return 1
-  printf '%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s' \
-    "$secret" "$project_root" "$pid" "$process_identity" "$kind" "$generation" "$token_hash" "$lock_id" |
-    git hash-object --stdin 2>/dev/null
-}
-
 _runtime_auth_record_create() {
   local kind="$1" pid="$2" process_identity="$3" generation="$4" token_hash="${5:-}" lock_id="${6:-}"
   local command="${7:-}" stage="${8:-}" run_id="${9:-}" log_file="${10:-}"
-  local root="" project_root="" project_id="" secret="" proof="" file="" tmp="" created_at=""
+  local root="" project_root="" project_id="" file="" tmp="" created_at=""
 
   [[ "$kind" =~ ^(watchdog|project_lock|run_lock)$ ]] || return 1
   [[ "$generation" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || return 1
   root="$(_authenticated_process_registry_root)" || return 1
   project_root="$(_runtime_project_root)" || return 1
   project_id="$(_runtime_project_id)" || return 1
-  secret="$(_runtime_random_token)" || return 1
-  proof="$(_runtime_auth_proof "$secret" "$project_root" "$pid" "$process_identity" "$kind" "$generation" "$token_hash" "$lock_id")" || return 1
   file="$root/${kind}-${pid}-${generation}.json"
   tmp="$root/.${kind}-${pid}-${generation}.$$.tmp"
   [[ ! -e "$file" && ! -L "$file" ]] || return 1
@@ -139,7 +127,7 @@ _runtime_auth_record_create() {
       --arg process_identity "$process_identity" --arg generation "$generation" \
       --arg token_hash "$token_hash" --arg lock_id "$lock_id" \
       --arg command "$command" --arg stage "$stage" --arg run_id "$run_id" \
-      --arg log_file "$log_file" --arg secret "$secret" --arg proof "$proof" \
+      --arg log_file "$log_file" \
       --arg created_at "$created_at" '
         {version:($version|tonumber),kind:$kind,pid:($pid|tonumber),project_root:$project_root,project_id:$project_id,
          process_identity:$process_identity,generation:$generation,
@@ -147,7 +135,7 @@ _runtime_auth_record_create() {
          lock_id:(if $lock_id == "" then null else $lock_id end),
          command:(if $command == "" then null else $command end),
          stage:(if $stage == "" then null else $stage end),run_id:(if $run_id == "" then null else $run_id end),
-         log_file:(if $log_file == "" then null else $log_file end),credential_secret:$secret,proof:$proof,created_at:$created_at}' \
+         log_file:(if $log_file == "" then null else $log_file end),created_at:$created_at}' \
       > "$tmp"
   ) || { rm -f "$tmp"; return 1; }
   chmod 600 "$tmp" 2>/dev/null || true
@@ -158,7 +146,6 @@ _runtime_auth_record_create() {
 _runtime_auth_record_valid() {
   local file="$1" expected_kind="${2:-}" expected_pid="${3:-}" expected_generation="${4:-}"
   local root="" parent_real="" project_root="" project_id="" kind="" pid="" process_identity="" generation=""
-  local token_hash="" lock_id="" secret="" proof="" expected_proof=""
 
   root="$(_authenticated_process_registry_root)" || return 1
   [[ -f "$file" && ! -L "$file" ]] || return 1
@@ -170,18 +157,13 @@ _runtime_auth_record_valid() {
   pid="$(jq -r '.pid // empty' "$file" 2>/dev/null || true)"
   process_identity="$(jq -r '.process_identity // empty' "$file" 2>/dev/null || true)"
   generation="$(jq -r '.generation // empty' "$file" 2>/dev/null || true)"
-  token_hash="$(jq -r '.token_hash // empty' "$file" 2>/dev/null || true)"
-  lock_id="$(jq -r '.lock_id // empty' "$file" 2>/dev/null || true)"
-  secret="$(jq -r '.credential_secret // empty' "$file" 2>/dev/null || true)"
-  proof="$(jq -r '.proof // empty' "$file" 2>/dev/null || true)"
   [[ "$(jq -r '.version // empty' "$file" 2>/dev/null || true)" == "1" ]] || return 1
   [[ "$(jq -r '.project_root // empty' "$file" 2>/dev/null || true)" == "$project_root" ]] || return 1
   [[ "$(jq -r '.project_id // empty' "$file" 2>/dev/null || true)" == "$project_id" ]] || return 1
   [[ -z "$expected_kind" || "$kind" == "$expected_kind" ]] || return 1
   [[ -z "$expected_pid" || "$pid" == "$expected_pid" ]] || return 1
   [[ -z "$expected_generation" || "$generation" == "$expected_generation" ]] || return 1
-  expected_proof="$(_runtime_auth_proof "$secret" "$project_root" "$pid" "$process_identity" "$kind" "$generation" "$token_hash" "$lock_id")" || return 1
-  [[ -n "$proof" && "$proof" == "$expected_proof" ]]
+  [[ "$kind" =~ ^(watchdog|project_lock|run_lock)$ && "$pid" =~ ^[0-9]+$ && -n "$process_identity" && "$generation" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
 }
 
 _runtime_auth_record_remove() {

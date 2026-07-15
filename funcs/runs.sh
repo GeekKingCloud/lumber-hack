@@ -68,16 +68,6 @@ _latest_existing_run_id() {
   _existing_run_ids | tail -1
 }
 
-_run_has_completed_apply_evidence() {
-  local meta_file="$1"
-
-  [[ -f "$meta_file" ]] || return 1
-  jq -e '
-    ((.status // "") == "adapter_apply_complete" or (.status // "") == "pipeline_complete")
-    and (.apply.status // "") == "completed"
-  ' "$meta_file" >/dev/null 2>&1
-}
-
 _archived_run_ids() {
   local path=""
   local archive_name=""
@@ -194,30 +184,6 @@ _run_lock_owner_pid() {
   local lock_file="$1"
   _run_lock_validate_paths "$(dirname "$(dirname "$lock_file")")" || return 1
   sed -n 's/^pid=\([0-9][0-9]*\).*/\1/p' "$lock_file" 2>/dev/null | head -n 1
-}
-
-_run_lock_is_owned_by_ancestor() {
-  local lock_file="$1"
-  local owner_pid=""
-  local current_pid="$$"
-  local parent_pid=""
-
-  owner_pid="$(_run_lock_owner_pid "$lock_file")"
-  [[ -n "$owner_pid" ]] || return 1
-
-  while [[ -n "$current_pid" && "$current_pid" != "0" && "$current_pid" != "1" ]]; do
-    [[ "$current_pid" == "$owner_pid" ]] && return 0
-    parent_pid="$(ps -p "$current_pid" -o ppid= 2>/dev/null | tr -d '[:space:]' || true)"
-    [[ -n "$parent_pid" && "$parent_pid" != "$current_pid" ]] || break
-    current_pid="$parent_pid"
-  done
-
-  return 1
-}
-
-_run_process_group_id() {
-  local pid="$1"
-  ps -p "$pid" 2>/dev/null | awk 'NR == 2 {print $3}'
 }
 
 _run_lock_is_owned_by_related_process() {
@@ -436,11 +402,7 @@ _run_record_invocation_json() {
   if [[ -f "$invocation_file" ]]; then
     existing_json="$(jq -c '.' "$invocation_file" 2>/dev/null)" || _error "Existing run invocation metadata is invalid."
     if [[ "$existing_json" != "$(printf '%s\n' "$invocation_json" | jq -c '.')" ]]; then
-      jq -en --argjson old "$existing_json" --argjson new "$invocation_json" '
-        ($old | del(.spec_sources)) == ($new | del(.spec_sources))
-        and ($old.spec_sources | length) == 0
-        and ($new.spec_sources | length) > 0
-      ' >/dev/null || _error "Run invocation settings are immutable after capture."
+      _error "Run invocation settings are immutable after capture."
     else
       _run_invocation_json "$run_dir" >/dev/null \
         || _error "Existing run invocation metadata does not match its recorded digest."

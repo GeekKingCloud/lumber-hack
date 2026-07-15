@@ -27,8 +27,12 @@ context_source_inputs=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h)          _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
-    --quiet|-q)         quiet=1; shift ;;
-    --json|-j)          json=1; shift ;;
+    --quiet|-q)
+      quiet=1
+      shift ;;
+    --json|-j)
+      json=1
+      shift ;;
     --from|--form)
       [[ $# -ge 2 && "${2:-}" != --* ]] || _error "Missing value for $1"
       context_source_inputs+=("$2")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# clean.sh - Archive inactive lumber-hack runs
+# clean.sh — Archive inactive lumber-hack runs
 #
 # Usage:
 #   lumberhack clean [--completed] [--keep SELECTOR...] [--dangerous] [--json|-j] [--quiet|-q]
@@ -28,10 +28,18 @@ keep_selectors=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
-    --completed) include_completed=1; shift ;;
-    --dangerous) dangerous=1; shift ;;
-    --json|-j) json=1; shift ;;
-    --quiet|-q) quiet=1; shift ;;
+    --completed)
+      include_completed=1
+      shift ;;
+    --dangerous)
+      dangerous=1
+      shift ;;
+    --json|-j)
+      json=1
+      shift ;;
+    --quiet|-q)
+      quiet=1
+      shift ;;
     --keep)
       shift
       [[ $# -gt 0 && "$1" != -* ]] || _error "--keep requires at least one selector"

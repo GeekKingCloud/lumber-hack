@@ -79,7 +79,7 @@ require_project_lock_symlinks() {
 }
 
 @test "project lock identity lookup failure keeps a live lock active" {
-  sleep 30 &
+  sleep 300 &
   PROJECT_LOCK_TEST_PID="$!"
   process_identity="$(_process_identity_snapshot "$PROJECT_LOCK_TEST_PID")"
   mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/.lock/command"
@@ -322,7 +322,7 @@ require_project_lock_symlinks() {
 }
 
 @test "project lock strips terminal controls from untrusted owner metadata" {
-  sleep 30 &
+  sleep 300 &
   holder_pid=$!
   PROJECT_LOCK_TEST_PID="$holder_pid"
   mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/.lock/command"

@@ -294,17 +294,6 @@ _ensure_config() {
   _sync_config_vars "$file"
 }
 
-_config_file_has_key() {
-  local file="$1" key="$2" line=""
-  _config_require_regular_file "$file" || return 1
-
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ "$line" =~ ^[#[:space:]]*${key}[[:space:]]*= ]] && return 0
-  done < "$file"
-
-  return 1
-}
-
 _sync_config_vars() {
   local file="$1"
   local tmp line trimmed key rhs value known_keys

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_retry.sh - validated lifecycle continuation and retry-copy helpers
+# run_retry.sh — Validated lifecycle continuation and retry-copy helpers
 
 if [[ -n "${_RUN_RETRY_SH_LOADED:-}" ]]; then return 0; fi
 _RUN_RETRY_SH_LOADED=1
@@ -1031,117 +1031,6 @@ _run_retry_copy_prefix() {
     fi
   fi
   return 0
-}
-
-_run_retry_inherit_completed_apply() {
-  local source="$1" destination="$2" source_id="$3" destination_id="$4" inherited_at="$5"
-  local attempt adapter digest destination_real source_attempt_dir destination_attempt_dir
-  local source_request source_output source_tickets inherited_apply file
-
-  [[ "$(_run_retry_classify_apply "$source")" == "completed" ]] || return 1
-  attempt="$(_jq_text '.apply.attempt_id // empty' "$source/meta.json" 2>/dev/null || true)"
-  adapter="$(_jq_text '.apply.adapter // empty' "$source/meta.json" 2>/dev/null || true)"
-  digest="$(_jq_text '.apply.ticket_digest // empty' "$source/meta.json" 2>/dev/null || true)"
-  _run_retry_attempt_id_is_safe "$attempt" || return 1
-  [[ "$adapter" =~ ^[a-z0-9]+([_-][a-z0-9]+)*$ ]] || return 1
-  destination_real="$(cd -P -- "$destination" 2>/dev/null && pwd -P)" || return 1
-
-  if [[ -f "$source/apply-receipt.json" && ! -L "$source/apply-receipt.json" ]]; then
-    source_attempt_dir="$source/apply-attempts/$attempt"
-    destination_attempt_dir="$destination/apply-attempts/$attempt"
-    source_request="$source_attempt_dir/adapter-request.json"
-    source_output="$source_attempt_dir/adapter-output.json"
-    source_tickets="$source_attempt_dir/tickets.json"
-    for file in "$source/apply-attempt.json" "$source_request" "$source_output" "$source_tickets"; do
-      [[ -f "$file" && ! -L "$file" ]] || return 1
-    done
-
-    mkdir -p "$destination_attempt_dir"
-    cp "$source_tickets" "$destination_attempt_dir/tickets.json"
-    [[ "$(_run_retry_digest_file "$destination_attempt_dir/tickets.json")" == "$digest" ]] || return 1
-    cp "$source_output" "$destination_attempt_dir/adapter-output.json"
-    jq \
-      --arg run_id "$destination_id" \
-      --arg run_dir "$destination_real" \
-      --arg output_path "$destination_real/apply-attempts/$attempt/adapter-output.json" \
-      --arg source_run_id "$source_id" \
-      --arg inherited_at "$inherited_at" \
-      --arg attempt "$attempt" '
-        .run_id = $run_id
-        | .run_dir = $run_dir
-        | .output_path = $output_path
-        | .origin_run_id = (.origin_run_id // $source_run_id)
-        | .origin_attempt_id = (.origin_attempt_id // $attempt)
-        | .inheritance_chain = ((.inheritance_chain // []) + [$source_run_id])
-        | .inherited_from_run = $source_run_id
-        | .inherited_at = $inherited_at
-      ' "$source_request" > "$destination_attempt_dir/adapter-request.json" || return 1
-    cp "$destination_attempt_dir/adapter-request.json" "$destination/adapter-request.json"
-    cp "$destination_attempt_dir/adapter-output.json" "$destination/adapter-output.json"
-
-    jq \
-      --arg request_file "$destination_real/apply-attempts/$attempt/adapter-request.json" \
-      --arg result_file "$destination_real/apply-attempts/$attempt/adapter-output.json" \
-      --arg source_run_id "$source_id" \
-      --arg inherited_at "$inherited_at" \
-      --arg attempt "$attempt" '
-        .request_file = $request_file
-        | .result_file = $result_file
-        | .origin_run_id = (.origin_run_id // $source_run_id)
-        | .origin_attempt_id = (.origin_attempt_id // $attempt)
-        | .inheritance_chain = ((.inheritance_chain // []) + [$source_run_id])
-        | .inherited_from_run = $source_run_id
-        | .inherited_at = $inherited_at
-      ' "$source/apply-attempt.json" > "$destination/apply-attempt.json" || return 1
-
-    jq \
-      --arg source_run_id "$source_id" \
-      --arg inherited_at "$inherited_at" \
-      --arg attempt "$attempt" '
-        .origin_run_id = (.origin_run_id // $source_run_id)
-        | .origin_attempt_id = (.origin_attempt_id // $attempt)
-        | .origin_evidence_type = (.origin_evidence_type // "receipt")
-        | .inheritance_chain = ((.inheritance_chain // []) + [$source_run_id])
-        | .inherited_from_run = $source_run_id
-        | .inherited_at = $inherited_at
-      ' "$source/apply-receipt.json" > "$destination/apply-receipt.json" || return 1
-    inherited_apply="$(cat "$destination/apply-receipt.json")"
-  else
-    [[ -f "$source/apply-reconciliation.json" && ! -L "$source/apply-reconciliation.json" ]] || return 1
-    jq \
-      --arg source_run_id "$source_id" \
-      --arg inherited_at "$inherited_at" \
-      --arg attempt "$attempt" '
-        .origin_run_id = (.origin_run_id // $source_run_id)
-        | .origin_attempt_id = (.origin_attempt_id // $attempt)
-        | .origin_evidence_type = (.origin_evidence_type // "reconciliation")
-        | .inheritance_chain = ((.inheritance_chain // []) + [$source_run_id])
-        | .inherited_from_run = $source_run_id
-        | .inherited_at = $inherited_at
-      ' "$source/apply-reconciliation.json" > "$destination/apply-reconciliation.json" || return 1
-    inherited_apply="$(jq -c \
-      --arg source_run_id "$source_id" \
-      --arg inherited_at "$inherited_at" \
-      --arg attempt "$attempt" \
-      --slurpfile reconciliation "$destination/apply-reconciliation.json" '
-        .apply
-        | .completed_at = $reconciliation[0].completed_at
-        | .ticket_count = $reconciliation[0].ticket_count
-        | .adapter_result = $reconciliation[0].adapter_result
-        | .verifier = $reconciliation[0].verifier
-        | .reconciliation_resolution = "confirmed_complete"
-        | .origin_run_id = (.origin_run_id // $source_run_id)
-        | .origin_attempt_id = (.origin_attempt_id // $attempt)
-        | .origin_evidence_type = (.origin_evidence_type // "reconciliation")
-        | .inheritance_chain = ((.inheritance_chain // []) + [$source_run_id])
-        | .inherited_from_run = $source_run_id
-        | .inherited_at = $inherited_at
-        | .status = "completed"
-        | .reconciled = true
-      ' "$source/meta.json")" || return 1
-  fi
-
-  printf '%s\n' "$inherited_apply"
 }
 
 _run_retry_write_meta() {

@@ -122,15 +122,15 @@ atoshell show board     # visual overview of the board
 
 ## Field mapping
 
-| lumber-hack field | atoshell field | Notes                                              |
-|------------------|----------------|----------------------------------------------------|
-| `id`             | `id`           | Auto-assigned by atoshell, but IDs already set   |
-| `title`          | `title`        | Required                                           |
-| `description`    | `description`  | Includes acceptance criteria                       |
-| `size`           | `size`         | XS/S/M/L/XL, from lumber-hack constants            |
-| `priority`       | `priority`     | P0/P1/P2/P3, from lumber-hack constants            |
-| `disciplines`    | `disciplines`  | Array: ["Backend"], not single string             |
-| `dependencies`   | `dependencies` | Array of numeric IDs: [1, 2]                      |
+| lumber-hack field | atoshell field | Notes                                            |
+|-------------------|----------------|--------------------------------------------------|
+| `id`              | `id`           | Auto-assigned by atoshell, but IDs already set   |
+| `title`           | `title`        | Required                                         |
+| `description`     | `description`  | Includes acceptance criteria                     |
+| `size`            | `size`         | XS/S/M/L/XL, from lumber-hack constants          |
+| `priority`        | `priority`     | P0/P1/P2/P3, from lumber-hack constants          |
+| `disciplines`     | `disciplines`  | Array: ["Backend"], not single string            |
+| `dependencies`    | `dependencies` | Array of numeric IDs: [1, 2]                     |
 
 ---
 

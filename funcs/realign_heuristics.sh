@@ -57,30 +57,6 @@ _realign_queue_text_matches() {
   ' > /dev/null 2>&1
 }
 
-_realign_ticket_ids_matching() {
-  local tickets_json="$1"
-  local pattern="$2"
-  local discipline="${3:-}"
-
-  printf '%s' "$tickets_json" | jq -c --arg pattern "$pattern" --arg discipline "$discipline" '
-    [
-      .[] |
-      select(
-        (($discipline == "") or ((.disciplines // []) | index($discipline) != null))
-        and (((.title // "") + "\n" + (.description // "")) | test($pattern; "i"))
-      ) |
-      .id
-    ]
-  '
-}
-
-_realign_merge_id_arrays() {
-  local first_json="$1"
-  local second_json="$2"
-
-  jq -nc --argjson first "$first_json" --argjson second "$second_json" '($first + $second) | unique'
-}
-
 _realign_append_missing_ticket() {
   local current_json="$1"
   local title="$2"
@@ -271,32 +247,6 @@ _realign_ids_missing_dependency_gate_on_any() {
   done < <(printf '%s' "$tickets_json" | jq -c '.[]')
 
   printf '%s' "$ids" | jq -c 'unique'
-}
-
-_realign_frontend_ids_missing_backing_dependency() {
-  local tickets_json="$1"
-  local ui_pattern="$2"
-  local backing_pattern="$3"
-
-  printf '%s' "$tickets_json" | jq -c --arg ui "$ui_pattern" --arg backing "$backing_pattern" '
-    [
-      ([ .[] |
-        select(
-          ((.disciplines // []) | map(ascii_downcase) | (index("core") != null or index("architecture") != null))
-          and (((.title // "") + "\n" + (.description // "")) | test($backing; "i"))
-        ) |
-        .id
-      ]) as $backing_ids
-      | .[] |
-      select(
-        ((.disciplines // []) | index("Frontend") != null)
-        and (((.title // "") + "\n" + (.description // "")) | test($ui; "i"))
-        and ($backing_ids | length) > 0
-        and ([.dependencies[]? | select($backing_ids | index(.) != null)] | length) == 0
-      ) |
-      .id
-    ]
-  '
 }
 
 _realign_timing_risk_recommendations() {

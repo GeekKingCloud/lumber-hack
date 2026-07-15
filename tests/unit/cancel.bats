@@ -29,7 +29,7 @@ require_cancel_symlinks() {
 
 write_registry_record() {
   local pid="$1"
-  local command="${2:-sleep 30}"
+  local command="${2:-sleep 300}"
   local identity_override="${3:-}"
   local process_identity="" record_id="" auth_file=""
   mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runtime/processes"
@@ -106,9 +106,9 @@ write_registry_record() {
 }
 
 @test "cancel removes authenticated PID-reuse records without signaling the replacement" {
-  sleep 30 &
+  sleep 300 &
   CANCEL_TEST_PID="$!"
-  write_registry_record "$CANCEL_TEST_PID" "sleep 30" "stale-process-identity"
+  write_registry_record "$CANCEL_TEST_PID" "sleep 300" "stale-process-identity"
 
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" cancel --json
 
@@ -121,7 +121,7 @@ write_registry_record() {
 }
 
 @test "cancel stops live registered process trees" {
-  sleep 30 &
+  sleep 300 &
   CANCEL_TEST_PID="$!"
   write_registry_record "$CANCEL_TEST_PID"
 
@@ -135,7 +135,7 @@ write_registry_record() {
 }
 
 @test "forged project process metadata cannot override external authenticated identity" {
-  sleep 30 &
+  sleep 300 &
   CANCEL_TEST_PID="$!"
   write_registry_record "$CANCEL_TEST_PID"
   jq '.process_identity="forged-process-identity"' \
@@ -151,7 +151,7 @@ write_registry_record() {
 }
 
 @test "project-only forged process metadata never authorizes a signal" {
-  sleep 30 &
+  sleep 300 &
   CANCEL_TEST_PID="$!"
   process_identity="$(_process_identity_snapshot "$CANCEL_TEST_PID")"
   jq -n --arg pid "$CANCEL_TEST_PID" --arg root "$TEST_PROJECT_DIR" --arg identity "$process_identity" '
@@ -168,7 +168,7 @@ write_registry_record() {
 }
 
 @test "cancel retains both authenticated records when process identity is unavailable" {
-  sleep 30 &
+  sleep 300 &
   CANCEL_TEST_PID="$!"
   write_registry_record "$CANCEL_TEST_PID"
   auth_file="$(_runtime_watchdog_auth_record_for_project_record "$TEST_PROJECT_DIR/.lumber-hack/runtime/processes/${CANCEL_TEST_PID}.json")"
@@ -214,7 +214,7 @@ EOF
 }
 
 @test "cancel leaves a live lock untouched when process identity does not match" {
-  sleep 30 &
+  sleep 300 &
   CANCEL_TEST_PID="$!"
   mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/.lock/command"
   printf 'pid=%s command=run started=now cwd=%s lock_id=forged handoff_hash=x process_identity=forged\n' \
@@ -245,7 +245,7 @@ EOF
   require_cancel_symlinks
   rm -rf "$TEST_PROJECT_DIR/.lumber-hack/runtime/processes"
   mkdir -p "$TEST_PROJECT_DIR/.lumber-hack/runtime" "$TEST_PROJECT_DIR/outside-processes"
-  sleep 30 &
+  sleep 300 &
   CANCEL_TEST_PID=$!
   jq -n --arg pid "$CANCEL_TEST_PID" --arg project_root "$TEST_PROJECT_DIR" \
     '{pid:($pid|tonumber),project_root:$project_root,command:"outside",stage:"scan"}' \

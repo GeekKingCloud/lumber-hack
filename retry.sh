@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# retry.sh - create a validated planning-lineage retry run
+# retry.sh — Create a validated planning-lineage retry run
 #
 # Usage:
 #   lumberhack retry [latest|RUN_ID] [options]
@@ -7,9 +7,9 @@
 # Aliases: salvage, stim
 #
 # Options (Output):
-#   --json|-j          Output machine-readable retry and pipeline state
-#   --quiet|-q         Suppress human-readable output
-#   --help|-h          Show retry usage help and exit
+#   --json|-j   Output machine-readable retry and pipeline state
+#   --quiet|-q  Suppress human-readable output
+#   --help|-h   Show retry usage help and exit
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -52,10 +52,12 @@ _retry_exit_cleanup() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) _show_help "$0"; exit 0 ;;
-    --json|-j) json=1; shift ;;
-    --quiet|-q) quiet=1; shift ;;
-    --skip|--fix|--no-fix|--scan|--spec|--scan-from|--assess-from|--run)
-      _error "unknown option for retry: $1" ;;
+    --json|-j)
+      json=1
+      shift ;;
+    --quiet|-q)
+      quiet=1
+      shift ;;
     -*) _error "unknown option for retry: $1" ;;
     *)
       [[ "$selector_seen" -eq 0 ]] || _error "Only one run id may be provided. Use: lumberhack retry [latest|RUN_ID]."
@@ -86,8 +88,11 @@ source_invocation_json="$(_run_invocation_json "$source_dir")" \
   || _error "Run ${source_id} is missing valid invocation metadata and cannot be retried safely."
 LUMBERHACK_INVOCATION_JSON="$source_invocation_json"
 export LUMBERHACK_INVOCATION_JSON
-first_stage="$(_run_retry_first_incomplete_stage "$source_dir")"
 apply_state="$(_run_retry_classify_apply "$source_dir")"
+if [[ "$apply_state" == "completed" ]]; then
+  _error "Run ${source_id} is already complete. Use lumberhack run to start a new planning run."
+fi
+first_stage="$(_run_retry_first_incomplete_stage "$source_dir")"
 if [[ "$first_stage" == "retry_blocked_partial_apply" ]]; then
   if [[ "$json" == "1" ]]; then
     jq -n --arg run_id "$source_id" --arg status "$first_stage" --arg apply_state "$apply_state" \
@@ -112,23 +117,6 @@ else
   _error "Retry destination contains a symbolic link and cannot be launched: ${retry_link_path:-unknown path}"
 fi
 _run_retry_write_meta "$source_dir" "$destination_dir" "$source_id" "$destination_id" "$first_stage" "$source_hash_before" "$apply_state"
-
-if [[ "$first_stage" == "pipeline_complete" ]]; then
-  inherited_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  inherited_apply="$(_run_retry_inherit_completed_apply \
-    "$source_dir" "$destination_dir" "$source_id" "$destination_id" "$inherited_at")" ||
-    _error "Retry could not preserve the completed apply evidence from run ${source_id}."
-  meta_tmp="$(mktemp)"
-  jq --argjson apply "$inherited_apply" \
-    '.status = "pipeline_complete" | .apply = $apply' \
-    "$destination_dir/meta.json" > "$meta_tmp" && mv "$meta_tmp" "$destination_dir/meta.json"
-  _run_retry_validate_tree_no_links "$destination_dir" >/dev/null ||
-    _error "Retry destination ${destination_id} contains unsafe inherited apply evidence."
-  [[ "$(_run_retry_classify_apply "$destination_dir")" == "completed" ]] ||
-    _error "Retry destination ${destination_id} failed strict completed-apply evidence validation."
-  [[ "$(_run_retry_first_incomplete_stage "$destination_dir")" == "pipeline_complete" ]] ||
-    _error "Retry destination ${destination_id} did not remain pipeline complete."
-fi
 
 _write_execution_memory "$destination_dir"
 if ! source_hash_after="$(_run_retry_lineage_hash "$source_dir")"; then
@@ -159,17 +147,6 @@ fi
 
 _release_run_lock
 retry_destination_pending=0
-if [[ "$first_stage" == "pipeline_complete" ]]; then
-  if [[ "$json" == "1" ]]; then
-    jq -n --arg run_id "$destination_id" --arg source_run_id "$source_id" --arg status "pipeline_complete" \
-      --arg first_incomplete_stage "$first_stage" --arg lineage "$destination_dir/retry-lineage.json" \
-      '{run_id:$run_id,source_run_id:$source_run_id,status:$status,first_incomplete_stage:$first_incomplete_stage,lineage:$lineage,executed_steps:[]}'
-  else
-    _outf 'Retry run %s created from run %s. Pipeline already complete; no stages executed.\n' "$destination_id" "$source_id"
-  fi
-  exit 0
-fi
-
 run_args=(--lumberhack-internal-target-run "$destination_id" --lumberhack-internal-start-stage "$first_stage")
 [[ "$quiet" -eq 1 ]] && run_args+=(--quiet)
 if [[ "$json" -eq 1 ]]; then

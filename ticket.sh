@@ -5,9 +5,9 @@
 # Internal invocation: bash ticket.sh [options]
 #
 # Options:
-#   --run <id|latest>   Use a specific run instead of the latest run
+#   --run <id|latest>    Use a specific run instead of the latest run
 #   --discipline <name>  Process only the matching discipline
-#   --slice <name>      Process only the matching slice
+#   --slice <name>       Process only the matching slice
 #
 # Options (Output):
 #   --json|-j           Output in JSON format

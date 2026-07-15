@@ -8,14 +8,14 @@ Use `lumberhack run` for every fresh workflow. A fresh run always executes the f
 
 Use the lifecycle commands according to run state:
 
-| Command | Use it for |
-| --- | --- |
-| `run` | Start a fresh full planning and execution workflow |
-| `resume` | Continue an interrupted or incomplete pipeline |
-| `retry` | Create a new run from the validated lineage of an earlier run |
-| `clean` | Archive inactive run directories |
-| `check` | Inspect run state and optionally attempt a recommended repair |
-| `cancel` | Stop live work recorded for the current project |
+| Command  | Use it for                                                    |
+|----------|---------------------------------------------------------------|
+| `run`    | Start a fresh full planning and execution workflow            |
+| `resume` | Continue an interrupted or incomplete pipeline                |
+| `retry`  | Create a new run from the validated lineage of an earlier run |
+| `clean`  | Archive inactive run directories                              |
+| `check`  | Inspect run state and optionally attempt a recommended repair |
+| `cancel` | Stop live work recorded for the current project               |
 
 Use canonical command names in automation. The human-facing alias inventory lives in `README.md`.
 

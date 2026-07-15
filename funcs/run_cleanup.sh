@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_cleanup.sh - run classification, cleanup preflight, and archival helpers
+# run_cleanup.sh — Run classification, cleanup preflight, and archival helpers
 
 if [[ -n "${_RUN_CLEANUP_SH_LOADED:-}" ]]; then
   return 0

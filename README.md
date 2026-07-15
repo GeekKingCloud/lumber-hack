@@ -108,13 +108,13 @@ lumberhack run --assume --json "Build a CLI password manager"
 
 Starts a fresh run and executes the full pipeline. `run` never selects or resumes an existing run, and it does not expose stage skipping. Passing `latest` or a numeric run id as the concept is rejected with `resume` guidance.
 
-| Option | Value | Purpose |
-| --- | --- | --- |
-| `--scan` | `SOURCE` | Add current-state source material; repeat for multiple sources |
-| `--spec` | `SOURCE` | Add future-state or design material; repeat for multiple sources |
-| `--assume` | | Let the configured coding agent apply recommended assessment defaults |
-| `--json`, `-j` | | Emit a machine-readable run summary |
-| `--quiet`, `-q` | | Suppress human-readable output |
+| Option          | Value    | Purpose                                                               |
+|-----------------|----------|-----------------------------------------------------------------------|
+| `--scan`        | `SOURCE` | Add current-state source material; repeat for multiple sources        |
+| `--spec`        | `SOURCE` | Add future-state or design material; repeat for multiple sources      |
+| `--assume`      |          | Let the configured coding agent apply recommended assessment defaults |
+| `--json`, `-j`  |          | Emit a machine-readable run summary                                   |
+| `--quiet`, `-q` |          | Suppress human-readable output                                        |
 
 In an interactive terminal, `run` asks for existing source material, the product concept, optional future-state sources, and unresolved assessment decisions. Press Enter to accept a recommended answer or type `skip` to record that a question was deliberately left unanswered.
 
@@ -128,10 +128,10 @@ lumberhack resume latest -j
 
 Resumes an existing run through the normal pipeline. With no selector it uses the latest existing run. Resume reuses the original concept, scan/spec sources, and assumption mode recorded in `invocation.json`; those semantic inputs cannot be changed while continuing the same run. Before resuming, it performs the same recorded-work cancellation preflight as `cancel` and automatically reconstructs bounded lifecycle metadata when safe. Ticket, realign, and other semantic failures resume their owning pipeline stage; explicit deterministic metadata repair remains `check --fix`.
 
-| Option | Purpose |
-| --- | --- |
-| `--json`, `-j` | Emit the resumed workflow summary as JSON |
-| `--quiet`, `-q` | Suppress human-readable output |
+| Option          | Purpose                                   |
+|-----------------|-------------------------------------------|
+| `--json`, `-j`  | Emit the resumed workflow summary as JSON |
+| `--quiet`, `-q` | Suppress human-readable output            |
 
 ### `retry [ID|latest]`
 
@@ -143,12 +143,12 @@ lumberhack retry latest --json
 
 Allocates a new monotonic run from the selected source run, which defaults to `latest`. It verifies that the source is inactive, rooted under this project's run directory, symlink-free, and unchanged across the copy. The original concept, scan/spec sources, and assumption mode are copied exactly from `invocation.json`. Only the strictly validated contiguous planning prefix and valid partial question, slice, or ticket progress are carried forward; logs, locks, task traces, check reports, runtime state, and stale execution memory are omitted and regenerated where appropriate.
 
-The new run starts at the first incomplete stage. A completed source produces a new `pipeline_complete` no-op run. Apply attempts are fail-closed: a started attempt without a strict completion receipt is not replayed until `apply-reconciliation.json` records `confirmed_complete`, `confirmed_no_side_effects`, or `partial`; partial state remains blocked.
+The new run starts at the first incomplete stage. Completed runs cannot be retried; use `lumberhack run` to start another planning run. Apply attempts are fail-closed: a started attempt without a strict completion receipt is not replayed until `apply-reconciliation.json` records `confirmed_complete`, `confirmed_no_side_effects`, or `partial`; partial state remains blocked.
 
-| Option | Purpose |
-| --- | --- |
-| `--json`, `-j` | Emit lineage and resumed workflow state as JSON |
-| `--quiet`, `-q` | Suppress human-readable output |
+| Option          | Purpose                                         |
+|-----------------|-------------------------------------------------|
+| `--json`, `-j`  | Emit lineage and resumed workflow state as JSON |
+| `--quiet`, `-q` | Suppress human-readable output                  |
 
 ### `clean`
 

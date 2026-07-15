@@ -135,6 +135,27 @@ JSON
   [ "$(git hash-object .lumber-hack/runs/001/invocation.json)" = "$(jq -r '.invocation_digest' .lumber-hack/runs/001/meta.json)" ]
 }
 
+@test "interactive future-state sources are sealed in the initial invocation" {
+  case "$(uname -s)" in Darwin|MSYS*|MINGW*|CYGWIN*) skip "util-linux script PTY is unavailable" ;; esac
+  command -v script >/dev/null 2>&1 || skip "util-linux script PTY is unavailable"
+
+  mkdir -p docs designs
+  printf '# Current Architecture\n' > docs/current.md
+  printf '# Target UX\n' > designs/target.md
+  export PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH"
+  run_command="bash $(printf '%q' "$LUMBERHACK_DIR/run.sh") --scan docs/current.md --assume $(printf '%q' 'Build interactive sourced app')"
+
+  run bash -c 'printf "\ndesigns/target.md\n\n" | script -q -e -c "$1" /dev/null' _ "$run_command"
+
+  [ "$status" -eq 0 ]
+  jq -e '
+    .concept == "Build interactive sourced app"
+    and .scan_sources == ["docs/current.md"]
+    and .spec_sources == ["designs/target.md"]
+  ' .lumber-hack/runs/001/invocation.json >/dev/null
+  [ "$(git hash-object .lumber-hack/runs/001/invocation.json)" = "$(jq -r '.invocation_digest' .lumber-hack/runs/001/meta.json)" ]
+}
+
 @test "run rejects removed source flag names" {
   for option in --scan-from --assess-from; do
     run bash "$LUMBERHACK_DIR/run.sh" "$option" docs "Build sourced app"

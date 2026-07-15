@@ -456,23 +456,6 @@ _check_stage_semantics_valid() {
   esac
 }
 
-_check_stage_semantic_issue() {
-  local run_id="$1" stage="$2" issues_json="$3"
-  local run_dir="${RUNS_DIR}/${run_id}" issue_json
-
-  if _check_stage_artifacts_present "$run_dir" "$stage" && ! _check_stage_semantics_valid "$run_dir" "$stage"; then
-    issue_json="$(_check_artifact_issue_json \
-      "$run_id" error invalid_stage_artifacts \
-      "The ${stage} artifacts do not satisfy the existing lumber-hack semantic contract." \
-      "The lifecycle status cannot truthfully claim that ${stage} completed." \
-      "Regenerate or repair the ${stage} artifacts through lumberhack resume, preserving earlier validated stages." \
-      "$run_dir")"
-    issues_json="$(_check_append_json "$issues_json" "$issue_json")"
-  fi
-
-  printf '%s\n' "$issues_json"
-}
-
 _check_status_contract_issues() {
   local run_id="$1" status="$2" issues_json="$3"
   local run_dir="${RUNS_DIR}/${run_id}" level="" issue_json

@@ -61,12 +61,12 @@ Treat local release confidence as the combination of focused local evidence plus
 
 GitHub Actions runs the same unit surface in timeout-visible shards:
 
-| Job label | Coverage |
-|---|---|
-| `Core/config` | dispatcher, public aliases, removed-stage rejection, config boundaries, package metadata, install/update/uninstall, and basic helpers |
-| `Planning/prompts` | scan, assessment, delegation, slicing, ticketing, prompt context, fixtures, and generated examples |
-| `Pipeline/state` | run/resume/retry selection, locks, cancel/check/clean, pipeline orchestration, realign, and ticket contracts |
-| `Adapters/apply` | adapter registry, coding-agent adapters, ticket-manager adapters, and apply preflight |
+| Job label          | Coverage                                                                                                                              |
+|--------------------|---------------------------------------------------------------------------------------------------------------------------------------|
+| `Core/config`      | dispatcher, public aliases, removed-stage rejection, config boundaries, package metadata, install/update/uninstall, and basic helpers |
+| `Planning/prompts` | scan, assessment, delegation, slicing, ticketing, prompt context, fixtures, and generated examples                                    |
+| `Pipeline/state`   | run/resume/retry selection, locks, cancel/check/clean, pipeline orchestration, realign, and ticket contracts                          |
+| `Adapters/apply`   | adapter registry, coding-agent adapters, ticket-manager adapters, and apply preflight                                                 |
 
 The workflow includes a shard coverage guard. When a new unit Bats file is added anywhere under `tests/unit/`, update `.github/workflows/test.yml` in the same change.
 
