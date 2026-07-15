@@ -28,6 +28,7 @@ seed_scan() {
 seed_complete_assessment() {
   local d="$1"
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" "$d/development_plan.md"
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/execution_memory.md" "$d/execution_memory.md"
   RUN_ID="$(basename "$d")" RUN_DIR="$d" _delivery_target_write_from_plan "$d"
 }
 
@@ -285,6 +286,7 @@ EOF
   jq '.assessment.source_material={status:"complete",count:2,updated_at:"2026-01-01T00:00:00Z"}' "$d/meta.json" > "$d/meta.tmp"
   mv "$d/meta.tmp" "$d/meta.json"
   mkdir -p .lumber-hack/runs/002
+  cp "$d/invocation.json" .lumber-hack/runs/002/invocation.json
 
   _run_retry_write_meta "$d" .lumber-hack/runs/002 001 002 assess hash not_started
   jq -e '.assessment.source_material == {status:"complete",count:2,updated_at:"2026-01-01T00:00:00Z"}' .lumber-hack/runs/002/meta.json >/dev/null
@@ -434,10 +436,10 @@ EOF
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-sources.json" "$d/ticket-sources.json"
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/ticket-flags.json" "$d/ticket-flags.json"
   [ "$(_run_retry_first_incomplete_stage "$d")" = realign ]
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" "$d/tickets.json"
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/realign-report.md" "$d/realign-report.md"
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/realign-dependency-amendments.json" "$d/realign-dependency-amendments.json"
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/realign-dependency-amendments.md" "$d/realign-dependency-amendments.md"
+  cp "$LUMBERHACK_REPO_DIR/.lumber-hack.example/runs/001/tickets.json" "$d/tickets.json"
+  cp "$LUMBERHACK_REPO_DIR/.lumber-hack.example/runs/001/realign-report.md" "$d/realign-report.md"
+  cp "$LUMBERHACK_REPO_DIR/.lumber-hack.example/runs/001/realign-dependency-amendments.json" "$d/realign-dependency-amendments.json"
+  cp "$LUMBERHACK_REPO_DIR/.lumber-hack.example/runs/001/realign-dependency-amendments.md" "$d/realign-dependency-amendments.md"
   [ "$(_run_retry_first_incomplete_stage "$d")" = apply ]
   seed_completed_receipt_apply "$d"
   [ "$(_run_retry_first_incomplete_stage "$d")" = pipeline_complete ]

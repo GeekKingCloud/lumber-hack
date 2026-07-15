@@ -49,6 +49,8 @@ done
 _configure_output_mode "$quiet" 0
 
 project_root="$(pwd)"
+PROJECT_ROOT="$project_root"
+export PROJECT_ROOT
 
 # ── Already initialised ───────────────────────────────────────────────────────
 if [[ -d "$project_root/.lumber-hack" ]]; then

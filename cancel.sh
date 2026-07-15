@@ -356,8 +356,8 @@ _cancel_lock_file() {
     fi
     identity_state="$(_process_identity_state "$pid" "$process_identity")"
     case "$identity_state" in
-      dead|mismatch) action="stale_record_removed" ;;
-      match|unknown) action="unauthenticated_lock_ignored" ;;
+      dead) action="stale_record_removed" ;;
+      mismatch|match|unknown) action="unauthenticated_lock_ignored" ;;
     esac
   else
     action="stale_record_removed"

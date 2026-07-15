@@ -128,6 +128,17 @@ _run_mark_assess_source_material_complete() {
     }' "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 }
 
+_run_source_path_for_invocation() {
+  local source_path="$1" project_real=""
+
+  project_real="$(cd -P -- "$PROJECT_ROOT" && pwd -P)"
+  case "$source_path" in
+    "$project_real") printf '.\n' ;;
+    "$project_real"/*) printf '%s\n' "${source_path#"$project_real"/}" ;;
+    *) printf '%s\n' "$source_path" ;;
+  esac
+}
+
 _run_collect_assess_sources_interactive() {
   local source_path=""
   local initial_count="${#assess_source_inputs[@]}"
@@ -143,7 +154,9 @@ _run_collect_assess_sources_interactive() {
     source_path="$(ask "Idea/source material")"
     [[ -z "${source_path//[[:space:]]/}" ]] && break
     while IFS= read -r resolved_source_path; do
-      [[ -n "$resolved_source_path" ]] && assess_source_inputs+=("$resolved_source_path")
+      if [[ -n "$resolved_source_path" ]]; then
+        assess_source_inputs+=("$(_run_source_path_for_invocation "$resolved_source_path")")
+      fi
     done < <(_source_hint_resolve_paths "assess" "$source_path")
   done
 

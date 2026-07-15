@@ -167,7 +167,7 @@ jq \
    | .apply = {status:"started",attempt_id:$attempt_id,adapter:$adapter,ticket_digest:$ticket_digest,started_at:$started_at}' \
   "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 
-apply_tree_snapshot="$(_run_retry_tree_hash "$RUN_DIR" "$attempt_result_file" true)" ||
+apply_tree_snapshot="$(_run_retry_tree_hash "$RUN_DIR" "$attempt_result_file" true false "$RUN_DIR/logs/apply.log")" ||
   _error "Could not snapshot core-owned apply evidence before adapter execution"
 
 # ── Execute adapter ───────────────────────────────────────────────────────────
@@ -192,7 +192,7 @@ fi
 
 # ── Validate adapter result ───────────────────────────────────────────────────
 _run_retry_validate_selected_run_paths "$RUN_DIR"
-[[ "$(_run_retry_tree_hash "$RUN_DIR" "$attempt_result_file" true)" == "$apply_tree_snapshot" ]] ||
+[[ "$(_run_retry_tree_hash "$RUN_DIR" "$attempt_result_file" true false "$RUN_DIR/logs/apply.log")" == "$apply_tree_snapshot" ]] ||
   _error "Adapter changed core-owned apply evidence; only the designated output path may be written"
 [[ -d "$apply_attempts_dir" && ! -L "$apply_attempts_dir" ]] ||
   _error "Adapter replaced the apply attempts path for run ${RUN_ID}"

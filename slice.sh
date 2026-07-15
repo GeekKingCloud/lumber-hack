@@ -163,7 +163,6 @@ _slice_finalize_graph() {
   local linked_flags='[]'
   local combined_flags='[]'
   local graph_issues=""
-  local ordered_tmp=""
   local ordered_json=""
   local input_digest=""
   local task_dir=""
@@ -258,10 +257,10 @@ _slice_finalize_graph() {
     _error "Slice dependency linker returned invalid planning flags. Artifacts: ${task_dir}"
   fi
 
-  ordered_tmp=$(mktemp)
-  _slices_dependency_safe_order "$linked_slices" > "$ordered_tmp" || _error "Slice dependency linker produced an invalid graph: ${SLICES_GRAPH_FAILURE_REASON}"
-  ordered_json=$(cat "$ordered_tmp")
-  rm -f "$ordered_tmp"
+  # The linked-graph contract already rejects cycles and invalid dependencies.
+  # Preserve candidate_ordinal workflow order in the public slice projection;
+  # execution derives dependency readiness from the graph itself.
+  ordered_json="$linked_slices"
 
   combined_flags=$(cat "$candidate_flags_file")
   combined_flags=$(_grouped_flags_merge "$combined_flags" "$(_slice_link_flag_groups_from_result "$ordered_json" "$linked_flags")")

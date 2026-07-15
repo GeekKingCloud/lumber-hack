@@ -376,12 +376,16 @@ case "${MUTATE_CORE_EVIDENCE:?}" in
   reconciliation)
     printf '{"resolution":"confirmed_complete","adapter_tampered":true}\n' > "$run_dir/apply-reconciliation.json"
     ;;
+  logs)
+    mkdir -p "$run_dir/logs"
+    printf 'adapter-forged\n' > "$run_dir/logs/adapter-forged.log"
+    ;;
 esac
 printf '{"ok":true,"status":"imported","imported_count":1}\n' > "$output_path"
 EOF
   chmod +x "$adapter"
 
-  for evidence in meta apply-attempt receipt reconciliation; do
+  for evidence in meta apply-attempt receipt reconciliation logs; do
     rm -rf .lumber-hack/runs/001
     create_run_fixture 001
     cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/

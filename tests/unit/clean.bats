@@ -17,18 +17,45 @@ teardown() {
 
 create_completed_run_fixture() {
   local run_id="$1" lifecycle_status="${2:-adapter_apply_complete}"
-  local run_dir="$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}" digest
+  local run_dir="$TEST_PROJECT_DIR/.lumber-hack/runs/${run_id}" run_real attempt="fixture"
+  local digest count request output
   create_run_fixture "$run_id"
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" "$run_dir/tickets.json"
+  run_real="$(cd -P -- "$run_dir" && pwd -P)"
   digest="$(_run_retry_ticket_digest "$run_dir")"
-  jq --arg status "$lifecycle_status" --arg digest "$digest" '
-    .status = $status
-    | .apply = {status:"completed",attempt_id:"fixture",adapter:"test_ticket_manager",ticket_digest:$digest,
-        started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z"}
-  ' "$run_dir/meta.json" > "$TEST_PROJECT_DIR/meta.tmp"
+  count="$(jq 'length' "$run_dir/tickets.json")"
+  mkdir -p "$run_dir/apply-attempts/$attempt"
+  cp "$run_dir/tickets.json" "$run_dir/apply-attempts/$attempt/tickets.json"
+  request="$run_dir/apply-attempts/$attempt/adapter-request.json"
+  output="$run_dir/apply-attempts/$attempt/adapter-output.json"
+  jq -n --arg project_root "$TEST_PROJECT_DIR" --arg run_id "$run_id" --arg run_dir "$run_real" \
+    --arg attempt "$attempt" --arg adapter test_ticket_manager --arg digest "$digest" \
+    --arg output "$run_real/apply-attempts/$attempt/adapter-output.json" --slurpfile tickets "$run_dir/tickets.json" '
+      {operation:"import_tickets",project_root:$project_root,run_id:$run_id,run_dir:$run_dir,
+       attempt_id:$attempt,adapter:$adapter,ticket_digest:$digest,output_path:$output,tickets:$tickets[0]}
+    ' > "$request"
+  jq -n --argjson count "$count" '{ok:true,status:"imported",imported_count:$count}' > "$output"
+  cp "$request" "$run_dir/adapter-request.json"
+  cp "$output" "$run_dir/adapter-output.json"
+  jq -n --arg attempt "$attempt" --arg digest "$digest" \
+    --arg request "$run_real/apply-attempts/$attempt/adapter-request.json" \
+    --arg output "$run_real/apply-attempts/$attempt/adapter-output.json" '
+      {status:"started",attempt_id:$attempt,adapter:"test_ticket_manager",ticket_digest:$digest,
+       started_at:"2026-01-01T00:00:00Z",request_file:$request,result_file:$output}
+    ' > "$run_dir/apply-attempt.json"
+  jq -n --arg attempt "$attempt" --arg digest "$digest" --argjson count "$count" --slurpfile result "$output" '
+      {status:"completed",attempt_id:$attempt,adapter:"test_ticket_manager",ticket_digest:$digest,
+       started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",
+       ticket_count:$count,adapter_result:$result[0]}
+    ' > "$run_dir/apply-receipt.json"
+  jq --arg status "$lifecycle_status" --arg attempt "$attempt" --arg digest "$digest" \
+    --argjson count "$count" --slurpfile result "$output" '
+      .status = $status
+      | .apply = {status:"completed",attempt_id:$attempt,adapter:"test_ticket_manager",ticket_digest:$digest,
+          started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",
+          ticket_count:$count,adapter_result:$result[0]}
+    ' "$run_dir/meta.json" > "$TEST_PROJECT_DIR/meta.tmp"
   mv "$TEST_PROJECT_DIR/meta.tmp" "$run_dir/meta.json"
-  jq -n --arg digest "$digest" '{status:"completed",attempt_id:"fixture",adapter:"test_ticket_manager",ticket_digest:$digest,
-    started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:01:00Z",adapter_result:{ok:true}}' > "$run_dir/apply-receipt.json"
 }
 
 @test "cleanup completion classification accepts both apply lifecycle statuses" {
@@ -187,9 +214,7 @@ create_completed_run_fixture() {
   create_run_fixture 001
   sleep 30 &
   CLEAN_TEST_PID="$!"
-  cat > ".lumber-hack/runtime/processes/${CLEAN_TEST_PID}.json" <<EOF
-{"pid":${CLEAN_TEST_PID},"run_id":"001","command":"agent"}
-EOF
+  _register_watchdog_process "$CLEAN_TEST_PID" "" "" "" sleep 30 >/dev/null
 
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" clean --dangerous --json
 

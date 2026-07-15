@@ -19,7 +19,7 @@ _run_retry_digest_file() {
 }
 
 _run_retry_tree_hash() {
-  local root="$1" excluded_path="${2:-}" include_locks="${3:-false}" exclude_check_reports="${4:-false}"
+  local root="$1" excluded_path="${2:-}" include_locks="${3:-false}" exclude_check_reports="${4:-false}" additional_excluded_path="${5:-}"
   local file full_path hash result key entry_type
   local unsorted manifest i j
   local -a files=()
@@ -48,6 +48,9 @@ _run_retry_tree_hash() {
       continue
     fi
     if [[ -n "$excluded_path" && "$root/${file#./}" == "$excluded_path" ]]; then
+      continue
+    fi
+    if [[ -n "$additional_excluded_path" && "$root/${file#./}" == "$additional_excluded_path" ]]; then
       continue
     fi
     full_path="$root/${file#./}"
@@ -1130,22 +1133,36 @@ _run_retry_validate_runs_root() {
 }
 
 _run_retry_validate_tree_no_links() {
-  local root="$1" path listing
+  local root="$1" path listing attempt unstable
   if _run_retry_path_is_link "$root"; then
     printf '%s\n' "$root"
     return 1
   fi
-  listing="$(mktemp)"
-  if ! find "$root" -mindepth 1 -print0 > "$listing" 2>/dev/null; then
-    rm -f "$listing"
-    return 1
-  fi
-  while IFS= read -r -d '' path; do
-    if _run_retry_path_is_link "$path" || { [[ ! -f "$path" ]] && [[ ! -d "$path" ]]; }; then
-      printf '%s\n' "$path"
+  for attempt in 1 2 3; do
+    unstable=0
+    listing="$(mktemp)"
+    if ! find "$root" -mindepth 1 -print0 > "$listing" 2>/dev/null; then
       rm -f "$listing"
       return 1
     fi
-  done < "$listing"
-  rm -f "$listing"
+    while IFS= read -r -d '' path; do
+      if _run_retry_path_is_link "$path"; then
+        printf '%s\n' "$path"
+        rm -f "$listing"
+        return 1
+      fi
+      if [[ ! -f "$path" && ! -d "$path" ]]; then
+        if [[ -e "$path" ]]; then
+          printf '%s\n' "$path"
+          rm -f "$listing"
+          return 1
+        fi
+        unstable=1
+        break
+      fi
+    done < "$listing"
+    rm -f "$listing"
+    [[ "$unstable" == "1" ]] || return 0
+  done
+  return 1
 }

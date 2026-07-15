@@ -657,7 +657,7 @@ _check_next_step_for_status() {
       ;;
     adapter_apply_complete|pipeline_complete) printf 'lumberhack check %s' "$run_id" ;;
     invalid_meta|missing_meta)
-      printf 'lumberhack check %s --fix' "$run_id"
+      printf 'lumberhack check %s' "$run_id"
       ;;
     *)
       if [[ -f "${run_dir}/tickets.json" ]]; then
@@ -837,10 +837,10 @@ _check_meta_failure_issue() {
       run error missing_meta \
       "Run ${run_id} is missing meta.json." \
       "The lifecycle stage and safe continuation point cannot be trusted until metadata is restored." \
-      "Reconstruct the minimum truthful meta.json from durable run artifacts; do not mark unproven stages complete." \
-      "Inspect ${RUNS_DIR}/${run_id} and reconstruct a minimal truthful meta.json from existing artifacts. Do not create apply completion evidence or invoke adapters." \
-      "lumberhack resume ${run_id}" \
-      true \
+      "Reconstruct the minimum truthful meta.json from an independently authenticated source; do not derive a new integrity anchor from mutable run artifacts." \
+      "Inspect ${RUNS_DIR}/${run_id} and restore meta.json only from an independently authenticated copy. Do not mint a new invocation digest or invoke adapters." \
+      "lumberhack check ${run_id}" \
+      false \
       "$meta_file" \
       '[]')"
     _check_append_json "$issues_json" "$issue_json"
@@ -852,10 +852,10 @@ _check_meta_failure_issue() {
       run error invalid_meta \
       "Run ${run_id} has malformed meta.json or its root is not a JSON object." \
       "The lifecycle stage and safe continuation point remain unknown while meta.json is invalid." \
-      "Repair meta.json into a valid JSON object using only facts supported by durable run artifacts." \
-      "Inspect ${meta_file} and repair it into the minimum truthful JSON object. Do not create apply completion evidence or invoke adapters." \
-      "lumberhack resume ${run_id}" \
-      true \
+      "Restore meta.json from an independently authenticated copy; its invocation digest cannot be reconstructed safely from mutable run artifacts." \
+      "Inspect ${meta_file} and restore it only from an independently authenticated copy. Do not mint a new invocation digest or invoke adapters." \
+      "lumberhack check ${run_id}" \
+      false \
       "$meta_file" \
       '[]')"
     _check_append_json "$issues_json" "$issue_json"
@@ -1500,25 +1500,25 @@ _check_lock_contention_json() {
 
 _check_reconstruct_meta() {
   local run_id="$1" status="$2" run_dir="${RUNS_DIR}/${1}" meta_file timestamp tmp
+  local invocation_digest="" existing_digest=""
 
   meta_file="$run_dir/meta.json"
   [[ -n "$status" ]] || return 1
+  _run_invocation_file_json "$run_dir" >/dev/null || return 1
+  invocation_digest="$(git hash-object -- "$run_dir/invocation.json")" || return 1
+  [[ -f "$meta_file" && ! -L "$meta_file" ]] || return 1
+  jq -e 'type == "object"' "$meta_file" >/dev/null 2>&1 || return 1
+  existing_digest="$(jq -r '.invocation_digest // empty' "$meta_file")"
+  [[ "$existing_digest" == "$invocation_digest" ]] || return 1
   timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   tmp="$(mktemp "$run_dir/.meta.check-fix.XXXXXX")"
-  if [[ -f "$meta_file" ]] && jq -e 'type == "object"' "$meta_file" >/dev/null 2>&1; then
-    jq --arg run_id "$run_id" --arg timestamp "$timestamp" --arg status "$status" '
-      .run_id = $run_id
-      | .status = $status
-      | .check_repair = {kind:"reconstructed_metadata",repaired_at:$timestamp}
-    ' "$meta_file" > "$tmp"
-  else
-    jq -n --arg run_id "$run_id" --arg timestamp "$timestamp" --arg status "$status" '
-      {run_id:$run_id,timestamp:$timestamp,status:$status,
-       check_repair:{kind:"reconstructed_metadata",repaired_at:$timestamp}}
-    ' > "$tmp"
-  fi
-  jq -e --arg run_id "$run_id" --arg status "$status" '
-    type == "object" and .run_id == $run_id and .status == $status
+  jq --arg run_id "$run_id" --arg timestamp "$timestamp" --arg status "$status" '
+    .run_id = $run_id
+    | .status = $status
+    | .check_repair = {kind:"reconstructed_metadata",repaired_at:$timestamp}
+  ' "$meta_file" > "$tmp"
+  jq -e --arg run_id "$run_id" --arg status "$status" --arg digest "$invocation_digest" '
+    type == "object" and .run_id == $run_id and .status == $status and .invocation_digest == $digest
   ' "$tmp" >/dev/null || { rm -f "$tmp"; return 1; }
   _run_retry_validate_selected_run_paths "$run_dir"
   _run_retry_require_path_within_run "$run_dir" "$meta_file" || { rm -f "$tmp"; return 1; }
@@ -1526,26 +1526,9 @@ _check_reconstruct_meta() {
   mv "$tmp" "$meta_file"
 }
 
-_check_preserve_malformed_meta() {
-  local run_id="$1" report_dir="$2"
-  local run_dir="${RUNS_DIR}/${1}" meta_file backup_file backup_draft
-
-  meta_file="$run_dir/meta.json"
-  backup_file="$report_dir/meta.before-repair.json"
-  [[ -f "$meta_file" && ! -L "$meta_file" ]] || return 1
-  ! jq -e 'type == "object"' "$meta_file" >/dev/null 2>&1 || return 1
-  _run_retry_validate_selected_run_paths "$run_dir"
-  _run_retry_require_path_within_run "$run_dir" "$backup_file" || return 1
-  backup_draft="$(_check_report_draft_file "$run_id" "$report_dir" meta.before-repair.json)"
-  cp "$meta_file" "$backup_draft"
-  cmp -s "$meta_file" "$backup_draft" || { rm -f "$backup_draft"; return 1; }
-  _check_publish_report_draft "$run_id" "$report_dir" "$backup_draft" meta.before-repair.json
-  printf '%s\n' "$backup_file"
-}
-
 _check_run_deterministic_fix_json() {
   local run_id="$1" report_json="$2" report_meta_json="$3"
-  local run_dir="${RUNS_DIR}/${1}" report_dir fix_file fix_draft locked_before_json after_json target_status backup_file=""
+  local run_dir="${RUNS_DIR}/${1}" report_dir fix_file fix_draft locked_before_json after_json target_status
   local before_auto_count after_auto_count after_apply_state outcome block_reason="" contention_json method_json='null'
   local changed_paths='[]'
 
@@ -1606,10 +1589,6 @@ _check_run_deterministic_fix_json() {
   fix_file="${report_dir}/fix.md"
   _run_retry_require_path_within_run "$run_dir" "$fix_file" || _error "Check fix report resolves outside run ${run_id}"
   target_status="$(printf '%s\n' "$report_json" | jq -r '.validated_prefix_status // empty')"
-  if printf '%s\n' "$report_json" | jq -e 'any(.issues[]; .auto_fixable == true and .reason == "invalid_meta")' >/dev/null; then
-    backup_file="$(_check_preserve_malformed_meta "$run_id" "$report_dir")" || _error "Could not preserve malformed meta.json before repair"
-    changed_paths="$(jq -nc --argjson current "$changed_paths" --arg path "$backup_file" '$current + [$path]')"
-  fi
   fix_draft="$(_check_report_draft_file "$run_id" "$report_dir" fix.md)"
   if printf '%s\n' "$report_json" | jq -e 'any(.issues[]; .auto_fixable == true and .reason == "stale_apply_receipt_metadata")' >/dev/null; then
     if _run_retry_reconcile_completed_apply_metadata "$run_dir" "$target_status"; then
@@ -1624,6 +1603,7 @@ _check_run_deterministic_fix_json() {
   else
     printf '# lumber-hack Check Fix\n\nNo deterministic bounded repair could be applied.\n' > "$fix_draft"
   fi
+
   _check_publish_report_draft "$run_id" "$report_dir" "$fix_draft" fix.md
 
   if [[ "$(printf '%s\n' "$changed_paths" | jq 'length')" -gt 0 ]]; then

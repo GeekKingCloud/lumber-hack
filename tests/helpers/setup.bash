@@ -348,6 +348,9 @@ fi
 if [[ "$prompt" == *"Task kind: slice_dependencies"* ]]; then
   dependency_mode="${SLICE_DEPENDENCY_MODE:-valid}"
   dependency_attempt=1
+  request_file="$(prompt_request_file)"
+  slices_file="$(jq -r '.slices_file' "$request_file")"
+  linked_slices_file="$(mktemp)"
   if [[ -n "${SLICE_DEPENDENCY_ATTEMPT_FILE:-}" ]]; then
     dependency_attempt="$(( $(cat "$SLICE_DEPENDENCY_ATTEMPT_FILE" 2>/dev/null || printf '0') + 1 ))"
     printf '%s\n' "$dependency_attempt" > "$SLICE_DEPENDENCY_ATTEMPT_FILE"
@@ -355,27 +358,41 @@ if [[ "$prompt" == *"Task kind: slice_dependencies"* ]]; then
 
   if [[ "$dependency_mode" == "invalid_always" \
     || ("$dependency_mode" == "invalid_once" && "$dependency_attempt" -eq 1) ]]; then
+    rm -f "$linked_slices_file"
     printf '{"slices":"invalid","flags":[]}\n' > "$output_file"
     exit 0
   fi
+
+  jq -n \
+    --slurpfile candidates "$slices_file" \
+    --slurpfile fixture "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json" '
+      [
+        $candidates[0][] as $candidate
+        | ($fixture[0][] | select(.slice_id == $candidate.slice_id)) as $known
+        | $candidate + {
+            slice_role: $known.slice_role,
+            acceptance_for: $known.acceptance_for,
+            depends_on_slices: $known.depends_on_slices
+          }
+      ]
+    ' > "$linked_slices_file"
 
   if [[ "$dependency_mode" == "acceptance" ]]; then
     jq '{
       slices: (
         .
         | .[9].slice_role = "acceptance"
-        | .[9].context = "Prove the integrated preview and export workflow across the completed render and control-point implementations without adding product scope."
         | .[9].acceptance_for = ["slice-6", "slice-9"]
         | .[9].depends_on_slices = ["slice-6", "slice-9"]
       ),
       flags: []
-    }' "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json" > "$output_file"
+    }' "$linked_slices_file" > "$output_file"
+    rm -f "$linked_slices_file"
     exit 0
   fi
 
-  jq -n \
-    --slurpfile slices "$LUMBERHACK_DIR/tests/fixtures/ai_responses/slices.json" \
-    '{slices: $slices[0], flags: []}' > "$output_file"
+  jq '{slices: ., flags: []}' "$linked_slices_file" > "$output_file"
+  rm -f "$linked_slices_file"
   exit 0
 fi
 

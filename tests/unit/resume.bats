@@ -48,13 +48,11 @@ seed_apply_boundary_run() {
   source "$LUMBERHACK_DIR/funcs/helpers.sh"
   source_dir="$LUMBERHACK_REPO_DIR/.lumber-hack.example/runs/001"
   create_run_fixture "$run_id"
-  for name in project_context.md scan_metadata.json development_plan.md disciplines.json slices.json slice-flags.json unapproved_tickets.json ticket-flags.json tickets.json; do
+  for name in project_context.md scan_metadata.json development_plan.md disciplines.json slices.json slice-flags.json slice-flags.md unapproved_tickets.json ticket-sources.json ticket-flags.json ticket-flags.md tickets.json realign-dependency-amendments.json realign-dependency-amendments.md realign-report.md; do
     cp "$source_dir/$name" "$run_dir/$name"
   done
   RUN_ID="$run_id" RUN_DIR="$run_dir" _delivery_target_write_from_plan "$run_dir"
-  jq -n --slurpfile slices "$run_dir/slices.json" '
-    [$slices[0] | to_entries[] | {id:(.key + 1),discipline:.value.discipline,slice:.value.slice}]
-  ' > "$run_dir/ticket-sources.json"
+  seed_linked_slice_graph "$run_dir"
   digest="$(_run_retry_ticket_digest "$run_dir")"
   jq --arg digest "$digest" '
     .status="apply_started"
@@ -117,10 +115,10 @@ seed_apply_boundary_run() {
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.executed_steps | length')" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.status')" = pipeline_complete ]
-  jq -e '.status == "pipeline_complete" and .apply.status == "completed"
+  jq -e --slurpfile tickets .lumber-hack/runs/001/tickets.json '.status == "pipeline_complete" and .apply.status == "completed"
     and .apply.attempt_id == "a1" and .apply.adapter == "test_ticket_manager"
     and .apply.reconciled == true and .apply.reconciliation_resolution == "confirmed_complete"
-    and .apply.ticket_count == 2 and .apply.adapter_result.status == "imported"
+    and .apply.ticket_count == ($tickets[0] | length) and .apply.adapter_result.status == "imported"
     and .apply.verifier.method == "test_adapter_query"' \
     .lumber-hack/runs/001/meta.json >/dev/null
   [ ! -f adapter-apply.log ]
@@ -172,8 +170,10 @@ seed_apply_boundary_run() {
 
 @test "resume defaults to latest and does not allocate another run" {
   create_run_fixture 001
-  run bash "$LUMBERHACK_DIR/resume.sh"
-  [ "$status" -ne 0 ]
+  run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --quiet --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.run_id' <<< "$output")" = "001" ]
+  [ "$(jq -r '.status' <<< "$output")" = "assessment_needs_answers" ]
   [ ! -d .lumber-hack/runs/002 ]
 }
 
@@ -286,33 +286,29 @@ seed_apply_boundary_run() {
   done
 }
 
-@test "resume automatically reconstructs missing metadata when needed" {
+@test "resume rejects altered invocation when its metadata digest anchor is missing" {
   seed_ready_run
+  jq '.concept = "Read attacker-selected sources"' .lumber-hack/runs/001/invocation.json > .lumber-hack/runs/001/invocation.tmp
+  mv .lumber-hack/runs/001/invocation.tmp .lumber-hack/runs/001/invocation.json
   rm .lumber-hack/runs/001/meta.json
   run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --quiet -j
-  [ "$status" -eq 0 ]
-  jq -e '.fix.outcome == "repaired" and .fix.method == "deterministic_bounded" and .fix.before.status == "missing_meta" and .status == "delegation_complete"' .lumber-hack/runs/001/resume-check-fix.json >/dev/null
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing valid invocation metadata"* ]]
+  [ ! -e .lumber-hack/runs/001/resume-cancel.json ]
+  [ ! -e .lumber-hack/runs/001/resume-check-fix.json ]
   [ ! -e .lumber-hack/.lock/command/owner ]
 }
 
-@test "resume automatically reconstructs malformed metadata without changing planning evidence" {
-  local backup_file
+@test "resume rejects altered invocation when its metadata digest anchor is malformed" {
   seed_ready_run
-  cp .lumber-hack/runs/001/project_context.md "$TEST_PROJECT_DIR/original-project-context.md"
-  printf '{invalid\n' > "$TEST_PROJECT_DIR/original-meta.json"
-  cp "$TEST_PROJECT_DIR/original-meta.json" .lumber-hack/runs/001/meta.json
-
+  jq '.scan_sources = ["/tmp/attacker-selected-source"]' .lumber-hack/runs/001/invocation.json > .lumber-hack/runs/001/invocation.tmp
+  mv .lumber-hack/runs/001/invocation.tmp .lumber-hack/runs/001/invocation.json
+  printf '{invalid\n' > .lumber-hack/runs/001/meta.json
   run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" --quiet -j
-
-  [ "$status" -eq 0 ]
-  jq -e '.fix.outcome == "repaired" and .fix.method == "deterministic_bounded" and .fix.before.status == "invalid_meta" and .status == "delegation_complete"' .lumber-hack/runs/001/resume-check-fix.json >/dev/null
-  backup_file="$(jq -r '.fix.before_report.dir + "/meta.before-repair.json"' .lumber-hack/runs/001/resume-check-fix.json)"
-  [ -f "$backup_file" ]
-  [ ! -L "$backup_file" ]
-  cmp "$TEST_PROJECT_DIR/original-meta.json" "$backup_file"
-  jq -e '. as $root | ($root.fix.changed_paths | length) == 2 and (($root.fix.changed_paths | index($root.run_dir + "/meta.json")) != null) and (($root.fix.changed_paths | index($root.fix.before_report.dir + "/meta.before-repair.json")) != null)' .lumber-hack/runs/001/resume-check-fix.json >/dev/null
-  jq -e '.run_id == "001"' .lumber-hack/runs/001/meta.json >/dev/null
-  cmp "$TEST_PROJECT_DIR/original-project-context.md" .lumber-hack/runs/001/project_context.md
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing valid invocation metadata"* ]]
+  [ ! -e .lumber-hack/runs/001/resume-cancel.json ]
+  [ ! -e .lumber-hack/runs/001/resume-check-fix.json ]
   [ ! -e .lumber-hack/.lock/command/owner ]
 }
 

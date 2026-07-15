@@ -91,7 +91,7 @@ write_registry_record() {
 
   [ "$status" -eq 0 ]
   [ -z "$(find "$TEST_PROJECT_DIR/.lumber-hack/runtime/processes" -type f -name '*.json' -print)" ]
-  [ -z "$(find "$(_authenticated_process_registry_root)" -type f -name '*.json' -print)" ]
+  [ -z "$(find "$(_authenticated_process_registry_root)" -type f -name 'watchdog-*.json' -print)" ]
 }
 
 @test "cancel removes stale registry records" {
