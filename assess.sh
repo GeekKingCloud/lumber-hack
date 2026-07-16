@@ -417,17 +417,17 @@ if [[ "$json" == "1" ]]; then
 EOF
 else
   print_section "Assessment: $status"
-  _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Interview round: %s\n' "$iteration"
-  _outf '  Status: %s\n' "$status"
+  _outf '  Run ID:           %s\n' "$RUN_ID"
+  _outf '  Interview round:  %s\n' "$iteration"
+  _outf '  Status:           %s\n' "$status"
 
   if [[ "$status" == "validated" ]]; then
     _outf '\n  Assessment is ready for delegation.\n'
     _outf '  Continue the lifecycle with: lumberhack resume %s\n\n' "$RUN_ID"
   elif [[ "$status" == "assessment_budget_reached" ]]; then
     _outf '\n  Assessment reached its interview budget before validation.\n'
-    _outf '  Configured budget: %s round(s)\n' "$assessment_round_budget"
-    _outf '  Questions remaining: %s\n' "$unanswered"
+    _outf '  Configured budget:    %s round(s)\n' "$assessment_round_budget"
+    _outf '  Questions remaining:  %s\n' "$unanswered"
     _outf '\n  Next steps:\n'
     _outf '    lumberhack resume                      # Resume guided answering if interactive\n'
     _outf '    lumberhack resume %s\n' "$RUN_ID"
@@ -443,11 +443,11 @@ else
     _outf '    lumberhack resume %s\n' "$RUN_ID"
   fi
 
-  _outf '  Development plan: %s\n' "$development_plan_file"
+  _outf '  Development plan:  %s\n' "$development_plan_file"
   if [[ -f "${RUN_DIR}/delivery-target.json" ]]; then
-    _outf '  Delivery target: %s\n' "${RUN_DIR}/delivery-target.json"
+    _outf '  Delivery target:   %s\n' "${RUN_DIR}/delivery-target.json"
   fi
-  _outf '  Spec bundle: %s/spec\n' "$RUN_DIR"
+  _outf '  Spec bundle:       %s/spec\n' "$RUN_DIR"
 fi
 
 if _assessment_is_delegatable "$development_plan_file"; then

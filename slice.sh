@@ -513,8 +513,8 @@ if [[ "$json" == "1" ]]; then
 EOF
 else
   print_section "Slice complete"
-  _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Slices created: %s\n\n' "$slice_count"
+  _outf '  Run ID:          %s\n' "$RUN_ID"
+  _outf '  Slices created:  %s\n\n' "$slice_count"
   _outf '  File: %s/slices.json\n\n' "$RUN_DIR"
   _outf '  Flags JSON: %s/slice-flags.json\n\n' "$RUN_DIR"
   _outf '  Flags: %s/slice-flags.md\n\n' "$RUN_DIR"

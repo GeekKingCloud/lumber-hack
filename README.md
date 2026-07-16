@@ -34,7 +34,7 @@ The public command menu is:
 Commands:
   init       | plant      | boot       — Initialise .lumber-hack/ in current directory
   run        | hew        | execute    — Guided full pipeline through apply
-  resume     | redouble   | unpause    — Reconstruct lifecycle metadata, then resume a run
+  resume     | redouble   | unpause    — Reconstruct bounded metadata, then resume a run
   retry      | salvage    | stim       — Create a new run from validated planning lineage
   clean      | mulch      | sweep      — Archive inactive runs without changing tickets
   check      | inspect    | ping       — Report run status, issues, and next steps

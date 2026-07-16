@@ -167,8 +167,8 @@ write_valid_realign_run() {
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"lumber-hack check"* ]]
-  [[ "$output" == *"Run ID: 002"* ]]
-  [[ "$output" == *"Status: realign_failed"* ]]
+  [[ "$output" == *"Run ID:           002"* ]]
+  [[ "$output" == *"Status:           realign_failed"* ]]
   [[ "$output" == *"Check report:"* ]]
   [[ "$output" == *"ERROR run tickets #2"* ]]
   [[ "$output" == *"Reason: invalid_ticket_contract"* ]]

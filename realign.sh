@@ -462,10 +462,10 @@ if [[ "$json" == "1" ]]; then
 EOF
 else
   print_section "Realign complete"
-  _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Draft queue: %s\n' "$draft_tickets_file"
-  _outf '  Final tickets: %s\n' "$tickets_file"
-  _outf '  Mode: %s\n\n' "$change_mode"
+  _outf '  Run ID:         %s\n' "$RUN_ID"
+  _outf '  Draft queue:    %s\n' "$draft_tickets_file"
+  _outf '  Final tickets:  %s\n' "$tickets_file"
+  _outf '  Mode:           %s\n\n' "$change_mode"
   if [[ -f "${RUN_DIR}/realign-flags.json" && "$(jq 'length' "${RUN_DIR}/realign-flags.json")" -gt 0 ]]; then
     _outf '  WARNING: Review realign warnings: %s/realign-flags.md\n\n' "$RUN_DIR"
   fi

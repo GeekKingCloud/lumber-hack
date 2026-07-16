@@ -210,7 +210,7 @@ teardown() {
   [ "$status" -eq 1 ]
 
   [[ "$output" == *"Generating assessment (interview round 1)"* ]]
-  [[ "$output" == *"Interview round: 1"* ]]
+  [[ "$output" == *"Interview round:  1"* ]]
   [[ "$output" != *"round 1/8"* ]]
   [[ "$output" != *"Round: 1/8"* ]]
 }

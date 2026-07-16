@@ -1637,13 +1637,13 @@ _print_check_report() {
   local report_json="$1"
 
   print_banner "lumber-hack check"
-  _outf '  Run ID: %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.run_id')")"
-  _outf '  Run directory: %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.run_dir')")"
-  _outf '  Status: %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.status')")"
-  _outf '  Apply state: %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.apply_state')")"
-  _outf '  Completed steps: %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.completed_steps | if length == 0 then "none" else join(", ") end')")"
-  _outf '  Errors: %s\n' "$(printf '%s\n' "$report_json" | jq -r '.error_count')"
-  _outf '  Warnings: %s\n\n' "$(printf '%s\n' "$report_json" | jq -r '.warning_count')"
+  _outf '  Run ID:           %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.run_id')")"
+  _outf '  Run directory:    %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.run_dir')")"
+  _outf '  Status:           %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.status')")"
+  _outf '  Apply state:      %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.apply_state')")"
+  _outf '  Completed steps:  %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.completed_steps | if length == 0 then "none" else join(", ") end')")"
+  _outf '  Errors:           %s\n' "$(printf '%s\n' "$report_json" | jq -r '.error_count')"
+  _outf '  Warnings:         %s\n\n' "$(printf '%s\n' "$report_json" | jq -r '.warning_count')"
   if [[ "$(printf '%s\n' "$report_json" | jq -r 'has("check_report")')" == "true" ]]; then
     _outf '  Check report: %s\n\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.check_report.report_file')")"
     if [[ "$(printf '%s\n' "$report_json" | jq -r '.check_report.agent.outcome')" == "failed" ]]; then
@@ -1651,12 +1651,12 @@ _print_check_report() {
     fi
   fi
   if [[ "$(printf '%s\n' "$report_json" | jq -r 'has("fix")')" == "true" ]]; then
-    _outf '  Fix attempted: %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.fix.attempted')")"
-    _outf '  Fix outcome: %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.fix.outcome')")"
+    _outf '  Fix attempted:     %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.fix.attempted')")"
+    _outf '  Fix outcome:       %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.fix.outcome')")"
     if [[ "$(printf '%s\n' "$report_json" | jq -r '.fix.fix_file // ""')" != "" ]]; then
-      _outf '  Fix report: %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.fix.fix_file')")"
+      _outf '  Fix report:        %s\n' "$(_check_terminal_text "$(printf '%s\n' "$report_json" | jq -r '.fix.fix_file')")"
     fi
-    _outf '  Remaining issues: %s\n\n' "$(printf '%s\n' "$report_json" | jq -r '.fix.remaining | length')"
+    _outf '  Remaining issues:  %s\n\n' "$(printf '%s\n' "$report_json" | jq -r '.fix.remaining | length')"
   fi
 
   _print_check_issues "$report_json"

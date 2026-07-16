@@ -289,8 +289,8 @@ if [[ "$json" == "1" ]]; then
     '{run_id:$run_id,adapter:$adapter,status:$status,adapter_result:$adapter_result[0],startup_checkpoints:$startup_checkpoints}'
 else
   print_section "Adapter apply complete"
-  _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Adapter: %s\n' "$adapter_name"
-  _outf '  Imported: %s\n' "$(printf '%s' "$apply_result" | jq -r '.imported_count // 0')"
+  _outf '  Run ID:    %s\n' "$RUN_ID"
+  _outf '  Adapter:   %s\n' "$adapter_name"
+  _outf '  Imported:  %s\n' "$(printf '%s' "$apply_result" | jq -r '.imported_count // 0')"
   _outf '  Apply history recorded in meta.json\n\n'
 fi

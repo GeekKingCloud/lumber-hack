@@ -977,11 +977,11 @@ if [[ "$json" == "1" ]]; then
     }'
 else
   print_section "Pipeline complete"
-  _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Run directory: %s\n' "$RUN_DIR"
-  _outf '  Status: %s\n\n' "$pipeline_status"
-  _outf '  Executed: %s\n' "${executed_steps[*]:-none}"
-  _outf '  Skipped: %s\n\n' "${skipped_steps[*]:-none}"
+  _outf '  Run ID:         %s\n' "$RUN_ID"
+  _outf '  Run directory:  %s\n' "$RUN_DIR"
+  _outf '  Status:         %s\n\n' "$pipeline_status"
+  _outf '  Executed:  %s\n' "${executed_steps[*]:-none}"
+  _outf '  Skipped:   %s\n\n' "${skipped_steps[*]:-none}"
   _outf '  Next: %s\n\n' "$next_steps"
 fi
 
