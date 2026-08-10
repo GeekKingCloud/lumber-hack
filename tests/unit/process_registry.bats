@@ -30,16 +30,16 @@ teardown() {
   _signal_pid_tree_unix() { printf 'unix %s %s\n' "$1" "$2" >> "$calls_file"; }
 
   _process_platform() { printf 'windows'; }
-  _signal_pid_tree 101 TERM
+  _signal_pid_tree 101 TERM identity
 
   _process_platform() { printf 'macos'; }
-  _signal_pid_tree 102 TERM
+  _signal_pid_tree 102 TERM identity
 
   _process_platform() { printf 'linux'; }
-  _signal_pid_tree 103 KILL
+  _signal_pid_tree 103 KILL identity
 
   _process_platform() { printf 'other'; }
-  _signal_pid_tree 104 KILL
+  _signal_pid_tree 104 KILL identity
 
   run cat "$calls_file"
 

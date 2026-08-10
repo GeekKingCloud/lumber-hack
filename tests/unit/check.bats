@@ -139,21 +139,23 @@ JSON
 }
 
 write_valid_realign_run() {
-  local run_dir=.lumber-hack/runs/003 fixtures="$BATS_TEST_DIRNAME/../fixtures/ai_responses"
-  create_run_fixture 003
+  local run_id="${1:-003}" run_dir=".lumber-hack/runs/${1:-003}" fixtures="$BATS_TEST_DIRNAME/../fixtures/ai_responses"
+  local example="$LUMBERHACK_REPO_DIR/.lumber-hack.example/runs/001"
+  create_run_fixture "$run_id"
   cp "$fixtures/project_context.md" "$run_dir/project_context.md"
   cp "$fixtures/scan_metadata.json" "$run_dir/scan_metadata.json"
   cp "$fixtures/development_plan.md" "$run_dir/development_plan.md"
   cp "$fixtures/delivery-target.json" "$run_dir/delivery-target.json"
+  cp "$fixtures/execution_memory.md" "$run_dir/execution_memory.md"
   cp "$fixtures/disciplines.json" "$run_dir/disciplines.json"
   seed_linked_slice_graph "$run_dir"
   cp "$fixtures/unapproved_tickets.json" "$run_dir/unapproved_tickets.json"
   cp "$fixtures/ticket-flags.json" "$run_dir/ticket-flags.json"
-  cp "$fixtures/tickets-approved.json" "$run_dir/tickets.json"
+  cp "$example/tickets.json" "$run_dir/tickets.json"
   cp "$fixtures/ticket-sources.json" "$run_dir/ticket-sources.json"
-  cp "$fixtures/realign-report.md" "$run_dir/realign-report.md"
-  cp "$fixtures/realign-dependency-amendments.json" "$run_dir/realign-dependency-amendments.json"
-  cp "$fixtures/realign-dependency-amendments.md" "$run_dir/realign-dependency-amendments.md"
+  cp "$example/realign-report.md" "$run_dir/realign-report.md"
+  cp "$example/realign-dependency-amendments.json" "$run_dir/realign-dependency-amendments.json"
+  cp "$example/realign-dependency-amendments.md" "$run_dir/realign-dependency-amendments.md"
   jq '.status = "realign_complete"' "$run_dir/meta.json" > "$run_dir/meta.tmp"
   mv "$run_dir/meta.tmp" "$run_dir/meta.json"
 }
@@ -165,8 +167,8 @@ write_valid_realign_run() {
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"lumber-hack check"* ]]
-  [[ "$output" == *"Run ID: 002"* ]]
-  [[ "$output" == *"Status: realign_failed"* ]]
+  [[ "$output" == *"Run ID:           002"* ]]
+  [[ "$output" == *"Status:           realign_failed"* ]]
   [[ "$output" == *"Check report:"* ]]
   [[ "$output" == *"ERROR run tickets #2"* ]]
   [[ "$output" == *"Reason: invalid_ticket_contract"* ]]
@@ -225,10 +227,8 @@ write_valid_realign_run() {
 
 @test "repaired ticket contract failures are historical provenance after realign" {
   write_checked_run
-  jq '.status="realign_complete" | del(.realign)' .lumber-hack/runs/002/meta.json > meta.tmp
-  mv meta.tmp .lumber-hack/runs/002/meta.json
-  jq '.[0:1]' .lumber-hack/runs/002/tickets.json > tickets.tmp
-  mv tickets.tmp .lumber-hack/runs/002/tickets.json
+  rm -rf .lumber-hack/runs/002
+  write_valid_realign_run 002
   printf '[{"discipline":"Architecture","slice":"Bootstrap App","starting_id":1,"contract_issues":"historical failure repaired by realign"}]\n' \
     > .lumber-hack/runs/002/ticket-contract-failures.json
 
@@ -498,7 +498,7 @@ EOF
   [ "$(jq -r '.artifact_hashes.slice_graph.hash | length > 0' <<< "$output")" = true ]
 }
 
-@test "check fix performs only deterministic bounded metadata repair" {
+@test "check fix does not mint an invocation digest for malformed metadata" {
   create_run_fixture 001
   printf '{invalid\n' > "$TEST_PROJECT_DIR/original-meta.json"
   cp "$TEST_PROJECT_DIR/original-meta.json" .lumber-hack/runs/001/meta.json
@@ -506,29 +506,24 @@ EOF
   run bash "$LUMBERHACK_DIR/lumber-hack.sh" check 1 --fix --json
 
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.fix.attempted' <<< "$output")" = "true" ]
-  [ "$(jq -r '.fix.outcome' <<< "$output")" = "repaired" ]
-  [ "$(jq -r '.fix.before.auto_fixable_count > 0' <<< "$output")" = "true" ]
-  [ "$(jq -r '.fix.after.auto_fixable_count' <<< "$output")" -eq 0 ]
-  [ "$(jq -r '.fix.remaining | length' <<< "$output")" -eq 0 ]
-  [ "$(jq -r '.status' <<< "$output")" = "run_created" ]
-  [ "$(jq -r '.fix.method' <<< "$output")" = "deterministic_bounded" ]
-  backup_file="$(jq -r '.fix.before_report.dir + "/meta.before-repair.json"' <<< "$output")"
-  [ "$(jq -r '. as $root | ($root.fix.changed_paths | length) == 2 and (($root.fix.changed_paths | index($root.run_dir + "/meta.json")) != null) and (($root.fix.changed_paths | index($root.fix.before_report.dir + "/meta.before-repair.json")) != null)' <<< "$output")" = "true" ]
-  [ "$(jq -r '. as $root | ($root.fix.changed_paths | index($root.fix.fix_file)) == null' <<< "$output")" = "true" ]
-  [[ "$backup_file" == */check_reports/001/meta.before-repair.json ]]
-  [ -f "$backup_file" ]
-  [ ! -L "$backup_file" ]
-  cmp "$TEST_PROJECT_DIR/original-meta.json" "$backup_file"
-  jq -e '.check_repair.kind == "reconstructed_metadata" and .status == "run_created"' .lumber-hack/runs/001/meta.json >/dev/null
+  [ "$(jq -r '.fix.attempted' <<< "$output")" = "false" ]
+  [ "$(jq -r '.fix.outcome' <<< "$output")" = "not_needed" ]
+  [ "$(jq -r '.fix.reason' <<< "$output")" = "no_auto_fixable_issues" ]
+  [ "$(jq -r '.auto_fixable_count' <<< "$output")" -eq 0 ]
+  [ "$(jq -r '.fix.method' <<< "$output")" = "null" ]
+  [ "$(jq -c '.fix.changed_paths' <<< "$output")" = "[]" ]
+  jq -e 'any(.issues[]; .reason == "invalid_meta" and .auto_fixable == false and .next_command == "lumberhack check 001")' <<< "$output" >/dev/null
+  [ ! -e .lumber-hack/runs/001/check_reports/001/meta.before-repair.json ]
+  cmp "$TEST_PROJECT_DIR/original-meta.json" .lumber-hack/runs/001/meta.json
   [ ! -e .lumber-hack/.lock/command/owner ]
 }
 
 @test "check fix reports no mutation when deterministic repair cannot change state" {
   source "$LUMBERHACK_DIR/funcs/helpers.sh"
   _load_config "$TEST_PROJECT_DIR"
-  create_run_fixture 001
-  printf '{invalid\n' > .lumber-hack/runs/001/meta.json
+  write_valid_realign_run 001
+  jq '.status = "scan_complete"' .lumber-hack/runs/001/meta.json > meta.tmp
+  mv meta.tmp .lumber-hack/runs/001/meta.json
   report_json="$(_check_report_json 001)"
   report_meta_json="$(_check_ensure_agent_report_json 001 "$report_json" true)"
   _check_reconstruct_meta() { return 1; }
@@ -705,8 +700,9 @@ EOF
 
 @test "check fix returns stable non-mutating schema on lock contention" {
   local holder_pid
-  create_run_fixture 001
-  printf '{invalid\n' > .lumber-hack/runs/001/meta.json
+  write_valid_realign_run 001
+  jq '.status = "scan_complete"' .lumber-hack/runs/001/meta.json > meta.tmp
+  mv meta.tmp .lumber-hack/runs/001/meta.json
   write_check_probe_agent
   export CHECK_CONTENTION_LOCK_FILE="$TEST_PROJECT_DIR/.lumber-hack/.lock/command/owner"
   export CHECK_CONTENTION_PID_FILE="$TEST_PROJECT_DIR/contention.pid"

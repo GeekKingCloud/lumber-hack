@@ -396,9 +396,9 @@ if [[ "$json" == "1" ]]; then
 EOF
 else
   print_section "Ticket generation complete"
-  _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Slices processed: %s\n' "$slice_count"
-  _outf '  Draft tickets so far: %s\n\n' "$ticket_count"
+  _outf '  Run ID:                %s\n' "$RUN_ID"
+  _outf '  Slices processed:      %s\n' "$slice_count"
+  _outf '  Draft tickets so far:  %s\n\n' "$ticket_count"
   _outf '  Draft queue: %s/unapproved_tickets.json\n\n' "$RUN_DIR"
   _outf '  Flags JSON: %s/ticket-flags.json\n\n' "$RUN_DIR"
   _outf '  Flags: %s/ticket-flags.md\n\n' "$RUN_DIR"

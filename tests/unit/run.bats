@@ -43,6 +43,7 @@ seed_ticket_complete_run() {
 }
 
 @test "fresh run executes the whole pipeline and records pipeline_complete" {
+  export DELEGATE_MINIMAL=0
   run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/run.sh" --assume --json "Build a focused local app"
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = "001" ]
@@ -219,7 +220,7 @@ JSON
   ! grep -q 'Stale output' .lumber-hack/runs/001/disciplines.json
 }
 
-@test "resume reruns realign and apply when completion metadata is absent" {
+@test "resume reruns realign and fails closed when apply completion evidence is removed" {
   seed_ticket_complete_run
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/tickets-approved.json" .lumber-hack/runs/001/tickets.json
   run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
@@ -230,8 +231,8 @@ JSON
   jq '.status="realign_complete" | .realign={status:"completed"} | del(.apply)' .lumber-hack/runs/001/meta.json > .lumber-hack/runs/001/meta.tmp
   mv .lumber-hack/runs/001/meta.tmp .lumber-hack/runs/001/meta.json
   run env PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
-  [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | jq -r '.executed_steps | join(",")')" = apply ]
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"ambiguous or partial apply attempt"* ]]
 }
 
 @test "private target-run scan starts in the preallocated run without allocating again" {
@@ -240,7 +241,8 @@ JSON
     source "$LUMBERHACK_DIR/funcs/helpers.sh"
     _setup
     _acquire_project_command_lock resume
-    bash "$LUMBERHACK_DIR/run.sh" --lumberhack-internal-target-run 001 --lumberhack-internal-start-stage scan --assume --json "Build X"
+    LH_PROJECT_LOCK_HANDOFF_TOKEN="${LH_PROJECT_LOCK_TOKEN:-}" \
+      exec bash "$LUMBERHACK_DIR/run.sh" --lumberhack-internal-target-run 001 --lumberhack-internal-start-stage scan --assume --json "Build X"
   '
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = "001" ]

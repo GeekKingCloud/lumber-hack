@@ -6,6 +6,7 @@ load '../helpers/setup.bash'
 setup() {
   setup_project
   cd "$TEST_PROJECT_DIR"
+  source "$LUMBERHACK_DIR/funcs/helpers.sh"
 
   create_run_fixture 001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/

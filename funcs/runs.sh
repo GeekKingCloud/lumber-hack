@@ -24,6 +24,9 @@ _runs_validate_or_create_root() {
   [[ -n "$project_root" ]] || project_root="$(dirname "$LH_DIR")"
   [[ -d "$project_root" ]] && ! _runtime_path_is_link "$project_root" || _error "Project root must be a link-free directory: $project_root"
   project_real="$(cd -P -- "$project_root" 2>/dev/null && pwd -P)" || _error "Project root is unavailable: $project_root"
+  if [[ ! -e "$LH_DIR" ]] && ! _runtime_path_is_link "$LH_DIR"; then
+    mkdir "$LH_DIR" 2>/dev/null || _error "Project state could not be created safely: $LH_DIR"
+  fi
   [[ -d "$LH_DIR" ]] && ! _runtime_path_is_link "$LH_DIR" || _error "Project state must be a link-free directory: $LH_DIR"
   state_real="$(cd -P -- "$LH_DIR" 2>/dev/null && pwd -P)" || _error "Project state is unavailable: $LH_DIR"
   [[ "$state_real" == "$project_real/.lumber-hack" ]] || _error "Project state resolves outside the project root: $state_real"
@@ -377,14 +380,22 @@ _run_invocation_validate_resumable_json() {
   ' >/dev/null 2>&1
 }
 
+_run_invocation_file_json() {
+  local run_dir="$1"
+  local invocation_file="$run_dir/invocation.json"
+
+  [[ -f "$invocation_file" && ! -L "$invocation_file" ]] || return 1
+  jq -e '.' "$invocation_file" 2>/dev/null | _run_invocation_validate_resumable_json || return 1
+  jq -c '.' "$invocation_file"
+}
+
 _run_invocation_json() {
   local run_dir="$1"
   local invocation_file="$run_dir/invocation.json"
   local meta_file="$run_dir/meta.json" expected_digest="" actual_digest=""
 
-  [[ -f "$invocation_file" && ! -L "$invocation_file" ]] || return 1
+  _run_invocation_file_json "$run_dir" >/dev/null || return 1
   [[ -f "$meta_file" && ! -L "$meta_file" ]] || return 1
-  jq -e '.' "$invocation_file" 2>/dev/null | _run_invocation_validate_resumable_json || return 1
   expected_digest="$(jq -r '.invocation_digest // empty' "$meta_file" 2>/dev/null)"
   [[ "$expected_digest" =~ ^[0-9a-f]{40}$ ]] || return 1
   actual_digest="$(git hash-object -- "$invocation_file" 2>/dev/null)" || return 1

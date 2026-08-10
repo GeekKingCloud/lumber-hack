@@ -11,7 +11,7 @@ setup() {
   
   # Set up project configuration for tests
   cd "$TEST_PROJECT_DIR"
-  LH_DIR="$TEST_PROJECT_DIR/.lumber-hack"
+  _setup
 }
 
 require_run_symlinks() {
@@ -106,6 +106,7 @@ teardown() {
 }
 
 @test "_setup_greenfield_run creates scan-equivalent context artifacts" {
+  _setup_run
   _setup_greenfield_run "Build a small game"
 
   [[ "$RUN_ID" == "001" ]]

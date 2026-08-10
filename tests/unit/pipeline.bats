@@ -32,8 +32,7 @@ seed_slice_inputs() {
 
 seed_ticket_inputs() {
   seed_slice_inputs
-  printf '[]\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/slices.json"
-  printf '[]\n' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/slice-flags.json"
+  seed_linked_slice_graph "$TEST_PROJECT_DIR/.lumber-hack/runs/001"
 }
 
 seed_realign_inputs() {

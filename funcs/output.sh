@@ -47,7 +47,7 @@ _color_code() {
 _terminal_safe_text() {
   local value="${1:-}"
 
-  printf '%s' "$value" | jq -Rrsr '
+  printf '%s' "$value" | jq -Rrs '
     gsub("\u001b\\][^\u0007]*(\u0007|\u001b\\\\)"; "")
     | gsub("\u001b\\[[0-?]*[ -/]*[@-~]"; "")
     | gsub("\u001b[P_X^][^\u001b]*(\u001b\\\\)"; "")
