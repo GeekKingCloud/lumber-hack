@@ -1,0 +1,52 @@
+[
+  {
+    "id": 1,
+    "title": "Implement Base Knock Activation",
+    "description": "## Project Context\nKnock on Wood needs a reliable activation path.\n\n## Ticket Context\nImplement one keyboard or pointer activation and own its unit-level behavior checks.\n\n## Acceptance Criteria\n- One activation emits one knock event.\n- Unit checks cover keyboard and pointer normalization.\n\n## Local Verification\n- Run `npm test`.\n- Run the focused activation unit checks.",
+    "disciplines": ["Core"],
+    "type": "Feature",
+    "size": "S",
+    "priority": "P1",
+    "dependencies": []
+  },
+  {
+    "id": 2,
+    "title": "Add Rapid Repeated Knock Behavior",
+    "description": "## Project Context\nKnock on Wood must support playful repeated activation.\n\n## Ticket Context\nChange the proven single-activation behavior to support rapid knocks and own browser-integration proof for the changed behavior.\n\n## Acceptance Criteria\n- Rapid activations remain distinct and do not drop valid knocks.\n- Browser integration checks cover rapid pointer and keyboard sequences.\n\n## Local Verification\n- Run `npm test`.\n- Run the rapid-knock browser integration checks.\n\n## Verification Contract\n- Completion Mode: target_runtime_required\n- Target Runtime: browser\n- Required Proof:\n  - Rapid pointer and keyboard sequences work in the target browser.\n- Disallowed Substitutions:\n  - The earlier single-activation unit proof does not prove the changed rapid-knock behavior.\n\n## Execution Policy\n- Ticket Model: single_ticket_phased\n- Continue Policy: allow_non_proof_dependents\n- Proof Auto-Repair Attempts: 1",
+    "disciplines": ["Frontend"],
+    "type": "Feature",
+    "size": "M",
+    "priority": "P1",
+    "dependencies": [1]
+  },
+  {
+    "id": 3,
+    "title": "Validate Touch Knocks on a Mobile Device",
+    "description": "## Project Context\nKnock on Wood also targets touch devices.\n\n## Ticket Context\nRepeat activation proof on a real mobile device because desktop browser evidence does not establish the device runtime.\n\n## Acceptance Criteria\n- Touch activation works on a real mobile device.\n- Evidence records the device runtime and touch input path.\n\n## Local Verification\n- Run `npm test`.\n\n## Verification Contract\n- Completion Mode: target_runtime_required\n- Target Runtime: device\n- Required Proof:\n  - A real mobile-device touch produces the expected knock.\n- Disallowed Substitutions:\n  - Desktop browser emulation does not count as real-device proof.\n\n## Execution Policy\n- Ticket Model: single_ticket_phased\n- Continue Policy: allow_non_proof_dependents\n- Proof Auto-Repair Attempts: 1",
+    "disciplines": ["QA"],
+    "type": "Task",
+    "size": "S",
+    "priority": "P2",
+    "dependencies": [2]
+  },
+  {
+    "id": 4,
+    "title": "Package and Prove the Release Candidate",
+    "description": "## Project Context\nKnock on Wood must be portable into another site.\n\n## Ticket Context\nPromote provisional development evidence to release-candidate proof against the packaged artifact.\n\n## Acceptance Criteria\n- The packaged artifact preserves rapid knock behavior.\n- Release-candidate evidence comes from the packaged artifact rather than the development server.\n\n## Local Verification\n- Run `npm test`.\n- Build and exercise the packaged candidate.\n\n## Verification Contract\n- Completion Mode: target_runtime_required\n- Target Runtime: browser\n- Required Proof:\n  - The packaged release candidate preserves the accepted browser behavior.\n- Disallowed Substitutions:\n  - Development-server proof remains provisional and does not establish the package.\n\n## Execution Policy\n- Ticket Model: single_ticket_phased\n- Continue Policy: allow_non_proof_dependents\n- Proof Auto-Repair Attempts: 1\n\n## Dependency Gates\n- 2: fully_complete\n- 3: fully_complete",
+    "disciplines": ["DevOps"],
+    "type": "Task",
+    "size": "M",
+    "priority": "P2",
+    "dependencies": [2, 3]
+  },
+  {
+    "id": 5,
+    "title": "Migrate into the Host Page and Run Final Acceptance",
+    "description": "## Project Context\nKnock on Wood must slot into an existing host page.\n\n## Ticket Context\nMigrate the packaged candidate into the host boundary and repeat final acceptance because isolated package proof does not cover host integration.\n\n## Acceptance Criteria\n- The host page embeds the packaged component without style or input conflicts.\n- Final acceptance covers the migrated host-page workflow.\n\n## Local Verification\n- Run `npm test`.\n- Exercise the final host-page acceptance path.\n\n## Verification Contract\n- Completion Mode: target_runtime_required\n- Target Runtime: browser\n- Required Proof:\n  - The migrated package works through the final host-page workflow.\n- Disallowed Substitutions:\n  - Isolated release-candidate proof does not establish host integration.\n\n## Execution Policy\n- Ticket Model: single_ticket_phased\n- Continue Policy: allow_non_proof_dependents\n- Proof Auto-Repair Attempts: 1\n\n## Dependency Gates\n- 4: fully_complete",
+    "disciplines": ["Frontend"],
+    "type": "Task",
+    "size": "M",
+    "priority": "P2",
+    "dependencies": [4]
+  }
+]

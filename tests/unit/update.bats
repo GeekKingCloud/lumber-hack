@@ -57,7 +57,7 @@ case "${1:-}" in
     exit 0
     ;;
   log)
-    printf '%s\n' "${UPDATE_TEST_GIT_LOG_OUTPUT:-abc123 Update lumberhack fixtures}"
+    printf '%s\n' "${UPDATE_TEST_GIT_LOG_OUTPUT:-abc123 Update lumber-hack fixtures}"
     ;;
   *)
     exit 0
@@ -81,13 +81,13 @@ teardown() {
     bash "$LUMBERHACK_DIR/update.sh" --walk
 
   [ "$status" -eq 0 ]
-  [[ -d "$TEST_PROJECT_DIR/.lumberhack" ]]
+  [[ -d "$TEST_PROJECT_DIR/.lumber-hack" ]]
 }
 
 @test "update pulls from an installed git checkout and preserves the current config" {
   git_log="$TEST_PROJECT_DIR/git.log"
   git_rev_parse_count="$TEST_PROJECT_DIR/git-rev-parse-count"
-  mkdir -p "$UPDATE_HOME/.lumberhack/.git"
+  mkdir -p "$UPDATE_HOME/lumber-hack/.git"
 
   run env \
     HOME="$UPDATE_HOME" \
@@ -99,13 +99,13 @@ teardown() {
   [ "$status" -eq 0 ]
   grep -q 'pull --ff-only$' "$git_log"
   [[ "$(cat "$git_rev_parse_count")" == "2" ]]
-  grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumberhack/config.env"
+  grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update records CLI changes when git pull advances HEAD" {
   git_log="$TEST_PROJECT_DIR/git.log"
   git_rev_parse_count="$TEST_PROJECT_DIR/git-rev-parse-count"
-  mkdir -p "$UPDATE_HOME/.lumberhack/.git"
+  mkdir -p "$UPDATE_HOME/lumber-hack/.git"
 
   run env \
     HOME="$UPDATE_HOME" \
@@ -134,10 +134,27 @@ teardown() {
 
   [ "$status" -eq 0 ]
   [[ ! -f "$curl_log" ]]
-  [[ "$output" == *"No git repo at $UPDATE_HOME/.lumberhack."* ]]
+  [[ "$output" == *"No git repo at $UPDATE_HOME/lumber-hack."* ]]
   [[ "$output" == *'Automatic update is available only for git checkout installs.'* ]]
-  [[ "$output" == *'Re-run manually: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | bash'* ]]
-  grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumberhack/config.env"
+  [[ "$output" == *'Re-run manually: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash'* ]]
+  grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+}
+
+@test "update detects package installs before checkout paths" {
+  mkdir -p "$UPDATE_HOME/lumber-hack/.git"
+  printf '{"name":"stale-checkout"}\n' > "$UPDATE_HOME/lumber-hack/package.json"
+  printf '{"name":"lumber-hak"}\n' > "$LUMBERHACK_DIR/package.json"
+  rm -rf "$LUMBERHACK_DIR/.git"
+
+  run env \
+    HOME="$UPDATE_HOME" \
+    PATH="$MOCK_BIN_DIR:$PATH" \
+    bash "$LUMBERHACK_DIR/update.sh"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"package-manager install"* ]]
+  [[ "$output" == *"npm update -g lumber-hak"* ]]
+  grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update warning does not depend on curl availability" {
@@ -157,14 +174,16 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"No git repo at $UPDATE_HOME/.lumberhack."* ]]
+  [[ "$output" == *"No git repo at $UPDATE_HOME/lumber-hack."* ]]
   [[ "$output" == *'Automatic update is available only for git checkout installs.'* ]]
-  [[ "$output" == *'Re-run manually: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | bash'* ]]
+  [[ "$output" == *'Re-run manually: curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash'* ]]
 }
 
 @test "update syncs missing config keys into config.env" {
-cat > "$TEST_PROJECT_DIR/.lumberhack/config.env" <<'EOF'
-ADAPTER="test_ticket_manager"
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/config.env" <<'EOF'
+ADAPTER=atoshell
+PIPELINE_TIMEOUT_SCAN=77
+UNKNOWN_CONFIG_KEY=ignored
 EOF
 
   run env \
@@ -173,16 +192,22 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
 
   [ "$status" -eq 0 ]
-  grep -q '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumberhack/config.env"
-  grep -q '^PIPELINE_TIMEOUT_GENERAL=' "$TEST_PROJECT_DIR/.lumberhack/config.env"
-  grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' "$TEST_PROJECT_DIR/.lumberhack/config.env"
-  grep -q '^ADAPTER="test_ticket_manager"$' "$TEST_PROJECT_DIR/.lumberhack/config.env"
-  grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumberhack/config.env"
+  grep -q '^# .lumber-hack/config.env - lumber-hack project configuration$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^# ── Adapters ' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^PIPELINE_TIMEOUT_SCAN=77$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^PIPELINE_TIMEOUT_GENERAL=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^ADAPTER="atoshell"$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^CODING_AGENT=$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  grep -q '^VERBOSE_OUTPUT=false$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  ! grep -q 'UNKNOWN_CONFIG_KEY' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  ! grep -q 'Added by lumber-hack update' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
 }
 
 @test "update reruns idempotently without duplicating synced config keys" {
-cat > "$TEST_PROJECT_DIR/.lumberhack/config.env" <<'EOF'
-ADAPTER="test_ticket_manager"
+  cat > "$TEST_PROJECT_DIR/.lumber-hack/config.env" <<'EOF'
+CODING_AGENT=codex
 EOF
 
   run env \
@@ -191,21 +216,20 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  first_added_count=$(grep -c '^# -- Added by lumberhack update ' "$TEST_PROJECT_DIR/.lumberhack/config.env")
-
   run env \
     HOME="$UPDATE_HOME" \
     PATH="$MOCK_BIN_DIR:$PATH" \
     bash "$LUMBERHACK_DIR/update.sh"
   [ "$status" -eq 0 ]
 
-  second_added_count=$(grep -c '^# -- Added by lumberhack update ' "$TEST_PROJECT_DIR/.lumberhack/config.env")
-  [[ "$first_added_count" -eq "$second_added_count" ]]
-  [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumberhack/config.env")" == "1" ]]
-  [[ "$(grep -c '^CODING_AGENT=' "$TEST_PROJECT_DIR/.lumberhack/config.env")" == "1" ]]
+  ! grep -q 'Added by lumber-hack update' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
+  [[ "$(grep -c '^CODING_AGENT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
+  grep -q '^CODING_AGENT="codex"$' "$TEST_PROJECT_DIR/.lumber-hack/config.env"
+  [[ "$(grep -c '^VERBOSE_OUTPUT=' "$TEST_PROJECT_DIR/.lumber-hack/config.env")" == "1" ]]
 }
 
-@test "update skips project sync when not inside a lumberhack project" {
+@test "update skips project sync when not inside a lumber-hack project" {
   mkdir -p "$TEST_PROJECT_DIR/outside"
   cd "$TEST_PROJECT_DIR/outside"
 
@@ -215,8 +239,8 @@ EOF
     bash "$LUMBERHACK_DIR/update.sh"
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *'Not inside a lumberhack project'* ]]
-  [[ ! -d "$TEST_PROJECT_DIR/outside/.lumberhack" ]]
+  [[ "$output" == *'Not inside a lumber-hack project'* ]]
+  [[ ! -d "$TEST_PROJECT_DIR/outside/.lumber-hack" ]]
 }
 
 @test "update works through a custom wrapper alias" {
@@ -229,21 +253,21 @@ EOF
 }
 
 @test "update --help prints usage" {
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" update --help
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" update --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage:"* ]]
 }
 
 @test "update rejects json flags" {
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" update --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" update --json
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown option for update: --json"* ]]
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" update -j
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" update -j
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown option for update: -j"* ]]
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" update -j --help
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" update -j --help
   [ "$status" -eq 1 ]
   [[ "$output" == *"Error: unknown option for update: -j"* ]]
   [[ "$output" != *"Usage:"* ]]

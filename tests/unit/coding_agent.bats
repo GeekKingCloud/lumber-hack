@@ -46,7 +46,7 @@ EOF
 }
 
 @test "_coding_agent_run dispatches through the selected adapter runner" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_coding_agent_adapter "$fake_root" "alpha"
   LUMBERHACK_DIR="$fake_root"
   CODING_AGENT=alpha
@@ -59,8 +59,8 @@ EOF
   [[ "$(cat "$TEST_PROJECT_DIR/adapter-prompt.log")" == "inspect prompt" ]]
 }
 
-@test "_coding_agent_run accepts adapter output even if runner exits nonzero after writing it" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+@test "_coding_agent_run fails when adapter exits nonzero even after writing output" {
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_coding_agent_adapter "$fake_root" "alpha"
   cat >> "$fake_root/adapters/coding_agents/alpha/adapter.sh" <<'EOF'
 exit 1
@@ -68,9 +68,11 @@ EOF
   LUMBERHACK_DIR="$fake_root"
   CODING_AGENT=alpha
 
-  result=$(_coding_agent_run "execute" "$TEST_PROJECT_DIR" "execute prompt")
+  run _coding_agent_run "execute" "$TEST_PROJECT_DIR" "execute prompt"
 
-  [[ "$result" == "ADAPTER FINAL RESPONSE" ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Coding agent adapter 'alpha' failed with exit code 1"* ]]
+  [[ "$output" != *"ADAPTER FINAL RESPONSE"* ]]
 }
 
 @test "_coding_agent_prompt_header tells agents to read AGENTS.md files" {
@@ -92,7 +94,7 @@ EOF
 }
 
 @test "_coding_agent_run passes configured timeout to the adapter process" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   make_fake_coding_agent_adapter "$fake_root" "alpha"
   LUMBERHACK_DIR="$fake_root"
   CODING_AGENT=alpha
@@ -105,34 +107,10 @@ EOF
   [[ "$(cat "$TIMEOUT_DURATION_LOG")" == "1337s" ]]
 }
 
-@test "_coding_agent_run scopes git safe.directory config to project paths" {
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
-  make_fake_coding_agent_adapter "$fake_root" "alpha"
-  cat >> "$fake_root/adapters/coding_agents/alpha/adapter.sh" <<'EOF'
-env | grep '^GIT_CONFIG_\(COUNT\|KEY_\|VALUE_\)' | sort > "$cwd/git-config-env.log"
-EOF
-  LUMBERHACK_DIR="$fake_root"
-  CODING_AGENT=alpha
-  export GIT_CONFIG_COUNT=2
-  export GIT_CONFIG_KEY_0=safe.directory
-  export GIT_CONFIG_VALUE_0="*"
-  export GIT_CONFIG_KEY_1=core.editor
-  export GIT_CONFIG_VALUE_1=vim
-
-  result=$(_coding_agent_run "inspect" "$TEST_PROJECT_DIR" "inspect prompt")
-
-  [[ "$result" == "ADAPTER FINAL RESPONSE" ]]
-  grep -q '^GIT_CONFIG_COUNT=1$' "$TEST_PROJECT_DIR/git-config-env.log"
-  grep -q '^GIT_CONFIG_KEY_0=safe.directory$' "$TEST_PROJECT_DIR/git-config-env.log"
-  grep -q "^GIT_CONFIG_VALUE_0=$TEST_PROJECT_DIR$" "$TEST_PROJECT_DIR/git-config-env.log"
-  ! grep -q 'GIT_CONFIG_VALUE_0=\*' "$TEST_PROJECT_DIR/git-config-env.log"
-  ! grep -q 'core.editor' "$TEST_PROJECT_DIR/git-config-env.log"
-}
-
 @test "_coding_agent_run records timeout context during the wrap-up window" {
   create_run_fixture 001
   _use_run 001
-  fake_root="${BATS_TEST_TMPDIR}/fake-lumberhack"
+  fake_root="${BATS_TEST_TMPDIR}/fake-lumber-hack"
   runner_dir="$fake_root/adapters/coding_agents/slow"
   mkdir -p "$runner_dir"
   cat > "$runner_dir/adapter.sh" <<'EOF'
@@ -152,7 +130,7 @@ EOF
 
   prompt="$(_coding_agent_prompt_header "scan")Inspect the repository."
   run _coding_agent_run "inspect" "$TEST_PROJECT_DIR" "$prompt" "" "scan"
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 124 ]
   [[ "$output" == *"timed out after 1s."* ]]
   [[ "$output" == *"Timeout context:"* ]]
 

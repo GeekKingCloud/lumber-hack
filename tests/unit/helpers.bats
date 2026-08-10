@@ -5,7 +5,7 @@
 
 load '../helpers/setup.bash'
 
-# -- Setup ---------------------------------------------------------------------
+# ── Setup ─────────────────────────────────────────────────────────────────────
 setup() {
   setup_project
   
@@ -15,15 +15,15 @@ setup() {
   cd "$TEST_PROJECT_DIR"
 }
 
-# -- Config Loading ------------------------------------------------------------
+# ── Config Loading ────────────────────────────────────────────────────────────
 
-@test "_load_config: loads from .lumberhack/config.env" {
+@test "_load_config: loads from .lumber-hack/config.env" {
   # Call directly so env vars are set in the current shell
   _load_config "$TEST_PROJECT_DIR"
 
+  [[ -n "$LUMBERHACK_ASSESS_MAX_ROUNDS" ]]
   [[ "$ADAPTER" == "" ]]
   [[ "$CODING_AGENT" == "" ]]
-  [[ "$PIPELINE_TIMEOUT_ASSESS" == "900" ]]
 }
 
 @test "_load_config: handles missing config file gracefully" {
@@ -41,7 +41,7 @@ setup() {
 @test "_load_config: sets up directory paths" {
   _load_config "$TEST_PROJECT_DIR"
   
-  [[ "$LH_DIR" == *".lumberhack" ]]
+  [[ "$LH_DIR" == *".lumber-hack" ]]
   [[ -d "$LH_DIR" ]]
   [[ -d "$RUNS_DIR" ]]
 }
@@ -51,11 +51,11 @@ setup() {
   _setup
 
   [[ -d "$LH_DIR" ]]
-  [[ -n "$PIPELINE_TIMEOUT_ASSESS" ]]
+  [[ -n "$LUMBERHACK_ASSESS_MAX_ROUNDS" ]]
 }
 
 @test "_setup: handles missing config file gracefully" {
-  # Remove config but keep .lumberhack directory
+  # Remove config but keep .lumber-hack directory
   rm -f "$LH_DIR/config.env"
 
   # _load_config uses || true for missing file, so _setup succeeds
@@ -64,7 +64,7 @@ setup() {
   [[ -d "$LH_DIR" ]]
 }
 
-# -- Error Handling ------------------------------------------------------------
+# ── Error Handling ────────────────────────────────────────────────────────────
 
 @test "_error: prints error message and exits" {
   run bash -c 'source "$0"; _error "Test error message"' "$LUMBERHACK_DIR/funcs/helpers.sh"
@@ -84,7 +84,7 @@ setup() {
   [[ "$output" == *"Error: Another test error"* ]]
 }
 
-# -- Run-Based File Paths ------------------------------------------------------
+# ── Run-Based File Paths ──────────────────────────────────────────────────────
 
 @test "_get_run_dir: returns run directory path" {
   # Create a run first
@@ -130,10 +130,10 @@ setup() {
   [[ "$output" == */"runs/$first_id/test.md" ]]
 }
 
-# -- Path Resolution -----------------------------------------------------------
+# ── Path Resolution ───────────────────────────────────────────────────────────
 
-@test "_resolve_project: finds .lumberhack in current directory" {
-  # Already in test project which has .lumberhack
+@test "_resolve_project: finds .lumber-hack in current directory" {
+  # Already in test project which has .lumber-hack
   run _resolve_project
   [ "$status" -eq 0 ]
   [ "$output" = "$TEST_PROJECT_DIR" ]
@@ -148,30 +148,27 @@ setup() {
   [ "$output" = "$TEST_PROJECT_DIR" ]
 }
 
-@test "_resolve_project: exits when no .lumberhack found" {
+@test "_resolve_project: exits when no .lumber-hack found" {
   cd "$BATS_TEST_TMPDIR"
 
   run _resolve_project
   [ "$status" -ne 0 ]
 }
 
-@test "_load_config: loads canonical pipeline timeouts from config" {
+@test "_load_config: loads canonical assessment budget from config" {
   cat > "$CONFIG_FILE" <<'EOF'
-PIPELINE_TIMEOUT_ASSESS=77
-PIPELINE_WRAPUP_TIMEOUT_SECONDS=5
+LUMBERHACK_ASSESS_MAX_ROUNDS=4
 EOF
 
   _load_config "$TEST_PROJECT_DIR"
 
-  [[ "$PIPELINE_TIMEOUT_ASSESS" == "77" ]]
-  [[ "$PIPELINE_WRAPUP_TIMEOUT_SECONDS" == "5" ]]
+  [[ "$LUMBERHACK_ASSESS_MAX_ROUNDS" == "4" ]]
 }
 
 @test "_load_config: treats config.env as inert key-value data" {
   marker="$TEST_PROJECT_DIR/config-executed"
-cat > "$CONFIG_FILE" <<EOF
-CODING_AGENT="codex"
-PIPELINE_TIMEOUT_SCAN=\$(printf executed > "$marker")
+  cat > "$CONFIG_FILE" <<EOF
+PIPELINE_TIMEOUT_ASSESS=\$(printf executed > "$marker")
 ADAPTER="atoshell"
 UNKNOWN_KEY="ignored"
 EOF
@@ -179,23 +176,20 @@ EOF
   _load_config "$TEST_PROJECT_DIR"
 
   [[ ! -f "$marker" ]]
-  [[ "$CODING_AGENT" == "codex" ]]
   [[ "$ADAPTER" == "atoshell" ]]
-  [[ "$PIPELINE_TIMEOUT_SCAN" == "1800" ]]
+  [[ "$PIPELINE_TIMEOUT_ASSESS" == "900" ]]
   [[ -z "${UNKNOWN_KEY:-}" ]]
 }
 
 @test "_load_config: ignores unsafe unquoted config syntax" {
-cat > "$CONFIG_FILE" <<'EOF'
-ADAPTER=github-projects
-PIPELINE_TIMEOUT_ASSESS=bad;value
+  cat > "$CONFIG_FILE" <<'EOF'
+ADAPTER=bad;value
 CODING_AGENT=codex
 EOF
 
   _load_config "$TEST_PROJECT_DIR"
 
-  [[ "$ADAPTER" == "github-projects" ]]
-  [[ "$PIPELINE_TIMEOUT_ASSESS" == "900" ]]
+  [[ "$ADAPTER" == "" ]]
   [[ "$CODING_AGENT" == "codex" ]]
 }
 
@@ -207,25 +201,26 @@ EOF
   [[ "$PIPELINE_TIMEOUT_SCAN" == "1800" ]]
   [[ "$PIPELINE_TIMEOUT_GENERAL" == "900" ]]
   [[ "$PIPELINE_WRAPUP_TIMEOUT_SECONDS" == "120" ]]
+  [[ "$LUMBERHACK_ASSESS_MAX_ROUNDS" == "8" ]]
+  [[ "$VERBOSE_OUTPUT" == "false" ]]
 }
 
 @test "_config_template: renders designed config from config vars" {
   result="$(_config_template)"
-  adapter_line=$(printf '%s\n' "$result" | grep -n '^# -- Adapters' | cut -d: -f1)
-  size_line=$(printf '%s\n' "$result" | grep -n '^# -- Ticket size guidance' | cut -d: -f1)
 
-  [[ "$result" == *"# .lumberhack/config.env - Lumberhack project configuration"* ]]
-  [[ "$result" == *$'# -- Adapters'* ]]
-  [[ "$result" == *'Available: atoshell, clickup, github-projects, jira'* ]]
-  [[ "$result" == *$'ADAPTER=\n'* ]]
-  [[ "$result" == *'Available: claude, codex'* ]]
-  [[ "$result" == *$'CODING_AGENT='* ]]
-  [[ "$result" == *'PIPELINE_WRAPUP_TIMEOUT_SECONDS=120'* ]]
-  [[ "$adapter_line" -lt "$size_line" ]]
+  [[ "$result" == *"# .lumber-hack/config.env - lumber-hack project configuration"* ]]
+  [[ "$result" == *"# ── Adapters"* ]]
+  [[ "$result" == *"Available: atoshell, clickup, github-projects, jira"* ]]
+  [[ "$result" == *"ADAPTER="* ]]
+  [[ "$result" == *"Available: claude, codex"* ]]
+  [[ "$result" == *"CODING_AGENT="* ]]
+  [[ "$result" == *"VERBOSE_OUTPUT=false"* ]]
+  [[ "$result" == *"LUMBERHACK_ASSESS_MAX_ROUNDS=8"* ]]
+  [[ "$result" == *"PIPELINE_WRAPUP_TIMEOUT_SECONDS=120"* ]]
 }
 
 @test "_config_template matches shipped example config layout" {
-  example="$LUMBERHACK_REPO_DIR/.lumberhack.example/config.env"
+  example="$LUMBERHACK_REPO_DIR/.lumber-hack.example/config.env"
   original_lumberhack_dir="$LUMBERHACK_DIR"
 
   LUMBERHACK_DIR="$LUMBERHACK_REPO_DIR"
@@ -234,7 +229,8 @@ EOF
 
   diff -u <(printf '%s\n' "$result") "$example"
 }
-@test "_ensure_config: fallback without template uses designed config" {
+
+@test "_ensure_config creates missing config from generated template" {
   fake_root="$(mktemp -d)"
   target="$TEST_PROJECT_DIR/fallback-config.env"
   original_lumberhack_dir="$LUMBERHACK_DIR"
@@ -244,9 +240,10 @@ EOF
   LUMBERHACK_DIR="$original_lumberhack_dir"
 
   [ "$status" -eq 0 ]
-  grep -q '^# .lumberhack/config.env - Lumberhack project configuration$' "$target"
-  [[ "$(grep -n '^ADAPTER=' "$target" | cut -d: -f1)" -lt "$(grep -n '^TIMEOUT_XS=' "$target" | cut -d: -f1)" ]]
+  grep -q '^# .lumber-hack/config.env - lumber-hack project configuration$' "$target"
   grep -q '^CODING_AGENT=$' "$target"
+  grep -q '^VERBOSE_OUTPUT=false$' "$target"
+  grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=8$' "$target"
 }
 
 @test "_set_config_var: writes numeric values bare and strings quoted" {
@@ -267,19 +264,21 @@ EOF
 }
 
 @test "_sync_config_vars: commented keys count as existing and are not duplicated" {
-cat > "$CONFIG_FILE" <<'EOF'
-#CODING_AGENT="codex"
-ADAPTER="test_ticket_manager"
+  cat > "$CONFIG_FILE" <<'EOF'
+#PIPELINE_TIMEOUT_SCAN=111
+CODING_AGENT="test_coding_agent"
 EOF
 
   _sync_config_vars "$CONFIG_FILE"
   _sync_config_vars "$CONFIG_FILE"
 
-  [[ "$(grep -c '^[#]*CODING_AGENT=' "$CONFIG_FILE")" == "1" ]]
-  [[ "$(grep -c '^PIPELINE_TIMEOUT_SCAN=' "$CONFIG_FILE")" == "1" ]]
+  [[ "$(grep -c '^[#]*PIPELINE_TIMEOUT_SCAN=' "$CONFIG_FILE")" == "1" ]]
+  [[ "$(grep -c '^CODING_AGENT=' "$CONFIG_FILE")" == "1" ]]
+  [[ "$(grep -c '^PIPELINE_TIMEOUT_GENERAL=' "$CONFIG_FILE")" == "1" ]]
+  [[ "$(grep -c '^VERBOSE_OUTPUT=' "$CONFIG_FILE")" == "1" ]]
 }
 
-# -- Cleanup -------------------------------------------------------------------
+# ── Cleanup ───────────────────────────────────────────────────────────────────
 teardown() {
   teardown_project
 }

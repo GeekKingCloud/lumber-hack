@@ -1,0 +1,14 @@
+[
+  {
+    "discipline": "QA",
+    "slice": "Obsolete Browser Matrix",
+    "flags": [
+      {
+        "kind": "overlap",
+        "summary": "Removed ticket 99 may duplicate browser proof",
+        "details": "This historical flag has no supported ticket reference or current duplicated proof surface.",
+        "ticket_ids": [99]
+      }
+    ]
+  }
+]

@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# realign.sh — Step 5: Approve or minimally repair the draft queue into final tickets.json
+# realign.sh — Internal stage 6 contract: approve or minimally repair the draft queue
 #
-# Usage:
-#   lumberhack realign [options]
+# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+# Internal invocation: bash realign.sh [options]
 #
 # Options:
 #   --run <id|latest>   Use a specific run instead of the latest run
-#   --json              Output in JSON format
+#
+# Options (Output):
+#   --json|-j           Output in JSON format
+#   --quiet|-q          Suppress human-readable output
+#   --help|-h           Show internal stage usage and exit
 
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
@@ -19,11 +24,9 @@ quiet=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
-    --json)
+    --json|-j)
       json=1
       shift ;;
-    -j)
-      _error "unknown option for realign: $1" ;;
     --quiet|-q)
       quiet=1
       shift ;;
@@ -203,10 +206,6 @@ cleanup_realign() {
 
 trap 'cleanup_realign $?' EXIT
 
-if [[ "$draft_tickets_file" != "$tickets_file" ]]; then
-  cp "$draft_tickets_file" "$tickets_file"
-fi
-
 max_attempts=2
 attempt=1
 retry_feedback=""
@@ -219,6 +218,9 @@ last_failure_blocked_ticket_ids='[]'
 last_failure_remaining_dep_ids='[]'
 realign_report=""
 realign_timeout="$(_pipeline_stage_timeout_seconds realign)"
+final_findings_json=""
+edit_budget_issues=""
+dependency_amendments_json='[]'
 
 print_section "Approving ticket queue"
 if [[ "$quiet" != "1" ]]; then
@@ -228,8 +230,8 @@ fi
 while (( attempt <= max_attempts )); do
   if [[ "$attempt" -gt 1 ]]; then
     _outf '  Retrying realign (attempt %s)\n' "$attempt"
-  elif [[ "$quiet" != "1" ]]; then
-    _outf '  Reviewing draft queue and approving final tickets...\n'
+  else
+    _verbose_logf 'Realign attempt %s/%s started' "$attempt" "$max_attempts"
   fi
 
   prompt=$(_build_realign_prompt "$RUN_DIR" "$approval_findings_md" "$retry_feedback")
@@ -241,14 +243,14 @@ while (( attempt <= max_attempts )); do
       had_errexit=1
       set +e
     fi
-    realign_report=$(_coding_agent_run "execute" "$PWD" "$prompt" "$realign_timeout" "realign" 2>&1)
+    realign_report=$(_coding_agent_run "execute" "$RUN_DIR" "$prompt" "$realign_timeout" "realign" 2>&1)
     agent_status=$?
   else
     if [[ "$-" == *e* ]]; then
       had_errexit=1
       set +e
     fi
-    realign_report=$(_coding_agent_run "execute" "$PWD" "$prompt" "$realign_timeout" "realign" 2>&1)
+    realign_report=$(_coding_agent_run "execute" "$RUN_DIR" "$prompt" "$realign_timeout" "realign" 2>&1)
     agent_status=$?
   fi
   if [[ "$had_errexit" -eq 1 ]]; then
@@ -277,6 +279,36 @@ while (( attempt <= max_attempts )); do
       _error "Realign removed tickets.json without writing a replacement"
     fi
     retry_feedback="Realign removed tickets.json without writing a replacement. Regenerate tickets.json."
+    attempt=$((attempt + 1))
+    continue
+  fi
+
+  if ! jq -e '
+    type == "array"
+    and all(.[]; type == "object" and (.id | type) == "number" and (.description | type) == "string")
+  ' "$tickets_file" > /dev/null 2>&1; then
+    last_failure_reason="invalid_candidate_json"
+    last_failure_blocked_ticket_ids='[]'
+    last_failure_remaining_dep_ids='[]'
+    if (( attempt == max_attempts )); then
+      record_realign_failure "Realign produced tickets.json that was not an array of ticket objects with numeric ids and string descriptions"
+      _error "Realign produced tickets.json that was not an array of ticket objects with numeric ids and string descriptions"
+    fi
+    retry_feedback="Realign produced tickets.json that was not an array of ticket objects with numeric ids and string descriptions. Restore a valid ticket queue before retrying."
+    attempt=$((attempt + 1))
+    continue
+  fi
+
+  edit_budget_issues=$(_realign_limited_edit_issues "$draft_tickets_file" "$tickets_file" "$approval_findings_json")
+  if [[ -n "$edit_budget_issues" ]]; then
+    last_failure_reason="unauthorized_realign_edit"
+    last_failure_blocked_ticket_ids='[]'
+    last_failure_remaining_dep_ids='[]'
+    if (( attempt == max_attempts )); then
+      record_realign_failure "Realign changed fields outside its deterministic edit budget: ${edit_budget_issues//$'\n'/ }"
+      _error "Realign changed fields outside its deterministic edit budget: ${edit_budget_issues//$'\n'/ }"
+    fi
+    retry_feedback="Realign changed fields outside its allowed edit budget: ${edit_budget_issues//$'\n'/ } Restore unrelated fields and description sections byte-for-byte from unapproved_tickets.json."
     attempt=$((attempt + 1))
     continue
   fi
@@ -311,7 +343,8 @@ while (( attempt <= max_attempts )); do
   fi
 
   printf '%s\n' "$normalized_tickets_json" > "$tickets_file"
-  _realign_apply_size_only_repairs "$RUN_DIR" "$tickets_file"
+  _realign_apply_size_only_repairs "$tickets_file" "$approval_findings_json"
+  _tickets_prune_invalid_dependency_gates "$(cat "$tickets_file")" > "${tickets_file}.tmp" && mv "${tickets_file}.tmp" "$tickets_file"
 
   contract_issues=$(_tickets_queue_contract_issues "$(cat "$tickets_file")")
   if [[ -n "$contract_issues" ]]; then
@@ -328,7 +361,7 @@ while (( attempt <= max_attempts )); do
   fi
 
   final_tickets_json=$(cat "$tickets_file")
-  final_findings_json=$(_realign_heuristic_recommendations "$RUN_DIR" "$final_tickets_json")
+  final_findings_json=$(_realign_heuristic_recommendations "$RUN_DIR" "$final_tickets_json" false "$approval_findings_json")
   if [[ "$(_realign_findings_issue_count "$final_findings_json")" -gt 0 ]]; then
     findings_summary=$(_render_realign_findings_markdown "$final_findings_json")
     last_failure_reason="invalid_realign_findings"
@@ -350,6 +383,24 @@ done
 if [[ -z "$normalized_tickets_json" ]]; then
   record_realign_failure "Realign failed after ${max_attempts} attempts: ${last_failure_reason:-failed}"
   _error "Realign failed after ${max_attempts} attempts: ${last_failure_reason:-failed}"
+fi
+
+printf '%s\n' "$realign_report" > "${RUN_DIR}/realign-report.md"
+if ! dependency_amendments_json=$(_realign_dependency_amendments_json "$draft_tickets_file" "$tickets_file" "${RUN_DIR}/realign-report.md"); then
+  _error "Realign could not build an unambiguous dependency and proof-ownership amendment audit."
+fi
+printf '%s\n' "$dependency_amendments_json" > "${RUN_DIR}/realign-dependency-amendments.json"
+{
+  printf '# Realign Dependency Amendments\n\n'
+  if [[ "$(printf '%s' "$dependency_amendments_json" | jq 'length')" -eq 0 ]]; then
+    printf -- '- No dependency or source-scope amendments.\n'
+  else
+    printf '%s' "$dependency_amendments_json" | jq -r '.[] | "- `" + .amendment_id + "` [" + .kind + "] " + .ticket_identity + ": " + .reason'
+  fi
+} > "${RUN_DIR}/realign-dependency-amendments.md"
+
+if [[ -n "$final_findings_json" && "$(_realign_findings_issue_count "$final_findings_json")" -eq 0 ]]; then
+  rm -f "${RUN_DIR}/realign-flags.json" "${RUN_DIR}/realign-flags.md"
 fi
 
 ticket_count=$(_tickets_count "$final_tickets_json")
@@ -399,6 +450,9 @@ if [[ "$json" == "1" ]]; then
   "run_id": "$RUN_ID",
   "draft_tickets_file": "$draft_tickets_file",
   "tickets_file": "$tickets_file",
+  "dependency_amendments_json": "${RUN_DIR}/realign-dependency-amendments.json",
+  "dependency_amendments": "${RUN_DIR}/realign-dependency-amendments.md",
+  "realign_report": "${RUN_DIR}/realign-report.md",
   "realign_flags_json": $(_pipeline_json_file_value "${RUN_DIR}/realign-flags.json"),
   "realign_flags": $(_pipeline_json_file_value "${RUN_DIR}/realign-flags.md"),
   "ticket_count": $ticket_count,
@@ -408,11 +462,11 @@ if [[ "$json" == "1" ]]; then
 EOF
 else
   print_section "Realign complete"
-  _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Draft queue: %s\n' "$draft_tickets_file"
-  _outf '  Final tickets: %s\n' "$tickets_file"
-  _outf '  Mode: %s\n\n' "$change_mode"
-  if [[ -f "${RUN_DIR}/realign-flags.md" ]]; then
+  _outf '  Run ID:         %s\n' "$RUN_ID"
+  _outf '  Draft queue:    %s\n' "$draft_tickets_file"
+  _outf '  Final tickets:  %s\n' "$tickets_file"
+  _outf '  Mode:           %s\n\n' "$change_mode"
+  if [[ -f "${RUN_DIR}/realign-flags.json" && "$(jq 'length' "${RUN_DIR}/realign-flags.json")" -gt 0 ]]; then
     _outf '  WARNING: Review realign warnings: %s/realign-flags.md\n\n' "$RUN_DIR"
   fi
 fi

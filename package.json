@@ -1,0 +1,38 @@
+{
+  "name": "lumber-hak",
+  "version": "1.1.0",
+  "description": "Agent-first planning and ticket generation for local projects.",
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/GeekKingCloud/lumber-hack#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeekKingCloud/lumber-hack.git"
+  },
+  "bugs": {
+    "url": "https://github.com/GeekKingCloud/lumber-hack/issues"
+  },
+  "bin": {
+    "lumberhack": "bin/lumberhack.js",
+    "lumber": "bin/lumberhack.js",
+    "lh": "bin/lumberhack.js",
+    "lumber-hack": "bin/lumberhack.js"
+  },
+  "files": [
+    ".lumber-hack.example",
+    "adapters",
+    "bin",
+    "funcs",
+    "prompts",
+    "*.sh",
+    "VERSION",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "cli",
+    "agents",
+    "planning",
+    "tickets",
+    "bash"
+  ]
+}

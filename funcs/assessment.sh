@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# assessment.sh — assessment document helpers for lumberhack
+# assessment.sh — assessment document helpers for lumber-hack
 #
 # Assessment stores the interview, answers, and validation state inside one
 # development_plan.md file. The helpers below keep that file structured enough
-# for later delegation while still accepting plain markdown agent responses.
+# for later delegation while still accepting plain markdown coding-agent responses.
 
 if [[ -n "${_ASSESSMENT_SH_LOADED:-}" ]]; then
   return 0
@@ -18,13 +18,36 @@ _assessment_question_is_low_signal() {
 
   : "$question" "$why" "$recommended" "$project_context_file"
 
-  # Lumberhack does not suppress domain-specific questions in generic core.
+  # lumber-hack does not suppress domain-specific questions in generic core.
   # Prompt guidance should keep weak questions out; deterministic filters only
   # reject malformed blocks that lack a recommended default.
   return 1
 }
 
-# Parse model-produced question blocks, drop malformed questions without a
+_assessment_question_scope_guidance() {
+  local scope="${1:-}"
+  local scope_lc="${scope,,}"
+
+  case "$scope_lc" in
+    must)
+      printf 'Required decision; answer directly if you can.'
+      ;;
+    should)
+      printf 'Useful decision; press Enter if the displayed default matches your intent.'
+      ;;
+    could)
+      printf 'Optional refinement; press Enter to keep planning moving.'
+      ;;
+    "won't"|wont)
+      printf 'Out of scope by default; answer only if you want this included.'
+      ;;
+    *)
+      printf '%s' "$scope"
+      ;;
+  esac
+}
+
+# Parse coding-agent-produced question blocks, drop malformed questions without a
 # recommended default, then apply the local low-signal filter.
 _assessment_filtered_question_blocks() {
   local response="$1"
@@ -171,7 +194,7 @@ _question_total() {
 
 _answered_total() {
   local file="$1"
-  grep -c '^\*\*Status\*\*: answered$' "$file" 2>/dev/null || true
+  grep -Ec '^\*\*Status\*\*: (answered|skipped)$' "$file" 2>/dev/null || true
 }
 
 _assessment_status() {
@@ -186,22 +209,275 @@ _assessment_unanswered_count() {
 
 _assessment_is_delegatable() {
   local file="$1"
-  local status unanswered
+  local status
 
   [[ -f "$file" ]] || return 1
   status=$(_assessment_status "$file")
-  if [[ "$status" == "validated" || "$status" == "max_iteration_reached" ]]; then
+  if [[ "$status" == "validated" ]]; then
+    return 0
+  fi
+  return 1
+}
+
+_assessment_response_is_validated() {
+  grep -Eq '^[[:space:]]*VALIDATED[[:space:]]*$' <<< "${1:-}"
+}
+
+_assessment_spec_dir() {
+  printf '%s/spec' "$1"
+}
+
+_assessment_spec_file() {
+  printf '%s/spec.md' "$(_assessment_spec_dir "$1")"
+}
+
+_assessment_spec_references_dir() {
+  printf '%s/references' "$(_assessment_spec_dir "$1")"
+}
+
+_assessment_spec_references_index_file() {
+  printf '%s/references.json' "$(_assessment_spec_dir "$1")"
+}
+
+_assessment_source_context_json() {
+  local output_text="$1"
+
+  if [[ -z "${output_text//[[:space:]]/}" ]]; then
+    jq -nc '{ok:false,error:"Assessment source context task did not return output JSON."}'
+    return 0
+  fi
+  if ! printf '%s\n' "$output_text" | jq -e '
+    type == "object"
+    and ((.ok // false) | type == "boolean")
+    and (
+      (.ok == false and ((.error // "") | type == "string"))
+      or
+      (.ok == true
+       and ((.summary_markdown // "") | type == "string")
+       and ((.summary_markdown // "") | length > 0)
+       and (((.references // []) | type) == "array"))
+    )
+  ' > /dev/null 2>&1; then
+    jq -nc '{ok:false,error:"Assessment source context task returned invalid output JSON."}'
+    return 0
+  fi
+  printf '%s\n' "$output_text" | jq -c '.'
+}
+
+_assessment_research_context_json() {
+  local output_text="$1"
+
+  if [[ -z "${output_text//[[:space:]]/}" ]]; then
+    jq -nc '{ok:false,error:"Assessment research context task did not return output JSON."}'
+    return 0
+  fi
+  if ! printf '%s\n' "$output_text" | jq -e '
+    type == "object"
+    and ((.ok // false) | type == "boolean")
+    and (
+      (.ok == false and ((.error // "") | type == "string"))
+      or
+      (.ok == true
+       and ((.summary_markdown // "") | type == "string")
+       and ((.summary_markdown // "") | length > 0)
+       and (((.references // []) | type) == "array"))
+    )
+  ' > /dev/null 2>&1; then
+    jq -nc '{ok:false,error:"Assessment research context task returned invalid output JSON."}'
+    return 0
+  fi
+  printf '%s\n' "$output_text" | jq -c '.'
+}
+
+_prepare_assessment_source_context() {
+  local run_dir="$1"
+  local source_paths_json="${2:-[]}"
+  local spec_dir request_file output_file prompt response output_json assess_timeout project_root
+
+  if [[ "$(printf '%s\n' "$source_paths_json" | jq 'if type == "array" then length else 0 end' 2>/dev/null || printf '0')" -eq 0 ]]; then
     return 0
   fi
 
-  unanswered=$(_assessment_unanswered_count "$file")
-  [[ "$unanswered" -eq 0 ]]
+  _coding_agent_require_available
+  spec_dir="$(_assessment_spec_dir "$run_dir")"
+  mkdir -p "$spec_dir" "$(_assessment_spec_references_dir "$run_dir")"
+  request_file="${spec_dir}/source_context_request.json"
+  output_file="${spec_dir}/source_context.json"
+  project_root="$PROJECT_ROOT"
+
+  jq -n \
+    --arg project_root "$project_root" \
+    --arg run_dir "$run_dir" \
+    --arg development_plan_file "${run_dir}/development_plan.md" \
+    --arg source_context_file "${spec_dir}/source_context.md" \
+    --arg reference_dir "$(_assessment_spec_references_dir "$run_dir")" \
+    --arg reference_index_file "$(_assessment_spec_references_index_file "$run_dir")" \
+    --argjson source_paths "$source_paths_json" \
+    '{
+      task: "assess_source_context",
+      project_root: $project_root,
+      run_dir: $run_dir,
+      source_paths: $source_paths,
+      existing_development_plan_file: $development_plan_file,
+      existing_source_context_file: $source_context_file,
+      reference_dir: $reference_dir,
+      reference_index_file: $reference_index_file
+    }' > "$request_file"
+
+  assess_timeout="$(_pipeline_stage_timeout_seconds assess)"
+  prompt="$(_build_assess_source_context_prompt "$request_file")"
+  response="$(_coding_agent_run "inspect" "$project_root" "$prompt" "$assess_timeout" "assess")"
+  output_json="$(_assessment_source_context_json "$response")"
+  printf '%s\n' "$output_json" > "$output_file"
+  if [[ "$(printf '%s\n' "$output_json" | jq -r '.ok')" != "true" ]]; then
+    _error "Assessment source ingestion failed: $(printf '%s\n' "$output_json" | jq -r '.error')"
+  fi
+
+  printf '%s\n' "$output_json" | jq -r '.summary_markdown' > "${spec_dir}/source_context.md"
+  _merge_reference_index_from_output \
+    "$output_json" \
+    "$(_assessment_spec_references_index_file "$run_dir")" \
+    "$(_assessment_spec_references_dir "$run_dir")" \
+    "$source_paths_json"
+}
+
+_prepare_assessment_research_context() {
+  local run_dir="$1"
+  local concept="${2:-}"
+  local iteration="${3:-1}"
+  local round_budget="${4:-}"
+  local spec_dir request_file output_file prompt response output_json assess_timeout project_root
+  local development_plan_file source_context_file existing_research_context_file
+
+  _coding_agent_require_available
+  spec_dir="$(_assessment_spec_dir "$run_dir")"
+  mkdir -p "$spec_dir" "$(_assessment_spec_references_dir "$run_dir")"
+  request_file="${spec_dir}/research_context_request.json"
+  output_file="${spec_dir}/research_context.json"
+  project_root="$PROJECT_ROOT"
+  development_plan_file=""
+  source_context_file=""
+  existing_research_context_file=""
+  [[ -f "${run_dir}/development_plan.md" ]] && development_plan_file="${run_dir}/development_plan.md"
+  [[ -f "${spec_dir}/source_context.md" ]] && source_context_file="${spec_dir}/source_context.md"
+  [[ -f "${spec_dir}/research_context.md" ]] && existing_research_context_file="${spec_dir}/research_context.md"
+
+  jq -n \
+    --arg project_root "$project_root" \
+    --arg run_dir "$run_dir" \
+    --arg development_plan_file "$development_plan_file" \
+    --arg project_context_file "${run_dir}/project_context.md" \
+    --arg source_context_file "$source_context_file" \
+    --arg existing_research_context_file "$existing_research_context_file" \
+    --arg research_context_file "${spec_dir}/research_context.md" \
+    --arg reference_dir "$(_assessment_spec_references_dir "$run_dir")" \
+    --arg reference_index_file "$(_assessment_spec_references_index_file "$run_dir")" \
+    --arg concept "$concept" \
+    --arg iteration "$iteration" \
+    --arg round_budget "$round_budget" \
+    '{
+      task: "assess_research_context",
+      project_root: $project_root,
+      run_dir: $run_dir,
+      concept: $concept,
+      iteration: ($iteration | tonumber? // 1),
+      round_budget: ($round_budget | tonumber? // null),
+      project_context_file: $project_context_file,
+      existing_development_plan_file: (if $development_plan_file == "" then null else $development_plan_file end),
+      source_context_file: (if $source_context_file == "" then null else $source_context_file end),
+      existing_research_context_file: (if $existing_research_context_file == "" then null else $existing_research_context_file end),
+      research_context_file: $research_context_file,
+      reference_dir: $reference_dir,
+      reference_index_file: $reference_index_file
+    }' > "$request_file"
+
+  assess_timeout="$(_pipeline_stage_timeout_seconds assess)"
+  prompt="$(_build_assess_research_context_prompt "$request_file")"
+  response="$(_coding_agent_run "inspect" "$project_root" "$prompt" "$assess_timeout" "assess")"
+  output_json="$(_assessment_research_context_json "$response")"
+  printf '%s\n' "$output_json" > "$output_file"
+  if [[ "$(printf '%s\n' "$output_json" | jq -r '.ok')" != "true" ]]; then
+    _error "Assessment research failed: $(printf '%s\n' "$output_json" | jq -r '.error')"
+  fi
+
+  printf '%s\n' "$output_json" | jq -r '.summary_markdown' > "${spec_dir}/research_context.md"
+  _merge_reference_index_from_output \
+    "$output_json" \
+    "$(_assessment_spec_references_index_file "$run_dir")" \
+    "$(_assessment_spec_references_dir "$run_dir")" \
+    '[]'
+}
+
+_assessment_questions_json() {
+  local file="$1"
+
+  [[ -f "$file" ]] || { printf '[]\n'; return 0; }
+  awk '
+    function emit() {
+      if (q != "") {
+        gsub(/\t/, " ", question)
+        gsub(/\t/, " ", recommended)
+        gsub(/\t/, " ", scope)
+        gsub(/\t/, " ", status)
+        gsub(/\t/, " ", answer)
+        gsub(/\t/, " ", skip_reason)
+        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", q, question, recommended, scope, status, answer, skip_reason
+      }
+    }
+    /^### Q[0-9]+$/ {
+      emit()
+      q=$0
+      sub(/^### Q/, "", q)
+      question=""
+      recommended=""
+      scope=""
+      status=""
+      answer=""
+      skip_reason=""
+      next
+    }
+    /^\*\*Question\*\*: / { question=$0; sub(/^\*\*Question\*\*: /, "", question); next }
+    /^\*\*Recommended Default\*\*: / { recommended=$0; sub(/^\*\*Recommended Default\*\*: /, "", recommended); next }
+    /^\*\*Scope Impact\*\*: / { scope=$0; sub(/^\*\*Scope Impact\*\*: /, "", scope); next }
+    /^\*\*Status\*\*: / { status=$0; sub(/^\*\*Status\*\*: /, "", status); next }
+    /^\*\*Answer\*\*: / { answer=$0; sub(/^\*\*Answer\*\*: /, "", answer); next }
+    /^\*\*Skip Reason\*\*: / { skip_reason=$0; sub(/^\*\*Skip Reason\*\*: /, "", skip_reason); next }
+    END { emit() }
+  ' "$file" | jq -Rsc '
+    split("\n")
+    | map(select(length > 0))
+    | map(split("\t"))
+    | map({
+        id: .[0],
+        question: .[1],
+        recommended_default: .[2],
+        scope_impact: .[3],
+        status: .[4],
+        answer: .[5],
+        skip_reason: .[6]
+      })
+  '
+}
+
+_write_assessment_spec_bundle() {
+  local run_dir="$1"
+  local development_plan_file="${run_dir}/development_plan.md"
+  local spec_dir
+
+  spec_dir="$(_assessment_spec_dir "$run_dir")"
+  mkdir -p "$spec_dir" "$(_assessment_spec_references_dir "$run_dir")"
+  [[ -f "$(_assessment_spec_references_index_file "$run_dir")" ]] || printf '[]\n' > "$(_assessment_spec_references_index_file "$run_dir")"
+  if [[ -f "$development_plan_file" ]]; then
+    cp "$development_plan_file" "$(_assessment_spec_file "$run_dir")"
+    cp "$development_plan_file" "${spec_dir}/development_plan.md"
+    _assessment_questions_json "$development_plan_file" > "${spec_dir}/questions.json"
+  fi
 }
 
 _sync_assessment_metadata() {
   local file="$1"
   local iteration="$2"
-  local max_iterations="$3"
+  local round_budget="$3"
   local status="$4"
   local total_questions="$5"
   local answered_questions="$6"
@@ -212,7 +488,7 @@ _sync_assessment_metadata() {
 
   tmp=$(mktemp)
   awk \
-    -v iter="${iteration}/${max_iterations}" \
+    -v iter="${iteration}/${round_budget}" \
     -v status="$status" \
     -v total="$total_questions" \
     -v answered="$answered_questions" \
@@ -225,22 +501,45 @@ _sync_assessment_metadata() {
   ' "$file" > "$tmp" && mv "$tmp" "$file"
 }
 
+_question_text_for_number() {
+  local file="$1"
+  local question_num="$2"
+
+  _assessment_questions_json "$file" | jq -r --arg id "$question_num" '
+    map(select(.id == $id))[0].question // empty
+  '
+}
+
 _lookup_answer_from_json() {
   local answers_file="$1"
   local question_num="$2"
+  local question_text="$3"
+  local allow_ordinal="${4:-0}"
 
-  jq -r --arg key "$question_num" '
+  jq -r --arg key "$question_num" --arg question "$question_text" --arg allow_ordinal "$allow_ordinal" '
     def root_answers:
       if type == "object" and has("answers") then .answers else . end;
+    def accepted_answer($entry):
+      if ($entry | type) == "object" then
+        if (($entry.question // $entry.question_text // "") == $question) then
+          ($entry.answer // $entry.value // empty)
+        else
+          empty
+        end
+      elif $allow_ordinal == "1" and ($entry | type) == "string" then
+        $entry
+      else
+        empty
+      end;
     root_answers as $answers
     | if ($answers | type) == "object" then
-        ($answers[$key]
-         // $answers[("Q" + $key)]
-         // $answers[($key | tonumber | tostring)]
-         // $answers[("Q" + ($key | tonumber | tostring))]
+        (accepted_answer($answers[$key])
+         // accepted_answer($answers[("Q" + $key)])
+         // accepted_answer($answers[($key | tonumber | tostring)])
+         // accepted_answer($answers[("Q" + ($key | tonumber | tostring))])
          // empty)
       elif ($answers | type) == "array" then
-        ($answers[($key | tonumber) - 1] // empty)
+        (accepted_answer($answers[($key | tonumber) - 1]) // empty)
       else
         empty
       end
@@ -270,19 +569,53 @@ _apply_answer_to_question() {
   ' "$file" > "$tmp" && mv "$tmp" "$file"
 }
 
+_skip_question() {
+  local file="$1"
+  local question_num="$2"
+  local reason="${3:-Skipped by user.}"
+  local tmp
+
+  tmp=$(mktemp)
+  awk -v target="$question_num" -v reason="$reason" '
+    /^### Q[0-9]+$/ {
+      current=$0
+      sub(/^### Q/, "", current)
+      print
+      next
+    }
+    current == target && /^\*\*Status\*\*: unanswered$/ {
+      print "**Status**: skipped"
+      print "**Skip Reason**: " reason
+      next
+    }
+    { print }
+  ' "$file" > "$tmp" && mv "$tmp" "$file"
+}
+
 _apply_answers_from_json() {
   local file="$1"
   local answers_file="$2"
+  local allow_ordinal="${3:-0}"
   local total_questions
   local applied=0
   local question_num
+  local question_text
   local answer
   local before_answered
   local after_answered
 
+  jq -e '
+    if type == "object" and has("answers") then
+      (.answers | type == "object" or type == "array")
+    else
+      (type == "object" or type == "array")
+    end
+  ' "$answers_file" > /dev/null 2>&1 || _error "answers.json is not valid assessment answer JSON"
+
   total_questions=$(_question_total "$file")
   for question_num in $(seq 1 "$total_questions"); do
-    answer=$(_lookup_answer_from_json "$answers_file" "$question_num")
+    question_text="$(_question_text_for_number "$file" "$question_num")"
+    answer=$(_lookup_answer_from_json "$answers_file" "$question_num" "$question_text" "$allow_ordinal")
     [[ -z "$answer" ]] && continue
     before_answered=$(_answered_total "$file")
     _apply_answer_to_question "$file" "$question_num" "$answer"
@@ -295,10 +628,11 @@ _apply_answers_from_json() {
   printf '%s' "$applied"
 }
 
-# -- Answer assumption ---------------------------------------------------------
+# ── Answer assumption ─────────────────────────────────────────────────────────
 # Non-interactive runs can ask the configured coding agent to fill unanswered
-# assessment questions. The result is normalized to the same answers.json shape
-# used by manual answer files so the rest of the cycle has one path.
+# assessment questions. Assumed answers may use ordinal keys because they are
+# generated from the current prompt; external manual files must bind answers to
+# question text before this helper accepts them.
 _assume_answers_with_coding_agent() {
   local run_dir="$1"
   local development_plan_file="$2"
@@ -322,7 +656,7 @@ _assume_answers_with_coding_agent() {
   assess_timeout="$(_pipeline_stage_timeout_seconds assess)"
   prompt=$(_build_assess_assume_prompt "$run_dir" "$development_plan_file")
   response=$(_coding_agent_run "inspect" "$project_root" "$prompt" "$assess_timeout" "assess")
-  answers_json=$(_json_extract "$response")
+  answers_json=$(_extract_json "$response")
 
   if ! printf '%s\n' "$answers_json" | jq -e '
     if type != "object" then
@@ -341,7 +675,7 @@ _assume_answers_with_coding_agent() {
   ')
   printf '%s\n' "$normalized_json" > "$answers_file"
 
-  applied=$(_apply_answers_from_json "$development_plan_file" "$answers_file")
+  applied=$(_apply_answers_from_json "$development_plan_file" "$answers_file" "1")
   if [[ "$applied" -lt "$unanswered_count" ]]; then
     _error "Coding agent answered only ${applied} of ${unanswered_count} unanswered assessment questions"
   fi
@@ -393,6 +727,7 @@ _append_followup_questions() {
   local response="$3"
   local existing_total="$4"
   local project_context_file="${5:-}"
+  local heading="${6:-Open Questions (Iteration ${iteration})}"
   local blocks
   local question_blocks_tsv
 
@@ -401,12 +736,12 @@ _append_followup_questions() {
   [[ -z "$blocks" ]] && return 1
 
   {
-    printf '\n## Open Questions (Iteration %s)\n\n' "$iteration"
+    printf '\n## %s\n\n' "$heading"
     printf '%s' "$blocks"
   } >> "$file"
 }
 
-# -- Development-plan writers --------------------------------------------------
+# ── Development-plan writers ──────────────────────────────────────────────────
 # These functions rewrite only the structured metadata/questions sections; raw
 # assessment analysis remains markdown so later prompts can preserve context.
 _read_assessment_state() {
@@ -414,34 +749,10 @@ _read_assessment_state() {
   local iteration status total answered
 
   if [[ -f "$file" ]]; then
-    iteration=$(awk '
-      /^- \*\*Iteration\*\*: [0-9][0-9]*\// {
-        line=$0
-        sub(/^- \*\*Iteration\*\*: /, "", line)
-        sub(/\/.*/, "", line)
-        print line
-        exit
-      }
-    ' "$file")
+    iteration=$(awk 'match($0, /^- \*\*Iteration\*\*: ([0-9][0-9]*)\//, m) { print m[1]; exit }' "$file")
     status=$(awk '/^- \*\*Status\*\*: / { sub(/^- \*\*Status\*\*: /, ""); print; exit }' "$file")
-    total=$(awk '
-      /^- \*\*Questions\*\*: [0-9][0-9]* total, [0-9][0-9]* answered$/ {
-        line=$0
-        sub(/^- \*\*Questions\*\*: /, "", line)
-        sub(/ total,.*/, "", line)
-        print line
-        exit
-      }
-    ' "$file")
-    answered=$(awk '
-      /^- \*\*Questions\*\*: [0-9][0-9]* total, [0-9][0-9]* answered$/ {
-        line=$0
-        sub(/^- \*\*Questions\*\*: [0-9][0-9]* total, /, "", line)
-        sub(/ answered$/, "", line)
-        print line
-        exit
-      }
-    ' "$file")
+    total=$(awk 'match($0, /^- \*\*Questions\*\*: ([0-9][0-9]*) total, ([0-9][0-9]*) answered$/, m) { print m[1]; exit }' "$file")
+    answered=$(awk 'match($0, /^- \*\*Questions\*\*: ([0-9][0-9]*) total, ([0-9][0-9]*) answered$/, m) { print m[2]; exit }' "$file")
   fi
 
   printf '%s\t%s\t%s\t%s\n' \
@@ -455,7 +766,7 @@ _write_initial_assessment() {
   local file="$1"
   local run_id="$2"
   local iteration="$3"
-  local max_iterations="$4"
+  local round_budget="$4"
   local response="$5"
   local project_context_file="${6:-}"
   local concept="${7:-}"
@@ -469,7 +780,11 @@ _write_initial_assessment() {
   question_blocks=$(_render_question_blocks_from_tsv "$question_blocks_tsv")
   new_questions=$(printf '%s\n' "$question_blocks_tsv" | grep -c . || true)
   determined_status="questions_generated"
-  [[ "$new_questions" -eq 0 ]] && determined_status="validated"
+  if _assessment_response_is_validated "$response"; then
+    determined_status="validated"
+  elif [[ "$new_questions" -eq 0 ]]; then
+    determined_status="assessment_needs_decision"
+  fi
   analysis_sections=$(_strip_clarifying_questions_section "$response")
 
   {
@@ -479,7 +794,7 @@ _write_initial_assessment() {
     if [[ -n "${concept//[[:space:]]/}" ]]; then
       printf -- '- **Requested Outcome**: %s\n' "$concept"
     fi
-    printf -- '- **Iteration**: %s/%s\n' "$iteration" "$max_iterations"
+    printf -- '- **Iteration**: %s/%s\n' "$iteration" "$round_budget"
     printf -- '- **Status**: %s\n' "$determined_status"
     printf -- '- **Questions**: %s total, 0 answered\n' "$new_questions"
     if [[ "$determined_status" == "validated" ]]; then
@@ -500,13 +815,13 @@ _write_initial_assessment() {
 _append_iteration_review() {
   local file="$1"
   local iteration="$2"
-  local max_iterations="$3"
+  local round_budget="$3"
   local status="$4"
   local new_answers_count="$5"
   local followup_questions="${6:-0}"
 
   {
-    printf '\n## Iteration Review (%s/%s)\n\n' "$iteration" "$max_iterations"
+    printf '\n## Iteration Review (%s/%s)\n\n' "$iteration" "$round_budget"
     printf '### Outcome\n'
     case "$status" in
       validated)
@@ -518,11 +833,14 @@ _append_iteration_review() {
           printf -- '- Added %s follow-up question(s) for the next iteration.\n' "$followup_questions"
         fi
         ;;
-      max_iteration_reached)
-        printf -- '- Maximum assessment iterations were reached. Use the current saved plan as the final downstream planning context.\n'
+      assessment_budget_reached)
+        printf -- '- Assessment reached the configured interview budget before validation. Do not continue to downstream planning until the saved questions are answered or the budget is raised.\n'
         if [[ "$followup_questions" -gt 0 ]]; then
-          printf -- '- No further follow-up questions were appended because the iteration limit was reached.\n'
+          printf -- '- Added the final material follow-up question(s) under the budget-reached section.\n'
         fi
+        ;;
+      assessment_needs_decision)
+        printf -- '- Assessment did not validate and did not return parseable follow-up questions. Treat this as a planning decision point, not a ready queue input.\n'
         ;;
       *)
         printf -- '- Assessment review completed.\n'

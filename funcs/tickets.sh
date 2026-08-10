@@ -102,6 +102,477 @@ _slices_normalize_json() {
   '
 }
 
+_slice_candidates_validate_json() {
+  local slices_json="$1"
+
+  printf '%s' "$slices_json" | jq -e '
+    def allowed_disciplines:
+      ["Research", "Cloud", "Architecture", "Database", "Core", "Backend", "Frontend", "DevOps", "Automation", "QA"];
+
+    type == "array" and
+    all(.[];
+      (keys | sort) == ["context", "discipline", "slice"] and
+      (.discipline | type) == "string" and
+      (.discipline as $discipline | ((allowed_disciplines | index($discipline)) != null)) and
+      (.slice | type) == "string" and
+      ((.slice | gsub("\\s"; "")) | length > 0) and
+      (.context | type) == "string" and
+      ((.context | gsub("\\s"; "")) | length > 0)
+    )
+  ' > /dev/null 2>&1
+}
+
+_slices_assign_ids() {
+  local slices_json="$1"
+
+  printf '%s' "$slices_json" | jq '
+    to_entries
+    | map({
+        discipline: .value.discipline,
+        slice: .value.slice,
+        context: .value.context,
+        slice_id: ("slice-" + ((.key + 1) | tostring)),
+        candidate_ordinal: .key,
+        slice_role: "implementation",
+        acceptance_for: [],
+        depends_on_slices: []
+      })
+  '
+}
+
+_slice_candidate_state_valid() {
+  local state_file="$1"
+  local state_slices_file=""
+  local state_flags_file=""
+  local status=0
+
+  [[ -f "$state_file" ]] || return 1
+  jq -e '
+    (keys | sort) == ["flags", "schema_version", "slices"]
+    and .schema_version == 1
+    and (.slices | type) == "array"
+    and (.flags | type) == "array"
+  ' "$state_file" > /dev/null 2>&1 || return 1
+
+  state_slices_file=$(mktemp) || return 1
+  state_flags_file=$(mktemp) || { rm -f "$state_slices_file"; return 1; }
+  jq '.slices' "$state_file" > "$state_slices_file" || { rm -f "$state_slices_file" "$state_flags_file"; return 1; }
+  jq '.flags' "$state_file" > "$state_flags_file" || { rm -f "$state_slices_file" "$state_flags_file"; return 1; }
+  _slice_candidates_validate_json "$(cat "$state_slices_file")" || { rm -f "$state_slices_file" "$state_flags_file"; return 1; }
+  [[ -z "$(_grouped_flags_contract_issues "$(cat "$state_flags_file")")" ]] || { rm -f "$state_slices_file" "$state_flags_file"; return 1; }
+  if ! jq -ne --slurpfile slices "$state_slices_file" --slurpfile flags "$state_flags_file" '
+    ([ $slices[0][] | [.discipline, .slice] ] | sort)
+    == ([ $flags[0][] | [.discipline, .slice] ] | sort)
+  ' > /dev/null 2>&1; then
+    status=1
+  fi
+  rm -f "$state_slices_file" "$state_flags_file"
+  return "$status"
+}
+
+_slice_candidate_bundle_valid() {
+  local run_dir="$1"
+  local state_file="${run_dir}/slice-candidate-state.json"
+  local candidates_file="${run_dir}/slice-candidates.json"
+  local flags_file="${run_dir}/slice-candidate-flags.json"
+  local state_slices=""
+  local state_flags=""
+
+  [[ -f "$candidates_file" && -f "$flags_file" ]] || return 1
+  _slice_candidate_state_valid "$state_file" || return 1
+  state_slices=$(jq -c '.slices' "$state_file") || return 1
+  state_flags=$(jq -c '.flags' "$state_file") || return 1
+  [[ "$(printf '%s' "$state_slices" | jq -S -c .)" == "$(jq -S -c . "$candidates_file" 2>/dev/null)" ]] || return 1
+  [[ "$(printf '%s' "$state_flags" | jq -S -c .)" == "$(jq -S -c . "$flags_file" 2>/dev/null)" ]] || return 1
+}
+
+_slices_dependency_safe_order() {
+  local slices_json="$1"
+  local ordered='[]'
+  local remaining="$slices_json"
+  local ready='[]'
+  local ready_ids='[]'
+  local completed_ids='[]'
+
+  SLICES_GRAPH_FAILURE_REASON=""
+  SLICES_GRAPH_BLOCKED_IDS='[]'
+
+  while [[ "$(printf '%s' "$remaining" | jq 'length')" -gt 0 ]]; do
+    ready=$(printf '%s' "$remaining" | jq -c --argjson completed "$completed_ids" '
+      [
+        .[] as $slice
+        | select(all($slice.depends_on_slices[]?; . as $dependency | ($completed | index($dependency)) != null))
+        | $slice
+      ]
+      | sort_by(.candidate_ordinal, .slice_id)
+    ')
+
+    if [[ "$(printf '%s' "$ready" | jq 'length')" -eq 0 ]]; then
+      SLICES_GRAPH_FAILURE_REASON="dependency_cycle"
+      SLICES_GRAPH_BLOCKED_IDS=$(printf '%s' "$remaining" | jq -c '[.[].slice_id]')
+      return 1
+    fi
+
+    ordered=$(_tickets_merge_arrays "$ordered" "$ready")
+    ready_ids=$(printf '%s' "$ready" | jq -c '[.[].slice_id]')
+    completed_ids=$(jq -nc --argjson completed "$completed_ids" --argjson ready "$ready_ids" '($completed + $ready) | unique')
+    remaining=$(printf '%s' "$remaining" | jq -c --argjson ready "$ready_ids" '[.[] as $slice | select(($ready | index($slice.slice_id)) == null) | $slice]')
+  done
+
+  printf '%s' "$ordered"
+}
+
+_slices_transitive_reduce() {
+  local slices_json="$1"
+
+  printf '%s' "$slices_json" | jq '
+    . as $slices
+    | def direct_dependencies($id):
+        [ $slices[] | select(.slice_id == $id) | .depends_on_slices[]? ];
+      def ancestors($id):
+        [ direct_dependencies($id)[] as $dependency
+          | $dependency, ancestors($dependency)[]
+        ] | unique;
+      map(
+        . as $slice
+        | .depends_on_slices = [
+            $slice.depends_on_slices[]? as $dependency
+            | select(
+                any(
+                  $slice.depends_on_slices[]?;
+                  . as $other | $other != $dependency and ((ancestors($other) | index($dependency)) != null)
+                )
+                | not
+              )
+            | $dependency
+          ]
+      )
+  '
+}
+
+_slices_graph_contract_issues() {
+  local slices_json="$1"
+  local base_slices_json="${2:-}"
+  local normalize_redundant="${3:-0}"
+  local issues=()
+  local ids_json='[]'
+  local invalid_refs='[]'
+  local ordered_tmp=""
+  local reduced_json=""
+  local sparse_acceptance_ids='[]'
+  local invalid_acceptance_targets='[]'
+  local invalid_implementation_dependencies='[]'
+  local linked_file=""
+  local base_file=""
+
+  if ! _tickets_validate_json "$slices_json" || [[ "$(printf '%s' "$slices_json" | jq -r 'type')" != "array" ]]; then
+    printf 'Linked slices were not a JSON array.\n'
+    return 0
+  fi
+
+  if ! printf '%s' "$slices_json" | jq -e '
+    all(.[];
+      (.slice_id | type) == "string" and (.slice_id | test("^slice-[1-9][0-9]*$")) and
+      (.candidate_ordinal | type) == "number" and (.candidate_ordinal >= 0) and (.candidate_ordinal == (.candidate_ordinal | floor)) and
+      (.slice_role as $role | (["implementation", "acceptance"] | index($role)) != null) and
+      (.acceptance_for | type) == "array" and all(.acceptance_for[]?; type == "string") and
+      (.depends_on_slices | type) == "array" and all(.depends_on_slices[]?; type == "string") and
+      ((.acceptance_for | unique | length) == (.acceptance_for | length)) and
+      ((.depends_on_slices | unique | length) == (.depends_on_slices | length)) and
+      (if .slice_role == "implementation" then (.acceptance_for | length) == 0 else (.acceptance_for | length) >= 2 end)
+    )
+    and (([.[].slice_id] | unique | length) == length)
+    and (([.[].candidate_ordinal] | unique | length) == length)
+  ' > /dev/null 2>&1; then
+    issues+=("Linked slices must have unique shell-assigned slice_id and candidate_ordinal values, valid roles, unique dependency arrays, and acceptance scopes of at least two slices.")
+  fi
+
+  if [[ -n "$base_slices_json" ]]; then
+    linked_file=$(mktemp)
+    base_file=$(mktemp)
+    printf '%s\n' "$slices_json" > "$linked_file"
+    printf '%s\n' "$base_slices_json" > "$base_file"
+    if ! jq -ne --slurpfile linked "$linked_file" --slurpfile base "$base_file" '
+      ($linked[0] | map(del(.slice_role, .acceptance_for, .depends_on_slices)) | sort_by(.slice_id))
+      == ($base[0] | map(del(.slice_role, .acceptance_for, .depends_on_slices)) | sort_by(.slice_id))
+    ' > /dev/null 2>&1; then
+      issues+=("The dependency linker changed slice identity, discipline, title, context, or candidate order.")
+    fi
+    rm -f "$linked_file" "$base_file"
+  fi
+
+  ids_json=$(printf '%s' "$slices_json" | jq -c '[.[].slice_id]')
+  invalid_refs=$(printf '%s' "$slices_json" | jq -c --argjson ids "$ids_json" '
+    [
+      .[] as $slice
+      | (($slice.depends_on_slices + $slice.acceptance_for)[]?) as $reference
+      | select($reference == $slice.slice_id or (($ids | index($reference)) == null))
+      | {slice_id: $slice.slice_id, reference: $reference}
+    ] | unique
+  ')
+  if [[ "$(printf '%s' "$invalid_refs" | jq 'length')" -gt 0 ]]; then
+    issues+=("Slice dependency or acceptance references must name another existing slice_id: $(printf '%s' "$invalid_refs" | jq -c .).")
+  fi
+
+  invalid_acceptance_targets=$(printf '%s' "$slices_json" | jq -c '
+    . as $slices
+    | [
+        .[]
+        | select(.slice_role == "acceptance") as $acceptance
+        | $acceptance.acceptance_for[]? as $target_id
+        | select(any($slices[]; .slice_id == $target_id and .slice_role == "implementation") | not)
+        | {slice_id:$acceptance.slice_id, acceptance_for:$target_id}
+      ]
+  ')
+  if [[ "$(printf '%s' "$invalid_acceptance_targets" | jq 'length')" -gt 0 ]]; then
+    issues+=("Acceptance slices may own proof only for implementation slices: $(printf '%s' "$invalid_acceptance_targets" | jq -c .).")
+  fi
+
+  invalid_implementation_dependencies=$(printf '%s' "$slices_json" | jq -c '
+    . as $slices
+    | [
+        .[]
+        | select(.slice_role == "implementation") as $implementation
+        | $implementation.depends_on_slices[]? as $dependency_id
+        | select(any($slices[]; .slice_id == $dependency_id and .slice_role == "acceptance"))
+        | {slice_id:$implementation.slice_id, depends_on:$dependency_id}
+      ]
+  ')
+  if [[ "$(printf '%s' "$invalid_implementation_dependencies" | jq 'length')" -gt 0 ]]; then
+    issues+=("Implementation slices cannot depend on acceptance slices: $(printf '%s' "$invalid_implementation_dependencies" | jq -c .).")
+  fi
+
+  if [[ "${#issues[@]}" -eq 0 ]]; then
+    ordered_tmp=$(mktemp)
+    if ! _slices_dependency_safe_order "$slices_json" > "$ordered_tmp"; then
+      issues+=("Linked slices contain a dependency cycle involving: $(printf '%s' "$SLICES_GRAPH_BLOCKED_IDS" | jq -c .).")
+    fi
+    rm -f "$ordered_tmp"
+  fi
+
+  if [[ "${#issues[@]}" -eq 0 && "$normalize_redundant" != "1" ]]; then
+    sparse_acceptance_ids=$(printf '%s' "$slices_json" | jq -c '
+      . as $slices
+      | def direct_dependencies($id):
+          [ $slices[] | select(.slice_id == $id and .slice_role == "implementation") | .depends_on_slices[]? as $dependency
+            | select(any($slices[]; .slice_id == $dependency and .slice_role == "implementation"))
+            | $dependency
+          ];
+        def ancestors($id):
+          [ direct_dependencies($id)[] as $dependency
+            | $dependency, ancestors($dependency)[]
+          ] | unique;
+        [
+          .[]
+          | select(.slice_role == "acceptance")
+          | . as $acceptance
+          | ([ $acceptance.acceptance_for[] as $candidate
+               | select(
+                   any($acceptance.acceptance_for[]; . as $other | $other != $candidate and ((ancestors($other) | index($candidate)) != null))
+                   | not
+                 )
+               | $candidate
+             ] | unique | sort) as $frontier
+          | select(($acceptance.depends_on_slices | unique | sort) != $frontier)
+          | $acceptance.slice_id
+        ]
+    ')
+    if [[ "$(printf '%s' "$sparse_acceptance_ids" | jq 'length')" -gt 0 ]]; then
+      issues+=("Acceptance slices must depend exactly on the maximal acceptance_for frontier under full implementation-DAG reachability: $(printf '%s' "$sparse_acceptance_ids" | jq -c .).")
+    fi
+  fi
+
+  if [[ "${#issues[@]}" -eq 0 && "$normalize_redundant" != "1" ]]; then
+    reduced_json=$(_slices_transitive_reduce "$slices_json")
+    if [[ "$(printf '%s' "$reduced_json" | jq -c .)" != "$(printf '%s' "$slices_json" | jq -c .)" ]]; then
+      issues+=("Linked implementation dependencies contain redundant transitive edges; return only direct prerequisite-frontier edges.")
+    fi
+  fi
+
+  [[ "${#issues[@]}" -eq 0 ]] || printf '%s\n' "${issues[@]}"
+}
+
+_slice_dependency_ticket_ids() {
+  local slice_json="$1"
+  local ticket_sources_json="$2"
+  local tickets_json="$3"
+  local sources_file=""
+  local tickets_file=""
+  local slice_file=""
+  local result=""
+
+  sources_file=$(mktemp) || return 1
+  tickets_file=$(mktemp) || { rm -f "$sources_file"; return 1; }
+  slice_file=$(mktemp) || { rm -f "$sources_file" "$tickets_file"; return 1; }
+  printf '%s\n' "$ticket_sources_json" > "$sources_file"
+  printf '%s\n' "$tickets_json" > "$tickets_file"
+  printf '%s\n' "$slice_json" > "$slice_file"
+
+  if ! result=$(jq -ne --slurpfile slice "$slice_file" --slurpfile sources "$sources_file" --slurpfile tickets "$tickets_file" '
+    [ $tickets[0][].id ] as $ticket_ids
+    | [
+        $slice[0].depends_on_slices[]? as $slice_id
+        | [ $sources[0][] as $source | select($source.slice_id == $slice_id and ($ticket_ids | index($source.id)) != null) | $source ] as $matches
+        | if ($matches | length) == 1 then $matches[0].id else error("unresolved slice dependency: " + $slice_id) end
+      ]
+  '); then
+    rm -f "$sources_file" "$tickets_file" "$slice_file"
+    return 1
+  fi
+
+  rm -f "$sources_file" "$tickets_file" "$slice_file"
+  printf '%s\n' "$result"
+}
+
+_ticket_apply_required_dependencies() {
+  local ticket_json="$1"
+  local dependencies_json="$2"
+  local gates_json=""
+  local retained_gates_json='[]'
+
+  gates_json=$(_ticket_dependency_gates_json "$ticket_json") || return 1
+  retained_gates_json=$(printf '%s' "$gates_json" | jq -c --argjson dependencies "$dependencies_json" '
+    ($dependencies | map(tostring)) as $allowed
+    | reduce .entries[] as $entry ([];
+        if (($allowed | index($entry.dependency_id)) != null)
+          and (any(.[]; .dependency_id == $entry.dependency_id) | not)
+        then . + [$entry] else . end
+      )
+  ') || return 1
+
+  printf '%s' "$ticket_json" | jq --argjson dependencies "$dependencies_json" --argjson gates "$retained_gates_json" '
+    .dependencies = $dependencies
+    | if (.description | type) == "string" then
+        .description = (
+          (.description | sub("(?s)\\r?\\n## Dependency Gates\\r?\\n.*$"; "") | sub("[\\r\\n]+$"; ""))
+          + if ($gates | length) == 0 then "" else
+              "\n\n## Dependency Gates\n\n"
+              + ($gates | map("- " + .dependency_id + ": " + .gate) | join("\n"))
+            end
+        )
+      else
+        .
+      end
+  '
+}
+
+_ticket_result_apply_required_dependencies() {
+  local result_json="$1"
+  local dependencies_json="$2"
+  local result_file="" ticket_file="" normalized_file=""
+  local normalized_ticket=""
+
+  result_file=$(mktemp) || return 1
+  ticket_file=$(mktemp) || { rm -f "$result_file"; return 1; }
+  normalized_file=$(mktemp) || { rm -f "$result_file" "$ticket_file"; return 1; }
+  printf '%s\n' "$result_json" > "$result_file"
+  jq -c '.ticket' "$result_file" > "$ticket_file" || {
+    rm -f "$result_file" "$ticket_file" "$normalized_file"
+    return 1
+  }
+  normalized_ticket=$(_ticket_apply_required_dependencies "$(cat "$ticket_file")" "$dependencies_json") || {
+    rm -f "$result_file" "$ticket_file" "$normalized_file"
+    return 1
+  }
+  printf '%s\n' "$normalized_ticket" > "$normalized_file"
+  jq -nc \
+    --slurpfile result "$result_file" \
+    --slurpfile ticket "$normalized_file" \
+    '$result[0] | .ticket = $ticket[0]'
+  local status=$?
+  rm -f "$result_file" "$ticket_file" "$normalized_file"
+  return "$status"
+}
+
+_slice_graph_preserves_candidate_flags() {
+  local manifest_file="$1"
+  local candidate_flags_file="$2"
+
+  jq -ne --slurpfile manifest "$manifest_file" --slurpfile candidates "$candidate_flags_file" '
+    all($candidates[0][]; . as $candidate
+      | [ $manifest[0].flags[]
+          | select(.discipline == $candidate.discipline and .slice == $candidate.slice)
+        ] as $matches
+      | ($matches | length) == 1
+        and all($candidate.flags[]; . as $flag | ($matches[0].flags | index($flag)) != null)
+    )
+  ' > /dev/null 2>&1
+}
+
+_slices_graph_artifacts_valid() {
+  local run_dir="$1"
+  local candidates_file="${run_dir}/slice-candidates.json"
+  local manifest_file="${run_dir}/slice-graph.json"
+  local slices_file="${run_dir}/slices.json"
+  local flags_file="${run_dir}/slice-flags.json"
+  local input_digest=""
+  local slices_json=""
+  local flags_json=""
+  local assigned_json=""
+
+  [[ -f "${run_dir}/slice-graph-execution-memory.md" && -f "$manifest_file" && -f "$slices_file" && -f "$flags_file" ]] || return 1
+  _slice_candidate_bundle_valid "$run_dir" || return 1
+  input_digest=$(_slices_graph_input_digest "$candidates_file" "${run_dir}/slice-candidate-flags.json" "$run_dir") || return 1
+  jq -e --arg digest "$input_digest" '
+    .schema_version == 2
+    and .status == "linked"
+    and .input_digest == $digest
+    and (.slices | type) == "array"
+    and (.flags | type) == "array"
+  ' "$manifest_file" > /dev/null 2>&1 || return 1
+  slices_json=$(jq -c '.slices' "$manifest_file")
+  flags_json=$(jq -c '.flags' "$manifest_file")
+  assigned_json=$(_slices_assign_ids "$(cat "$candidates_file")") || return 1
+  _slice_graph_preserves_candidate_flags "$manifest_file" "${run_dir}/slice-candidate-flags.json" || return 1
+  [[ "$(printf '%s' "$slices_json" | jq -S -c .)" == "$(jq -S -c . "$slices_file")" ]] || return 1
+  [[ "$(printf '%s' "$flags_json" | jq -S -c .)" == "$(jq -S -c . "$flags_file")" ]] || return 1
+  [[ -z "$(_slices_graph_contract_issues "$slices_json" "$assigned_json")" ]] || return 1
+  [[ -z "$(_grouped_flags_contract_issues "$flags_json")" ]]
+}
+
+_slices_graph_input_digest() {
+  local candidates_file="$1"
+  local candidate_flags_file="$2"
+  local run_dir="${3:-}"
+  local manifest=""
+  local digest=""
+  local semantic_file=""
+
+  [[ -f "$candidates_file" && -f "$candidate_flags_file" ]] || return 1
+  manifest=$(mktemp)
+  {
+    printf 'slice-dependency-contract\0v2\0'
+    printf 'slice-candidates.json\0'
+    cat "$candidates_file"
+    printf '\0slice-candidate-flags.json\0'
+    cat "$candidate_flags_file"
+    if [[ -n "$run_dir" ]]; then
+      for semantic_file in project_context.md development_plan.md delivery-target.json; do
+        [[ -f "${run_dir}/${semantic_file}" ]] || { rm -f "$manifest"; return 1; }
+        printf '\0%s\0' "$semantic_file"
+        if [[ "$semantic_file" == "delivery-target.json" ]]; then
+          jq -S 'del(.source.project_context_file, .source.development_plan_file)' "${run_dir}/${semantic_file}"
+        elif [[ "$semantic_file" == "development_plan.md" ]]; then
+          sed -E 's/^- \*\*Run ID\*\*: .*/- **Run ID**: <run>/' "${run_dir}/${semantic_file}"
+        else
+          cat "${run_dir}/${semantic_file}"
+        fi
+      done
+      printf '\0execution_memory.md\0'
+      if [[ -f "${run_dir}/slice-graph-execution-memory.md" ]]; then
+        cat "${run_dir}/slice-graph-execution-memory.md"
+      elif [[ -f "${run_dir}/execution_memory.md" ]]; then
+        cat "${run_dir}/execution_memory.md"
+      else
+        printf '# Execution Memory\n\nNo prior execution-memory artifact is available for this run.\n'
+      fi
+    fi
+  } > "$manifest"
+  digest=$(_run_retry_digest_file "$manifest") || { rm -f "$manifest"; return 1; }
+  rm -f "$manifest"
+  printf '%s\n' "$digest"
+}
+
 _tickets_merge_arrays() {
   local existing="$1"
   local incoming="$2"
@@ -447,6 +918,7 @@ _ticket_dependency_gates_json() {
   local gate=""
 
   description=$(printf '%s' "$ticket_json" | jq -r '.description // ""')
+  description="${description//$'\r'/}"
   section_body=$(_ticket_description_section_body "$description" "## Dependency Gates")
 
   if [[ -n "${section_body//[[:space:]]/}" ]]; then
@@ -455,6 +927,7 @@ _ticket_dependency_gates_json() {
   fi
 
   while IFS= read -r line; do
+    line="${line%$'\r'}"
     [[ -n "${line//[[:space:]]/}" ]] || continue
     if [[ "$line" =~ ^([^:]+):[[:space:]]*(implementation_complete|fully_complete)$ ]]; then
       dep_id="$(printf '%s' "${BASH_REMATCH[1]}" | sed 's/^[[:space:]]\+//; s/[[:space:]]\+$//')"
@@ -494,7 +967,7 @@ _ticket_dependency_gate_issues() {
   local duplicate_ids_json='[]'
   local issues=()
   local dependencies_json='[]'
-  local dep_id=""
+  local missing_gate_dependency_count=0
 
   gates_json=$(_ticket_dependency_gates_json "$ticket_json")
   invalid_lines_json=$(printf '%s' "$gates_json" | jq -c '.invalid_lines // []')
@@ -509,19 +982,77 @@ _ticket_dependency_gate_issues() {
     issues+=("Dependency Gates cannot repeat the same dependency id more than once.")
   fi
 
-  while IFS= read -r dep_id; do
-    [[ -n "$dep_id" ]] || continue
-    if [[ "$(printf '%s\n' "$dependencies_json" | jq --arg id "$dep_id" 'index($id) != null')" != 'true' ]]; then
-      issues+=("Dependency Gates can only reference ticket dependencies already listed on the ticket.")
-      break
-    fi
-  done < <(printf '%s\n' "$gates_json" | jq -r '.entries[]?.dependency_id')
+  missing_gate_dependency_count=$(jq -n \
+    --argjson gates "$gates_json" \
+    --argjson dependencies "$dependencies_json" '
+    [$gates.entries[]?.dependency_id as $id | select(($dependencies | index($id)) == null)] | length
+  ')
+  if [[ "$missing_gate_dependency_count" -gt 0 ]]; then
+    issues+=("Dependency Gates can only reference ticket dependencies already listed on the ticket.")
+  fi
 
   if [[ "${#issues[@]}" -eq 0 ]]; then
     return 0
   fi
 
   printf '%s\n' "${issues[@]}"
+}
+
+_ticket_prune_invalid_dependency_gate_lines() {
+  local description="$1"
+  local dependencies_json="$2"
+  local valid_ids=""
+
+  valid_ids=$(printf '%s\n' "$dependencies_json" | jq -r 'map(tostring) | join(" ")')
+  awk -v valid_ids="$valid_ids" '
+    BEGIN {
+      split(valid_ids, ids, " ")
+      for (idx in ids) {
+        if (ids[idx] != "") {
+          valid[ids[idx]] = 1
+        }
+      }
+    }
+    /^## / {
+      in_dependency_gates = ($0 == "## Dependency Gates")
+      print
+      next
+    }
+    in_dependency_gates && /^- / {
+      line = $0
+      sub(/^- */, "", line)
+      split(line, parts, ":")
+      dep_id = parts[1]
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", dep_id)
+      if (dep_id in valid) {
+        print
+      }
+      next
+    }
+    { print }
+  ' <<< "$description"
+}
+
+_tickets_prune_invalid_dependency_gates() {
+  local tickets_json="$1"
+  local patched_json_file=""
+  local ticket_json=""
+  local dependencies_json=""
+  local description=""
+  local pruned_description=""
+
+  patched_json_file=$(mktemp)
+  while IFS= read -r ticket_json; do
+    [[ -n "$ticket_json" ]] || continue
+    dependencies_json=$(printf '%s\n' "$ticket_json" | jq -c '.dependencies // []')
+    description=$(printf '%s\n' "$ticket_json" | jq -r '.description // ""')
+    pruned_description=$(_ticket_prune_invalid_dependency_gate_lines "$description" "$dependencies_json")
+    ticket_json=$(printf '%s\n' "$ticket_json" | jq --arg description "$pruned_description" '.description = $description')
+    printf '%s\n' "$ticket_json" >> "$patched_json_file"
+  done < <(printf '%s\n' "$tickets_json" | jq -c '.[]')
+
+  jq -s '.' "$patched_json_file"
+  rm -f "$patched_json_file"
 }
 
 _ticket_verification_contract_issues() {
@@ -824,7 +1355,7 @@ _single_ticket_contract_issues() {
 
   ticket_array_json=$(printf '%s' "$ticket_json" | jq -cs '.')
   contract_issues=$(_tickets_contract_issues "$ticket_array_json" "$discipline" "$expected_id")
-  quality_issues=$(_ticketer_description_quality_issues "$ticket_json")
+  quality_issues=$(_ticket_description_quality_issues "$ticket_json")
 
   if [[ -n "$contract_issues" && -n "$quality_issues" ]]; then
     printf '%s\n%s\n' "$contract_issues" "$quality_issues"
@@ -841,7 +1372,7 @@ _single_ticket_contract_issues() {
   fi
 }
 
-_ticketer_description_quality_issues() {
+_ticket_description_quality_issues() {
   local ticket_json="$1"
   local description=""
   local project_idx=""
@@ -935,9 +1466,9 @@ _ticketer_description_quality_issues() {
   )
 
   acceptance_bullets=$(printf '%s\n' "$acceptance_body" | awk '
-    /^[[:space:]]*[-*][[:space:]]+/ {
+    /^\s*[-*]\s+/ {
       line=$0
-      gsub(/^[[:space:]]*[-*][[:space:]]*/, "", line)
+      gsub(/^\s*[-*]\s*/, "", line)
       if (tolower(line) ~ /^(todo|tbd|details pending|placeholder|to be decided|to be determined|implement this ticket|implement as needed|improve as needed)$/) {
         next
       }
@@ -952,9 +1483,9 @@ _ticketer_description_quality_issues() {
     function is_placeholder(text) {
       return (tolower(text) ~ /^(todo|tbd|details pending|placeholder|to be decided|to be determined|implement this ticket|not available|n\/a|na)$/);
     }
-    /^[[:space:]]*[-*][[:space:]]+/ {
+    /^\s*[-*]\s+/ {
       line=$0
-      gsub(/^[[:space:]]*[-*][[:space:]]*/, "", line)
+      gsub(/^\s*[-*]\s*/, "", line)
       if (tolower(line) ~ /^not applicable for this ticket:/) {
         if (length(line) > 28) {
           found_not_applicable=1
@@ -1141,7 +1672,7 @@ _tickets_queue_contract_issues() {
 
   while IFS= read -r ticket_json; do
     [[ -n "$ticket_json" ]] || continue
-    quality_issues=$(_ticketer_description_quality_issues "$ticket_json")
+    quality_issues=$(_ticket_description_quality_issues "$ticket_json")
     if [[ -n "$quality_issues" ]]; then
       issues+=("Ticket #$(printf '%s' "$ticket_json" | jq -r '.id'): ${quality_issues#Ticket description quality issues: }")
     fi
@@ -1173,22 +1704,26 @@ _planning_flags_contract_issues() {
     [
       .[] |
       select(
-        (.kind | type) != "string" or
-        (.kind as $kind | (["missing_counterpart", "weak_ticket", "overlap", "scope_risk", "timing_risk"] | index($kind)) == null) or
-        (.summary | type) != "string" or
-        (.summary | length) == 0 or
-        (.details | type) != "string" or
-        (.details | length) == 0 or
-        ($require_slice == 1 and (
-          (has("slice") | not) or
-          (.slice | type) != "string" or
-          (.slice | gsub("\\s"; "") | length) == 0
-        )) or
-        (has("slice") and (
-          (.slice | type) != "string" or
-          (.slice | gsub("\\s"; "") | length) == 0
-        )) or
-        (has("ticket_ids") and ((.ticket_ids | type) != "array" or ([.ticket_ids[]? | select(type != "number")] | length) > 0))
+        if type != "object" then
+          true
+        else
+          (.kind | type) != "string" or
+          (.kind as $kind | (["missing_counterpart", "weak_ticket", "overlap", "scope_risk", "timing_risk"] | index($kind)) == null) or
+          (.summary | type) != "string" or
+          (.summary | length) == 0 or
+          (.details | type) != "string" or
+          (.details | length) == 0 or
+          ($require_slice == 1 and (
+            (has("slice") | not) or
+            (.slice | type) != "string" or
+            (.slice | gsub("\\s"; "") | length) == 0
+          )) or
+          (has("slice") and (
+            (.slice | type) != "string" or
+            (.slice | gsub("\\s"; "") | length) == 0
+          )) or
+          (has("ticket_ids") and ((.ticket_ids | type) != "array" or ([.ticket_ids[]? | select(type != "number")] | length) > 0))
+        end
       )
     ] | length
   ')
@@ -1236,6 +1771,8 @@ _slice_result_contract_issues() {
 
   if ! _slices_validate_json "$slices_json"; then
     issues+=("Slice response contained invalid slice objects.")
+  elif [[ "$(printf '%s' "$slices_json" | jq 'length')" -eq 0 ]]; then
+    issues+=("Slice response must include at least one ${discipline} slice.")
   elif ! printf '%s' "$slices_json" | jq -e --arg discipline "$discipline" 'all(.[]; .discipline == $discipline)' > /dev/null 2>&1; then
     issues+=("Every returned slice must stay in discipline ${discipline}.")
   fi
@@ -1247,7 +1784,7 @@ _slice_result_contract_issues() {
 
   unknown_slice_count=$(printf '%s' "$result_json" | jq '
     (.slices | map(.slice)) as $slice_names
-    | [.flags[] | select((.slice as $slice | ($slice_names | index($slice))) == null)] | length
+    | [.flags[] | select(type == "object") | select((.slice as $slice | ($slice_names | index($slice))) == null)] | length
   ')
   if [[ "$unknown_slice_count" -gt 0 ]]; then
     issues+=("Every slice flag must reference one of the returned slice names.")
@@ -1260,12 +1797,14 @@ _slice_result_contract_issues() {
   printf '%s\n' "${issues[@]}"
 }
 
-_ticketer_result_contract_issues() {
+_ticket_result_contract_issues() {
   local result_json="$1"
   local discipline="$2"
   local expected_id="$3"
+  local existing_ticket_ids_json="${4:-[]}"
   local issues=()
-  local ticket_json flags_json ticket_issues flag_issues
+  local ticket_json flags_json ticket_issues flag_issues invalid_overlap_ticket_ids
+  local overlap_flags_file="" overlap_ids_file=""
 
   if ! _tickets_validate_json "$result_json"; then
     printf 'Returned content was not valid JSON.\n'
@@ -1281,7 +1820,7 @@ _ticketer_result_contract_issues() {
     (.ticket | type == "object")
     and (.flags | type == "array")
   ' > /dev/null 2>&1; then
-    printf 'Ticketer response must include ticket and flags fields.\n'
+    printf 'Ticket response must include ticket and flags fields.\n'
     return 0
   fi
 
@@ -1296,6 +1835,30 @@ _ticketer_result_contract_issues() {
   flag_issues=$(_ticket_flags_contract_issues "$flags_json")
   if [[ -n "$flag_issues" ]]; then
     issues+=("$flag_issues")
+  fi
+
+  overlap_flags_file=$(mktemp) || return 1
+  overlap_ids_file=$(mktemp) || { rm -f "$overlap_flags_file"; return 1; }
+  printf '%s\n' "$flags_json" > "$overlap_flags_file"
+  printf '%s\n' "$existing_ticket_ids_json" > "$overlap_ids_file"
+  invalid_overlap_ticket_ids=$(jq -nc \
+    --slurpfile flags "$overlap_flags_file" \
+    --slurpfile existing_ids "$overlap_ids_file" '
+    [
+      $flags[0][]
+      | select(type == "object")
+      | select(.kind == "overlap")
+      | .ticket_ids as $ticket_ids
+      | select(($ticket_ids | type) == "array")
+      | $ticket_ids[] as $ticket_id
+      | select(($existing_ids[0] | index($ticket_id)) == null)
+      | $ticket_id
+    ]
+    | unique
+  ')
+  rm -f "$overlap_flags_file" "$overlap_ids_file"
+  if [[ "$(printf '%s' "$invalid_overlap_ticket_ids" | jq 'length')" -gt 0 ]]; then
+    issues+=("Overlap flag ticket_ids must reference existing earlier tickets; invalid IDs: $(printf '%s' "$invalid_overlap_ticket_ids" | jq -r 'map(tostring) | join(", ")').")
   fi
 
   if [[ "${#issues[@]}" -eq 0 ]]; then
@@ -1366,9 +1929,12 @@ _grouped_flags_template_from_slices() {
 _grouped_flags_merge() {
   local base_groups="$1"
   local incoming_groups="$2"
+  local incoming_file=""
 
-  printf '%s' "$base_groups" | jq --argjson incoming "$incoming_groups" '
-    reduce $incoming[]? as $extra (
+  incoming_file=$(mktemp) || return 1
+  printf '%s\n' "$incoming_groups" > "$incoming_file"
+  printf '%s' "$base_groups" | jq --slurpfile incoming "$incoming_file" '
+    reduce $incoming[0][]? as $extra (
       .;
       if any(.[]; .discipline == $extra.discipline and .slice == $extra.slice) then
         map(
@@ -1395,14 +1961,20 @@ _grouped_flags_merge() {
       )
     )
   '
+  local status=$?
+  rm -f "$incoming_file"
+  return "$status"
 }
 
 _slice_flag_groups_from_result() {
   local discipline="$1"
   local slices_json="$2"
   local flags_json="$3"
+  local flags_file=""
 
-  printf '%s' "$slices_json" | jq --arg discipline "$discipline" --argjson flags "$flags_json" '
+  flags_file=$(mktemp) || return 1
+  printf '%s\n' "$flags_json" > "$flags_file"
+  printf '%s' "$slices_json" | jq --arg discipline "$discipline" --slurpfile flags "$flags_file" '
     [
       .[]
       | .slice as $slice_name
@@ -1410,34 +1982,81 @@ _slice_flag_groups_from_result() {
           discipline: $discipline,
           slice: $slice_name,
           flags: [
-            $flags[]
+            $flags[0][]
             | select(.slice == $slice_name)
             | del(.slice)
           ]
-        }
+      }
     ]
   '
+  local status=$?
+  rm -f "$flags_file"
+  return "$status"
+}
+
+_slice_link_flag_groups_from_result() {
+  local slices_json="$1"
+  local flags_json="$2"
+  local flags_file=""
+
+  flags_file=$(mktemp) || return 1
+  printf '%s\n' "$flags_json" > "$flags_file"
+  printf '%s' "$slices_json" | jq --slurpfile flags "$flags_file" '
+    [
+      .[]
+      | . as $slice
+      | {
+          discipline: $slice.discipline,
+          slice: $slice.slice,
+          flags: [
+            $flags[0][]
+            | select(.slice == $slice.slice)
+            | del(.slice)
+          ]
+      }
+    ]
+  '
+  local status=$?
+  rm -f "$flags_file"
+  return "$status"
 }
 
 _slice_flag_groups_for_json() {
   local slices_json="$1"
   printf '%s' "$slices_json" | jq '
+    def owned_scope_text($text):
+      [
+        ($text | ascii_downcase)
+        | splits("[\\n.;,]+|\\b(and|but|however|while|although|whereas)\\b")
+        | gsub("^\\s+|\\s+$"; "")
+        | gsub("^[-*]\\s+"; "")
+        | select(length > 0)
+        | select(
+            test("\\b(do not|does not|must not|should not|cannot|can.?t|never|not responsible for|without|avoid(s|ed|ing)?|exclude(s|d|ing)?|out of scope|outside (this|the) ticket|free of)\\b|^no\\b|\\b(has|have|with|requires?|[a-z]+s?) no\\b")
+            | not
+          )
+      ]
+      | join("\\n");
+
     def slice_text($item):
       (($item.slice // "") | ascii_downcase);
 
-    def scope_text($item):
+    def raw_scope_text($item):
       ((($item.slice // "") + "\n" + ($item.context // "")) | ascii_downcase);
+
+    def scope_text($item):
+      (raw_scope_text($item) | owned_scope_text(.));
 
     def workflow_markers($item):
       [
-        if (slice_text($item) | test("bootstrap|foundation|shell|app shell|runtime")) then "bootstrap" else empty end,
-        if (slice_text($item) | test("open|load|import|ingest|capture|collect|select|upload|input|intake")) then "input" else empty end,
-        if (slice_text($item) | test("search|filter|sort|browse|list|discover|lookup|query")) then "discovery" else empty end,
-        if (slice_text($item) | test("view|display|visual|dashboard|report|chart|table|screen|page")) then "display" else empty end,
-        if (slice_text($item) | test("create|edit|update|modify|configure|manage|compose|author|approve|workflow")) then "mutation" else empty end,
-        if (slice_text($item) | test("run|execute|process|calculate|transform|sync|integrat|generate|orchestrat|pipeline|job|worker")) then "processing" else empty end,
-        if (slice_text($item) | test("review|test|verify|validate|audit|inspect|simulate")) then "validation" else empty end,
-        if (slice_text($item) | test("save|publish|deploy|release|deliver|archive|download|output")) then "delivery" else empty end
+        if (scope_text($item) | test("bootstrap|foundation|shell|app shell|runtime")) then "bootstrap" else empty end,
+        if (scope_text($item) | test("open|load|import|ingest|capture|collect|select|upload|input|intake")) then "input" else empty end,
+        if (scope_text($item) | test("search|filter|sort|browse|list|discover|lookup|query")) then "discovery" else empty end,
+        if (scope_text($item) | test("view|display|visual|dashboard|report|chart|table|screen|page")) then "display" else empty end,
+        if (scope_text($item) | test("create|edit|update|modify|configure|manage|compose|author|approve|workflow|controls?")) then "mutation" else empty end,
+        if (scope_text($item) | test("run|execute|process|calculate|transform|sync|integrat|generate|orchestrat|pipeline|job|worker|preview|playback|trigger")) then "processing" else empty end,
+        if (scope_text($item) | test("review|test|verify|validate|audit|inspect|simulate")) then "validation" else empty end,
+        if (scope_text($item) | test("save|publish|deploy|release|deliver|archive|download|output|export")) then "delivery" else empty end
       ] | unique;
 
     def has_ui_surface_terms($item):
@@ -1446,28 +2065,28 @@ _slice_flag_groups_for_json() {
         | test("(\\bui\\b|\\bwindow\\b|\\bdialog\\b|\\bscreen\\b|\\beditor\\b|user-visible|user-facing|visual surface|\\bpanel\\b|\\btoolbar\\b|\\bmenu\\b|\\bform\\b|\\bbutton\\b|controls?|dashboard|page|view|drag-and-drop)")
       );
 
-    def has_runtime_wiring_terms($item):
+    def has_owned_runtime_integration($item):
       (
         scope_text($item)
-        | test("(controller|runtime|service|adapter|integration|backend|api|store|domain|process|job|worker|queue|orchestrat|synchron|persist|database|data flow|external command|subprocess|child process|command|pipeline|render path|export action|backing implementation|trigger)")
+        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|trigger|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|trigger|own))")
       );
 
     def has_ui_runtime_mix($item):
-      (has_ui_surface_terms($item) and has_runtime_wiring_terms($item));
+      (has_ui_surface_terms($item) and has_owned_runtime_integration($item));
 
     def has_async_or_status($item):
-      (scope_text($item) | test("(async|progress|retry|cancel|status)"));
+      (
+        scope_text($item)
+        | test("(\\basync|background (job|worker|process|task)|progress (updates?|reporting|tracking|state)|retr(y|ies|ying)|cancel(l?ation|able)?|live status( updates?| messages?)?|status updates?)")
+      );
 
     [
       .[]
       | . as $item
       | (workflow_markers($item)) as $markers
       | select(
-          (
-            ((slice_text($item) | test("combines|both|multiple|shared|same screen|same view|end-to-end")) and (($markers | length) >= 2))
-            or has_ui_runtime_mix($item)
-            or has_async_or_status($item)
-          )
+          ((raw_scope_text($item) | test("combines|both|multiple|shared|same screen|same view|end-to-end|\\band\\b")))
+          and (($markers | length) >= 2)
         )
       | {
           discipline: $item.discipline,
@@ -1508,20 +2127,31 @@ _ticket_timing_risk_flags_json() {
   local ticket_json="$1"
 
   printf '%s' "$ticket_json" | jq '
+    def owned_scope_text($text):
+      [
+        ($text | ascii_downcase)
+        | splits("[\\n.;,]+|\\b(and|but|however|while|although|whereas)\\b")
+        | gsub("^\\s+|\\s+$"; "")
+        | gsub("^[-*]\\s+"; "")
+        | select(length > 0)
+        | select(
+            test("\\b(do not|does not|must not|should not|cannot|can.?t|never|not responsible for|without|avoid(s|ed|ing)?|exclude(s|d|ing)?|out of scope|outside (this|the) ticket|free of)\\b|^no\\b|\\b(has|have|with|requires?|[a-z]+s?) no\\b")
+            | not
+          )
+      ]
+      | join("\\n");
+
     def scope_text:
       (
-        (.title // "")
+        (if ((.title // null) | type) == "string" then .title else "" end)
         + "\n"
         + (
-          try ((.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
-          catch ""
+          (
+            try ((.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
+            catch ""
+          ) // ""
         )
-        + "\n"
-        + (
-          try ((.description // "") | capture("(?s)## Acceptance Criteria\\n(?<body>.*?)(\\n## |$)").body)
-          catch ""
-        )
-      ) | ascii_downcase;
+      ) | owned_scope_text(.);
 
     def has_ui_surface_terms:
       (
@@ -1529,51 +2159,43 @@ _ticket_timing_risk_flags_json() {
         | test("(\\bui\\b|\\bwindow\\b|\\bdialog\\b|\\bscreen\\b|\\beditor\\b|user-visible|user-facing|visual surface|\\bpanel\\b|\\btoolbar\\b|\\bmenu\\b|\\bform\\b|\\bbutton\\b|controls?|dashboard|page|view|drag-and-drop)")
       );
 
-    def has_runtime_wiring_terms:
+    def has_owned_runtime_integration:
       (
         scope_text
-        | test("(controller|runtime|service|adapter|integration|backend|api|store|domain|process|job|worker|queue|orchestrat|synchron|persist|database|data flow|external command|subprocess|child process|command)")
+        | test("((wire|connect|integrat|bind|route|hand off|invoke|call|drive|trigger|back(ed)? by|own)[^\\n.]{0,100}(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)|(controller|service|adapter|backend|api|store|domain|queue|orchestrat|backing implementation|preview behavior|export pipeline|render (path|pipeline)|external (command|process)|external [a-z0-9_-]+ process|subprocess|child process)[^\\n.]{0,100}(wire|connect|integrat|bind|route|invoke|drive|trigger|own))")
       );
 
     def has_ui_runtime_mix:
-      (has_ui_surface_terms and has_runtime_wiring_terms);
+      (has_ui_surface_terms and has_owned_runtime_integration);
 
     def has_async_or_status:
-      (scope_text | test("(async|progress|retry|cancel|status|feedback|success or failure)"));
+      (
+        scope_text
+        | test("(\\basync|background (job|worker|process|task)|progress (updates?|reporting|tracking|state)|retr(y|ies|ying)|cancel(l?ation|able)?|live status( updates?| messages?)?|status updates?)")
+      );
 
     def has_external_process_and_tests:
-      ((scope_text | test("(subprocess|external process|child process|external command|process)"))
-      and (scope_text | test("(tests?|verification|smoke|pytest|unittest|local verification)")));
+      (
+        (scope_text | test("((orchestrat|spawn|launch|manage|supervise|stream|communicat)[^\\n.]{0,80}(subprocess|external process|external [a-z0-9_-]+ process|child process|external command)|(subprocess|external process|external [a-z0-9_-]+ process|child process|external command)[^\\n.]{0,80}(orchestrat|spawn|launch|manage|supervise|stream|communicat))"))
+        and (scope_text | test("(test harness|verification harness|integration tests?|end-to-end tests?|smoke harness|test fixture)"))
+      );
 
-    [
-      if has_ui_runtime_mix then
+    ([
+      if has_ui_runtime_mix then "user-facing UI plus explicit runtime integration" else empty end,
+      if has_async_or_status then "explicit asynchronous lifecycle handling" else empty end,
+      if has_external_process_and_tests then "external-process orchestration plus its verification harness" else empty end
+    ] | unique) as $reasons
+    | if ($reasons | length) > 0 then
+        [
         {
           kind: "timing_risk",
-          summary: "Ticket mixes UI with controller or runtime wiring",
-          details: "Bias this ticket one size tier upward or split it more narrowly because it combines user-visible UI work with controller or runtime integration."
+          summary: "Ticket owns execution-heavy integration or lifecycle work",
+          details: ("Owned timing complexity: " + ($reasons | join("; ")) + ". Consider one size tier upward or split the owned scope more narrowly.")
         }
+        ]
       else
-        empty
-      end,
-      if has_async_or_status then
-        {
-          kind: "timing_risk",
-          summary: "Ticket includes async progress or status handling",
-          details: "Bias this ticket one size tier upward because async progress, retry, cancel, or status behavior usually takes longer than simple UI follow-through."
-        }
-      else
-        empty
-      end,
-      if has_external_process_and_tests then
-        {
-          kind: "timing_risk",
-          summary: "Ticket combines external-process orchestration with verification",
-          details: "Bias this ticket one size tier upward because external-process orchestration plus verification or tests tends to run longer than a simple implementation slice."
-        }
-      else
-        empty
+        []
       end
-    ] | unique_by(.summary + "|" + .details)
   '
 }
 
@@ -1620,7 +2242,7 @@ _render_grouped_flag_section() {
   fi
 }
 
-_render_ticketer_grouped_flags_markdown() {
+_render_ticket_grouped_flags_markdown() {
   local groups_json="$1"
   local output_file="$2"
   local flat_entries_json
@@ -1630,13 +2252,13 @@ _render_ticketer_grouped_flags_markdown() {
   flag_count=$(printf '%s' "$flat_entries_json" | jq 'length')
 
   {
-    printf '# Ticketer Flags\n\n'
+    printf '# Ticket Flags\n\n'
 
     printf '## Coverage Warnings\n\n'
     if [[ "$flag_count" -gt 0 ]]; then
-      printf -- '- Ticketer raised %s internal concern(s) while generating tickets.\n\n' "$flag_count"
+      printf -- '- Ticket raised %s internal concern(s) while generating tickets.\n\n' "$flag_count"
     else
-      printf -- '- Ticketer found no internal concerns while generating tickets.\n\n'
+      printf -- '- Ticket found no internal concerns while generating tickets.\n\n'
     fi
 
     printf '## Missing Counterparts\n\n'

@@ -53,56 +53,59 @@ teardown() {
 @test "init creates project structure and syncs config defaults" {
   touch .gitignore
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" init
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" init
   [ "$status" -eq 0 ]
 
-  [[ -d ".lumberhack" ]]
-  [[ -d ".lumberhack/runs" ]]
-  [[ -f ".lumberhack/config.env" ]]
-  grep -q '^PIPELINE_TIMEOUT_SCAN=' .lumberhack/config.env
-  grep -q '^PIPELINE_TIMEOUT_GENERAL=' .lumberhack/config.env
-  grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' .lumberhack/config.env
-  grep -q '^ADAPTER=$' .lumberhack/config.env
-  grep -q '^CODING_AGENT=$' .lumberhack/config.env
-  [[ "$(grep -n '^ADAPTER=' .lumberhack/config.env | cut -d: -f1)" -lt "$(grep -n '^TIMEOUT_XS=' .lumberhack/config.env | cut -d: -f1)" ]]
-  grep -qF '.lumberhack/config.env' .gitignore
+  [[ -d ".lumber-hack" ]]
+  [[ -d ".lumber-hack/runs" ]]
+  [[ -f ".lumber-hack/config.env" ]]
+  grep -q '^LUMBERHACK_ASSESS_MAX_ROUNDS=' .lumber-hack/config.env
+  grep -q '^PIPELINE_TIMEOUT_SCAN=' .lumber-hack/config.env
+  grep -q '^PIPELINE_TIMEOUT_GENERAL=' .lumber-hack/config.env
+  grep -q '^PIPELINE_WRAPUP_TIMEOUT_SECONDS=' .lumber-hack/config.env
+  grep -q '^ADAPTER=$' .lumber-hack/config.env
+  grep -q '^CODING_AGENT=$' .lumber-hack/config.env
+  grep -q '^VERBOSE_OUTPUT=false$' .lumber-hack/config.env
+  grep -qF '.lumber-hack/config.env' .gitignore
 }
 
 @test "init honors quiet mode via dispatcher" {
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" --quiet init
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" --quiet init
   [ "$status" -eq 0 ]
-  [[ "$output" != *"lumberhack — init"* ]]
+  [[ "$output" != *"lumber-hack — init"* ]]
 }
 
-@test "init --help is rejected" {
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" init --help
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for init: --help"* ]]
+@test "init --help prints usage without creating project state" {
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" init --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage:"* ]]
+  [[ "$output" == *"lumberhack init"* ]]
+  [[ "$output" == *"Aliases: plant, boot"* ]]
+  [[ ! -d ".lumber-hack" ]]
 }
 
 @test "init rejects json mode" {
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" init --json
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" init --json
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for init: --json"* ]]
-  [[ ! -d ".lumberhack" ]]
+  [[ "$output" == *'Error: unknown option "--json".'* ]]
+  [[ ! -d ".lumber-hack" ]]
 
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" init -j
+  run bash "$LUMBERHACK_DIR/lumber-hack.sh" init -j
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Error: unknown option for init: -j"* ]]
-  [[ ! -d ".lumberhack" ]]
+  [[ "$output" == *'Error: unknown option "-j".'* ]]
+  [[ ! -d ".lumber-hack" ]]
 }
 
 @test "init reruns existing projects through update without overwriting config or runs" {
   git_log="$TEST_ROOT/git.log"
   git_rev_parse_count="$TEST_ROOT/git-rev-parse-count"
 
-  mkdir -p .lumberhack/runs/007 "$TEST_ROOT/home/.lumberhack/.git"
-  cat > .lumberhack/config.env <<'EOF'
+  mkdir -p .lumber-hack/runs/007 "$TEST_ROOT/home/lumber-hack/.git"
+  cat > .lumber-hack/config.env <<'EOF'
 ADAPTER="test_ticket_manager"
-CODING_AGENT="codex"
 EOF
-  printf '.lumberhack/config.env\n' > .gitignore
-  printf 'keep me\n' > .lumberhack/runs/007/marker.txt
+  printf '.lumber-hack/config.env\n' > .gitignore
+  printf 'keep me\n' > .lumber-hack/runs/007/marker.txt
 
   run env \
     PATH="$MOCK_BIN_DIR:$PATH" \
@@ -112,16 +115,16 @@ EOF
     bash "$LUMBERHACK_DIR/init.sh"
 
   [ "$status" -eq 0 ]
-  grep -q '^ADAPTER="test_ticket_manager"$' .lumberhack/config.env
-  grep -q '^CODING_AGENT="codex"$' .lumberhack/config.env
-  [[ "$(grep -c '^\.lumberhack/config\.env$' .gitignore)" == "1" ]]
-  [[ -f ".lumberhack/runs/007/marker.txt" ]]
+  grep -q '^ADAPTER="test_ticket_manager"$' .lumber-hack/config.env
+  grep -q '^CODING_AGENT=$' .lumber-hack/config.env
+  [[ "$(grep -c '^\.lumber-hack/config\.env$' .gitignore)" == "1" ]]
+  [[ -f ".lumber-hack/runs/007/marker.txt" ]]
   grep -q 'pull --ff-only$' "$git_log"
   [[ "$(cat "$git_rev_parse_count")" == "2" ]]
 }
 
 @test "interactive adapter configuration writes ticket-manager and available coding-agent selections" {
-  fake_lh="$TEST_ROOT/fake-lumberhack"
+  fake_lh="$TEST_ROOT/fake-lumber-hack"
   mkdir -p \
     "$fake_lh/adapters/ticket_managers/atoshell" \
     "$fake_lh/adapters/ticket_managers/z-other" \

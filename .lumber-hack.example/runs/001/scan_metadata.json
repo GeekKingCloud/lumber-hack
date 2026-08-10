@@ -1,0 +1,24 @@
+{
+  "classification": "greenfield",
+  "evidence": [
+    "The repository contains product notes and setup stubs, but no committed application runtime yet.",
+    "Treat desktop bootstrap, media integration, timeline editing, preview playback, and export as first-class MVP work."
+  ],
+  "key_files": [
+    "README.md",
+    "notes/vision.md",
+    ".lumber-hack/config.env"
+  ],
+  "missing_foundations": [
+    "No desktop runtime has been chosen or wired for a Windows executable MVP.",
+    "No renderer bootstrap exists yet for the editing UI.",
+    "No file-open or drag-and-drop flow exists for local video import.",
+    "No FFmpeg integration boundary exists yet for probing tracks, extracting waveform data, previewing edits, or exporting a final file.",
+    "No local playback pipeline exists for synchronized video preview plus track-level audio gain changes.",
+    "No export/render path exists for applying edited gain envelopes back into a saved output video.",
+    "No project/session model exists yet for representing imported tracks, pinned control points, and segment-level gain adjustments.",
+    "No timeline or waveform representation exists yet for displaying and editing track changes over time."
+  ],
+  "constraints": [],
+  "verification_commands": []
+}

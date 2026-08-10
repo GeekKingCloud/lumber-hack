@@ -1,0 +1,14 @@
+[
+  {
+    "discipline": "QA",
+    "slice": "Browser Acceptance",
+    "flags": [
+      {
+        "kind": "overlap",
+        "summary": "Tickets 1, 2, and 4 repeat the same browser proof",
+        "details": "Ticket 4 repeats the responsive layout proof owned by ticket 1 and the pointer and keyboard proof owned by ticket 2 without adding another runtime, proof layer, changed behavior, or integration boundary. Ticket 3 is not part of this overlap because it owns real-device proof.",
+        "ticket_ids": [1, 2]
+      }
+    ]
+  }
+]

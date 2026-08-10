@@ -1,10 +1,13 @@
 # Agents
-.codex
+.agents/
+.codex/
 CLAUDE.md
 .claude/
+.grok/
+.opencode/
 
 # Tools
-.lumberhack/
+.lumber-hack/
 .atoshell/
-.reef/
-tests/fixtures/.tmp/
+.g8ldfish/
+tests/bats/

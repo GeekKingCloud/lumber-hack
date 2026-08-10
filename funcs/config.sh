@@ -1,34 +1,62 @@
 #!/usr/bin/env bash
-# config.sh — config loading and mutation helpers for lumberhack
+# config.sh — config loading and mutation helpers for lumber-hack
 
 if [[ -n "${_CONFIG_SH_LOADED:-}" ]]; then
   return 0
 fi
-_CONFIG_SH_LOADED=1
 
 _config_vars_file() {
   printf '%s/config_vars.sh' "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 }
 
+_config_path_is_link() {
+  [[ -L "$1" ]] || readlink "$1" >/dev/null 2>&1
+}
+
+_config_require_regular_file() {
+  [[ -f "$1" ]] && ! _config_path_is_link "$1"
+}
+
 # shellcheck source=funcs/config_vars.sh
-source "$(_config_vars_file)"
+config_vars_file="$(_config_vars_file)"
+if ! _config_require_regular_file "$config_vars_file"; then
+  printf 'Error: config defaults must be a regular non-link file: %s\n' "$config_vars_file" >&2
+  return 1
+fi
+source "$config_vars_file"
+unset config_vars_file
+_CONFIG_SH_LOADED=1
 
 _load_config() {
-  local project_root="$1"
-  LH_DIR="$project_root/.lumberhack"
+  local project_root="$1" config_vars_file=""
+  LH_DIR="$project_root/.lumber-hack"
   CONFIG_FILE="$LH_DIR/config.env"
   RUNS_DIR="$LH_DIR/runs"
 
   # Load canonical defaults first, then parse project config as inert key/value data.
   # shellcheck source=funcs/config_vars.sh
-  source "$(_config_vars_file)"
-  [[ -f "$CONFIG_FILE" ]] && _load_config_file "$CONFIG_FILE"
+  config_vars_file="$(_config_vars_file)"
+  _config_require_regular_file "$config_vars_file" || {
+    printf 'Error: config defaults must be a regular non-link file: %s\n' "$config_vars_file" >&2
+    return 1
+  }
+  source "$config_vars_file"
+  if [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" ]]; then
+    _config_require_regular_file "$CONFIG_FILE" || {
+      printf 'Error: project config must be a regular non-link file: %s\n' "$CONFIG_FILE" >&2
+      return 1
+    }
+    _load_config_file "$CONFIG_FILE"
+  fi
 
   return 0
 }
 
 _config_defaults() {
-  cat "$(_config_vars_file)"
+  local file
+  file="$(_config_vars_file)"
+  _config_require_regular_file "$file" || return 1
+  cat "$file"
 }
 
 _config_trim_into() {
@@ -109,9 +137,27 @@ _config_parse_value_into() {
   printf -v "$__var_name" '%s' "$rhs"
 }
 
+_config_known_keys_from_defaults() {
+  local line key known_keys=""
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^([A-Z0-9_]+)= ]] || continue
+    key="${BASH_REMATCH[1]}"
+    known_keys+=" $key "
+  done < <(_config_defaults)
+
+  printf '%s\n' "$known_keys"
+}
+
 _load_config_file() {
   local file="$1" line trimmed key rhs value known_keys="" default_line default_key
-  [[ -f "$file" ]] || return 0
+  if [[ ! -e "$file" && ! -L "$file" ]]; then
+    return 0
+  fi
+  _config_require_regular_file "$file" || {
+    printf 'Error: config must be a regular non-link file: %s\n' "$file" >&2
+    return 1
+  }
 
   while IFS= read -r default_line || [[ -n "$default_line" ]]; do
     [[ "$default_line" =~ ^([A-Z0-9_]+)= ]] || continue
@@ -134,14 +180,31 @@ _load_config_file() {
 
 _config_adapter_names() {
   local root="$1"
-  local runner_file="" adapter_dir="" names=()
+  local adapters_root="$LUMBERHACK_DIR/adapters" lumber_real="" root_real=""
+  local runner_file="" adapter_dir="" adapter_real="" adapter_name="" names=()
 
   [[ -d "$root" ]] || return 0
-  while IFS= read -r runner_file; do
-    [[ -n "$runner_file" ]] || continue
-    adapter_dir="$(dirname "$runner_file")"
-    names+=("$(basename "$adapter_dir")")
-  done < <(find "$root" -mindepth 2 -maxdepth 2 -type f -name adapter.sh 2>/dev/null | sort)
+  [[ "$root" == "$adapters_root/ticket_managers" || "$root" == "$adapters_root/coding_agents" ]] || return 1
+  [[ -d "$adapters_root" ]] || return 1
+  ! _config_path_is_link "$adapters_root" || return 1
+  ! _config_path_is_link "$root" || return 1
+  lumber_real="$(cd -P -- "$LUMBERHACK_DIR" 2>/dev/null && pwd -P)" || return 1
+  root_real="$(cd -P -- "$root" 2>/dev/null && pwd -P)" || return 1
+  case "$root" in
+    "$adapters_root/ticket_managers") [[ "$root_real" == "$lumber_real/adapters/ticket_managers" ]] || return 1 ;;
+    "$adapters_root/coding_agents") [[ "$root_real" == "$lumber_real/adapters/coding_agents" ]] || return 1 ;;
+  esac
+  while IFS= read -r adapter_dir; do
+    [[ -n "$adapter_dir" ]] || continue
+    adapter_name="$(basename "$adapter_dir")"
+    [[ "$adapter_name" =~ ^[a-z0-9]+([_-][a-z0-9]+)*$ ]] || continue
+    ! _config_path_is_link "$adapter_dir" || continue
+    adapter_real="$(cd -P -- "$adapter_dir" 2>/dev/null && pwd -P)" || continue
+    [[ "$adapter_real" == "$root_real/$adapter_name" ]] || continue
+    runner_file="$adapter_real/adapter.sh"
+    _config_require_regular_file "$runner_file" || continue
+    names+=("$adapter_name")
+  done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null | sort)
 
   if [[ "${#names[@]}" -gt 0 ]]; then
     printf '%s' "${names[0]}"
@@ -153,8 +216,11 @@ _config_adapter_names() {
 }
 
 _config_template() {
+  local config_vars_file=""
   # shellcheck source=funcs/config_vars.sh
-  source "$(_config_vars_file)"
+  config_vars_file="$(_config_vars_file)"
+  _config_require_regular_file "$config_vars_file" || return 1
+  source "$config_vars_file"
   local ticket_manager_adapters=""
   local coding_agent_adapters=""
 
@@ -162,37 +228,46 @@ _config_template() {
   coding_agent_adapters="$(_config_adapter_names "$LUMBERHACK_DIR/adapters/coding_agents")"
 
   cat <<EOF
-# .lumberhack/config.env - Lumberhack project configuration
+# .lumber-hack/config.env - lumber-hack project configuration
 #
-# This file is local project config. Keep it out of git when it contains API keys
-# or machine-specific adapter selections. Shared run artifacts live under
-# .lumberhack/runs/ and can be reviewed separately.
+# This file is local project config. Keep it out of git when it contains
+# machine-specific adapter selections. Shared run artifacts live under
+# .lumber-hack/runs/ and can be reviewed separately.
 
-# -- Adapters -----------------------------------------------------------------
-# Ticket-manager adapter used by \`lumberhack apply\`.
+# ── Adapters ──────────────────────────────────────────────────────────────────
+# Ticket-manager adapter used at the apply boundary of \`lumberhack run\`,
+# \`lumberhack resume\`, and \`lumberhack retry\`.
 # Available: ${ticket_manager_adapters:-none found}
 ADAPTER=${ADAPTER}
 
-# Coding-agent adapter used by scan, assess, delegate, slice, ticketer, realign,
-# check --fix, and any other stage that needs to inspect or edit the checkout.
+# Coding-agent adapter used by lifecycle planning and \`lumberhack check --fix\`.
 # Available: ${coding_agent_adapters:-none found}
 CODING_AGENT=${CODING_AGENT}
 
-# -- Ticket size guidance -----------------------------------------------------
-# These are execution-time budgets used when Lumberhack asks agents to size work.
+# ── Output ───────────────────────────────────────────────────────────────────
+# false keeps normal runs focused on stage changes, prompts, warnings, errors,
+# and final summaries. Set true when debugging detailed pipeline behavior.
+VERBOSE_OUTPUT=${VERBOSE_OUTPUT}
+
+# Maximum assessment interview rounds before lumber-hack stops for a human
+# decision instead of continuing automatically.
+LUMBERHACK_ASSESS_MAX_ROUNDS=${LUMBERHACK_ASSESS_MAX_ROUNDS}
+
+# ── Ticket size guidance ──────────────────────────────────────────────────────
+# These are execution-time budgets used when lumber-hack asks agents to size work.
 TIMEOUT_XS=${TIMEOUT_XS}
 TIMEOUT_S=${TIMEOUT_S}
 TIMEOUT_M=${TIMEOUT_M}
 TIMEOUT_L=${TIMEOUT_L}
 TIMEOUT_XL=${TIMEOUT_XL}
 
-# -- Pipeline command budgets -------------------------------------------------
+# ── Pipeline command budgets ──────────────────────────────────────────────────
 # Stage-level soft timeouts for full pipeline execution.
 PIPELINE_TIMEOUT_SCAN=${PIPELINE_TIMEOUT_SCAN}
 PIPELINE_TIMEOUT_ASSESS=${PIPELINE_TIMEOUT_ASSESS}
 PIPELINE_TIMEOUT_DELEGATE=${PIPELINE_TIMEOUT_DELEGATE}
 PIPELINE_TIMEOUT_SLICE=${PIPELINE_TIMEOUT_SLICE}
-PIPELINE_TIMEOUT_TICKETER=${PIPELINE_TIMEOUT_TICKETER}
+PIPELINE_TIMEOUT_TICKET=${PIPELINE_TIMEOUT_TICKET}
 PIPELINE_TIMEOUT_REALIGN=${PIPELINE_TIMEOUT_REALIGN}
 PIPELINE_TIMEOUT_APPLY=${PIPELINE_TIMEOUT_APPLY}
 PIPELINE_TIMEOUT_GENERAL=${PIPELINE_TIMEOUT_GENERAL}
@@ -205,58 +280,45 @@ EOF
 _ensure_config() {
   local file="$1"
 
+  if [[ -e "$file" || -L "$file" ]]; then
+    _config_require_regular_file "$file" || {
+      printf 'Error: config must be a regular non-link file: %s\n' "$file" >&2
+      return 1
+    }
+  fi
   if [[ ! -s "$file" ]]; then
-    local tmpl="$LUMBERHACK_DIR/.lumberhack.example/config.env"
-    local used_template=false
-
-    if [[ -f "$tmpl" ]]; then
-      cp "$tmpl" "$file"
-      used_template=true
-    fi
-
-    if ! $used_template; then
-      _config_template > "$file"
-      return 0
-    fi
+    _config_template > "$file"
+    return 0
   fi
 
   _sync_config_vars "$file"
 }
 
-_config_file_has_key() {
-  local file="$1" key="$2" line=""
-  [[ -f "$file" ]] || return 1
-
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ "$line" =~ ^[#[:space:]]*${key}[[:space:]]*= ]] && return 0
-  done < "$file"
-
-  return 1
-}
-
 _sync_config_vars() {
   local file="$1"
-  local line key
-  local missing_lines=()
+  local tmp line trimmed key rhs value known_keys
 
-  while IFS= read -r line; do
-    [[ -z "$line" ]] && continue
-    key="${line%%=*}"
-    [[ -z "$key" ]] && continue
+  _config_require_regular_file "$file" || {
+    printf 'Error: config must be a regular non-link file: %s\n' "$file" >&2
+    return 1
+  }
+  tmp="${file}.tmp.$$"
+  known_keys="$(_config_known_keys_from_defaults)"
+  _config_template > "$tmp"
 
-    if ! _config_file_has_key "$file" "$key"; then
-      missing_lines+=("$line")
-    fi
-  done < <(_config_defaults)
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    _config_trim_into trimmed "$line"
+    [[ -z "$trimmed" || "${trimmed:0:1}" == "#" ]] && continue
+    [[ "$trimmed" =~ ^([A-Z0-9_]+)[[:space:]]*=[[:space:]]*(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}"
+    rhs="${BASH_REMATCH[2]}"
 
-  [[ "${#missing_lines[@]}" -gt 0 ]] || return 0
+    [[ "$known_keys" == *" $key "* ]] || continue
+    _config_parse_value_into value "$rhs" || continue
+    _set_config_var "$tmp" "$key" "$value"
+  done < "$file"
 
-  {
-    printf '\n# -- Added by lumberhack update ------------------------------------------------\n'
-    printf '# Missing keys from the current config template. Existing comments and\n'
-    printf '# project-specific values above are preserved.\n'
-    printf '%s\n' "${missing_lines[@]}"
-  } >> "$file"
+  mv "$tmp" "$file"
 }
 
 _escape_env_value() {
@@ -287,6 +349,10 @@ _set_config_var() {
   local replacement
   local tmp
 
+  _config_require_regular_file "$file" || {
+    printf 'Error: config must be a regular non-link file: %s\n' "$file" >&2
+    return 1
+  }
   replacement="$(_format_env_assignment "$key" "$value")"
   tmp=$(mktemp)
   awk -v key="$key" -v replacement="$replacement" '

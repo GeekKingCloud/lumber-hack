@@ -1,0 +1,18 @@
+[
+  {
+    "id": "1",
+    "question": "Should the first Windows MVP assume a desktop shell that can call FFmpeg locally and keep all processing on the user's machine?",
+    "recommended_default": "",
+    "scope_impact": "",
+    "status": "answered",
+    "answer": "Yes. Keep the first version fully local and use the simplest mature desktop/runtime stack that can call FFmpeg reliably on Windows."
+  },
+  {
+    "id": "2",
+    "question": "Is session persistence or autosave required for the first pass, or can the MVP focus on one manual edit-and-export workflow per opened file?",
+    "recommended_default": "",
+    "scope_impact": "",
+    "status": "answered",
+    "answer": "Focus on a manual edit-and-export workflow first. Session save/load and autosave can wait until after the first useful MVP exists."
+  }
+]

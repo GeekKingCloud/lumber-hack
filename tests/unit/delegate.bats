@@ -6,14 +6,13 @@ load '../helpers/setup.bash'
 setup() {
   setup_project
   cd "$TEST_PROJECT_DIR"
-  create_mock_coding_agent >/dev/null
 
   # Create required input from fixtures
   create_run_fixture 001
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/001/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumberhack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
 
-  export BATS_TEST_DIRNAME
+  _set_config_var "$CONFIG_FILE" "CODING_AGENT" "test_coding_agent"
 }
 
 teardown() {
@@ -24,12 +23,12 @@ teardown() {
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/001/disciplines.json" ]]
-  [[ -s ".lumberhack/runs/001/disciplines.json" ]]
+  [[ -f ".lumber-hack/runs/001/disciplines.json" ]]
+  [[ -s ".lumber-hack/runs/001/disciplines.json" ]]
 }
 
 @test "delegate supports command-local json output" {
-  run bash "$LUMBERHACK_DIR/lumberhack.sh" --quiet delegate --json
+  run bash "$LUMBERHACK_DIR/delegate.sh" --quiet --json
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = "001" ]
   [ "$(printf '%s\n' "$output" | jq -r '.next')" = "slice" ]
@@ -40,16 +39,16 @@ teardown() {
   [ "$status" -eq 0 ]
 
   # Validate JSON structure
-  jq -e '. | length > 0' .lumberhack/runs/001/disciplines.json
-  jq -e '.[0].discipline' .lumberhack/runs/001/disciplines.json
-  jq -e '.[0].context | type == "string"' .lumberhack/runs/001/disciplines.json
+  jq -e '. | length > 0' .lumber-hack/runs/001/disciplines.json
+  jq -e '.[0].discipline' .lumber-hack/runs/001/disciplines.json
+  jq -e '.[0].context | type == "string"' .lumber-hack/runs/001/disciplines.json
 }
 
 @test "delegate includes the focused desktop MVP disciplines only" {
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]
 
-  actual=$(jq -r '.[].discipline' .lumberhack/runs/001/disciplines.json | tr -d '\r')
+  actual=$(jq -r '.[].discipline' .lumber-hack/runs/001/disciplines.json | tr -d '\r')
   expected="Architecture
 Core
 Frontend"
@@ -60,7 +59,7 @@ Frontend"
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]
 
-  actual=$(jq -r '.[].discipline' .lumberhack/runs/001/disciplines.json | tr -d '\r')
+  actual=$(jq -r '.[].discipline' .lumber-hack/runs/001/disciplines.json | tr -d '\r')
   [[ "$actual" == *"Architecture"* ]]
   [[ "$actual" == *"Core"* ]]
   [[ "$actual" == *"Frontend"* ]]
@@ -72,16 +71,16 @@ Frontend"
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]
 
-  jq -e 'all(.[]; (.context | gsub("\\s"; "") | length) > 0)' .lumberhack/runs/001/disciplines.json > /dev/null
-  jq -e 'all(.[]; has("estimated_tickets") | not)' .lumberhack/runs/001/disciplines.json > /dev/null
-  jq -e 'all(.[]; has("priority") | not)' .lumberhack/runs/001/disciplines.json > /dev/null
+  jq -e 'all(.[]; (.context | gsub("\\s"; "") | length) > 0)' .lumber-hack/runs/001/disciplines.json > /dev/null
+  jq -e 'all(.[]; has("estimated_tickets") | not)' .lumber-hack/runs/001/disciplines.json > /dev/null
+  jq -e 'all(.[]; has("priority") | not)' .lumber-hack/runs/001/disciplines.json > /dev/null
 }
 
 @test "delegate normalizes disciplines into canonical dependency order" {
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]
 
-  actual=$(jq -r '.[].discipline' .lumberhack/runs/001/disciplines.json | tr -d '\r')
+  actual=$(jq -r '.[].discipline' .lumber-hack/runs/001/disciplines.json | tr -d '\r')
   expected="Architecture
 Core
 Frontend"
@@ -91,63 +90,52 @@ Frontend"
 @test "delegate relies on project_context and development_plan directly" {
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]
-  [[ ! -f ".lumberhack/runs/001/execution-context.md" ]]
-  [[ -f ".lumberhack/runs/001/execution_memory.md" ]]
-  grep -q '^# Execution Memory' .lumberhack/runs/001/execution_memory.md
+  [[ ! -f ".lumber-hack/runs/001/execution-context.md" ]]
+  [[ -f ".lumber-hack/runs/001/execution_memory.md" ]]
+  grep -q '^# Execution Memory' .lumber-hack/runs/001/execution_memory.md
 }
 
 @test "delegate updates meta.json" {
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/001/meta.json" ]]
-  jq -e '.status == "delegation_complete"' .lumberhack/runs/001/meta.json > /dev/null
+  [[ -f ".lumber-hack/runs/001/meta.json" ]]
+  jq -e '.status == "delegation_complete"' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "delegate supports --run latest" {
   create_run_fixture 002
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/002/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumberhack/runs/002/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/002/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/002/
 
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet --run latest
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/002/disciplines.json" ]]
-  [[ ! -f ".lumberhack/runs/001/disciplines.json" ]]
+  [[ -f ".lumber-hack/runs/002/disciplines.json" ]]
+  [[ ! -f ".lumber-hack/runs/001/disciplines.json" ]]
 }
 
 @test "delegate supports --run 001" {
   create_run_fixture 002
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumberhack/runs/002/
-  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumberhack/runs/002/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/002/
+  cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/002/
 
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet --run 001
   [ "$status" -eq 0 ]
 
-  [[ -f ".lumberhack/runs/001/disciplines.json" ]]
-  [[ ! -f ".lumberhack/runs/002/disciplines.json" ]]
+  [[ -f ".lumber-hack/runs/001/disciplines.json" ]]
+  [[ ! -f ".lumber-hack/runs/002/disciplines.json" ]]
 }
 
 @test "delegate retries when first response has the wrong schema" {
   call_count_file="$TEST_PROJECT_DIR/delegate-call-count"
   printf '0\n' > "$call_count_file"
-  first_response_file="$TEST_PROJECT_DIR/delegate-first-response.json"
-  cat > "$first_response_file" <<'EOF'
-```json
-[
-  "Architecture",
-  "Core",
-  "Frontend"
-]
-```
-EOF
   export DELEGATE_CALL_COUNT_FILE="$call_count_file"
-  export DELEGATE_FIRST_RESPONSE_FILE="$first_response_file"
-  export DELEGATE_RESPONSE_FILE="$BATS_TEST_DIRNAME/../fixtures/ai_responses/disciplines-minimal.json"
+  export DELEGATE_FIRST_BAD_SCHEMA=1
 
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]
   [[ "$(cat "$call_count_file")" -eq 2 ]]
-  jq -e '.[0].discipline' .lumberhack/runs/001/disciplines.json > /dev/null
-  jq -e '.[0].context' .lumberhack/runs/001/disciplines.json > /dev/null
+  jq -e '.[0].discipline' .lumber-hack/runs/001/disciplines.json > /dev/null
+  jq -e '.[0].context' .lumber-hack/runs/001/disciplines.json > /dev/null
 }

@@ -3,27 +3,33 @@
 
 set -euo pipefail
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/coding_agent_boot.sh"
+cmd="claude"
 
-LUMBERHACK_CODING_AGENT_NAME="claude"
-LUMBERHACK_CODING_AGENT_CMD="claude"
+case "${1:-}" in
+  --check)
+    command -v "$cmd" >/dev/null 2>&1
+    exit $?
+    ;;
+  --name)
+    printf 'claude\n'
+    exit 0
+    ;;
+esac
 
-lumberhack_coding_agent_launch() {
-  local prompt
-  local -a args=("$LUMBERHACK_CODING_AGENT_CMD" --print --output-format text --bare)
+mode="$1"
+cwd="$2"
+prompt_file="$3"
+output_file="$4"
+prompt="$(cat "$prompt_file")"
+args=("$cmd" --print --output-format text --bare)
 
-  prompt="$(cat "$LUMBERHACK_BOOT_PROMPT_FILE")"
+if [[ "$mode" == "execute" ]]; then
+  args+=(--dangerously-skip-permissions)
+else
+  args+=(--permission-mode plan)
+fi
 
-  if [[ "$LUMBERHACK_BOOT_MODE" == "execute" ]]; then
-    args+=(--dangerously-skip-permissions)
-  else
-    args+=(--permission-mode plan)
-  fi
-
-  (
-    cd "$LUMBERHACK_BOOT_CWD"
-    "${args[@]}" "$prompt" > "$LUMBERHACK_BOOT_OUTPUT_FILE"
-  )
-}
-
-lumberhack_coding_agent_boot "$@"
+(
+  cd "$cwd"
+  "${args[@]}" "$prompt" > "$output_file"
+)

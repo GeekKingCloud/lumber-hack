@@ -58,26 +58,23 @@ teardown() {
   [ -z "$output" ]
 }
 
-@test "_spinner_start and _spinner_stop manage lifecycle and cleanup" {
+@test "_spinner_start is silent for non-tty or quiet output" {
   spinner_output="${BATS_TEST_TMPDIR}/spinner.out"
 
   exec 9>&2
   exec 2>"$spinner_output"
   _spinner_start "Syncing queue"
   spinner_pid="$_SPINNER_PID"
-  sleep 0.25
-  kill -0 "$spinner_pid"
   _spinner_stop
-  spinner_pid_after_stop="$_SPINNER_PID"
   exec 2>&9 9>&-
 
-  [[ "$spinner_pid_after_stop" -eq 0 ]]
-  if kill -0 "$spinner_pid" >/dev/null 2>&1; then
-    false
-  fi
+  [[ "$spinner_pid" -eq 0 ]]
 
   run cat "$spinner_output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Syncing queue"* ]]
-  [[ "$output" == *$'\033[K'* ]]
+  [ "$output" = "" ]
+
+  lumberhack_output_init 1 0
+  _spinner_start "Still silent"
+  [[ "$_SPINNER_PID" -eq 0 ]]
 }

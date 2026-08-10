@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# pipeline.sh — shared orchestration and prerequisite helpers for lumberhack
+# pipeline.sh — shared orchestration and prerequisite helpers for lumber-hack
 #
-# Pipeline commands run other Lumberhack stages as child shell processes. The
+# Pipeline commands run other lumber-hack stages as child shell processes. The
 # watchdog helpers are the only place that owns timeout enforcement and process
 # registry records for those child commands.
 
@@ -12,6 +12,33 @@ _PIPELINE_SH_LOADED=1
 
 _timeout_is_positive_integer() {
   [[ "${1:-}" =~ ^[0-9]+$ ]] && [[ "$1" -gt 0 ]]
+}
+
+_pipeline_stage_progress_message() {
+  local stage="$1"
+  local run_id="${RUN_ID:-unknown}"
+
+  case "$stage" in
+    scan)     printf 'Scanning project for run %s...' "$run_id" ;;
+    assess)   printf 'Assessing run %s...' "$run_id" ;;
+    delegate) printf 'Delegating disciplines for run %s...' "$run_id" ;;
+    slice)    printf 'Slicing work for run %s...' "$run_id" ;;
+    ticket)   printf 'Drafting tickets for run %s...' "$run_id" ;;
+    realign)  printf 'Reviewing ticket queue for run %s...' "$run_id" ;;
+    apply)    printf 'Applying tickets for run %s...' "$run_id" ;;
+    *)        printf 'Running %s for run %s...' "$stage" "$run_id" ;;
+  esac
+}
+
+_pipeline_stage_progress_enabled() {
+  [[ "${LUMBERHACK_OUTPUT_QUIET:-0}" != "1" ]] && [[ -t 2 ]]
+}
+
+_pipeline_stage_progress_stop() {
+  if [[ "${_PIPELINE_STAGE_SHOW_PROGRESS:-0}" == "1" ]]; then
+    _spinner_stop
+    _PIPELINE_STAGE_SHOW_PROGRESS=0
+  fi
 }
 
 _wait_for_pid_until() {
@@ -29,7 +56,16 @@ _wait_for_pid_until() {
 }
 
 # Run a stage-like command with combined log output. The registry record lets
-# `lumberhack cancel` stop only Lumberhack-owned live work for this project.
+# `lumberhack cancel` stop only lumber-hack-owned live work for this project.
+_watchdog_job_is_running() {
+  local expected_pid="$1" active_pid=""
+
+  while IFS= read -r active_pid; do
+    [[ "$active_pid" == "$expected_pid" ]] && return 0
+  done < <(jobs -pr)
+  return 1
+}
+
 _watchdog_run_to_log() {
   local timeout_seconds="$1"
   local wrapup_seconds="$2"
@@ -38,6 +74,10 @@ _watchdog_run_to_log() {
 
   local pid=""
   local record_file=""
+  local record_id=""
+  local record_ref=""
+  local auth_file=""
+  local process_identity=""
   local status=0
   local deadline_epoch=0
   local wrapup_deadline_epoch=0
@@ -53,9 +93,11 @@ _watchdog_run_to_log() {
 
   (
     _watchdog_child_pid=""
+    _watchdog_child_identity=""
     _watchdog_forward_signal() {
       local signal_name="$1"
-      if [[ -n "$_watchdog_child_pid" ]]; then
+      if [[ -n "$_watchdog_child_pid" && -n "$_watchdog_child_identity" ]] &&
+          _process_identity_matches "$_watchdog_child_pid" "$_watchdog_child_identity"; then
         kill -s "$signal_name" "$_watchdog_child_pid" >/dev/null 2>&1 || true
       fi
     }
@@ -66,32 +108,43 @@ _watchdog_run_to_log() {
     export LUMBERHACK_ACTIVE_WRAPUP_SECONDS="$wrapup_seconds"
     "$@" &
     _watchdog_child_pid=$!
+    _watchdog_child_identity="$(_process_identity_snapshot "$_watchdog_child_pid" 2>/dev/null || true)"
     wait "$_watchdog_child_pid"
   ) >>"$log_file" 2>&1 &
   pid=$!
-  record_file="$(_register_watchdog_process "$pid" "$log_file" "" "" "$@")"
+  if ! record_ref="$(_register_watchdog_process "$pid" "$log_file" "" "" "$@")"; then
+    if ! _watchdog_job_is_running "$pid"; then
+      wait "$pid"
+      return $?
+    fi
+    process_identity="$(_process_identity_snapshot "$pid" 2>/dev/null || true)"
+    [[ -z "$process_identity" ]] || _signal_pid_tree "$pid" TERM "$process_identity" || true
+    wait "$pid" 2>/dev/null || true
+    _error "Could not create authoritative cancellation state for cancellable work."
+  fi
+  IFS=$'\t' read -r record_file record_id auth_file process_identity <<< "$record_ref"
   deadline_epoch=$(( $(date +%s) + timeout_seconds ))
 
   if _wait_for_pid_until "$pid" "$deadline_epoch"; then
     wait "$pid"
     status=$?
-    _unregister_watchdog_process "$record_file"
+    _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
     return $status
   fi
 
-  kill -TERM "$pid" >/dev/null 2>&1 || true
+  _signal_pid_tree "$pid" TERM "$process_identity" || true
   if _timeout_is_positive_integer "$wrapup_seconds"; then
     wrapup_deadline_epoch=$(( $(date +%s) + wrapup_seconds ))
     if _wait_for_pid_until "$pid" "$wrapup_deadline_epoch"; then
       wait "$pid" 2>/dev/null || true
-      _unregister_watchdog_process "$record_file"
+      _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
       return 124
     fi
   fi
 
-  kill -KILL "$pid" >/dev/null 2>&1 || true
+  _process_identity_matches "$pid" "$process_identity" && _signal_pid_tree "$pid" KILL "$process_identity" || true
   wait "$pid" 2>/dev/null || true
-  _unregister_watchdog_process "$record_file"
+  _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
   return 124
 }
 
@@ -107,6 +160,10 @@ _watchdog_run_to_files() {
 
   local pid=""
   local record_file=""
+  local record_id=""
+  local record_ref=""
+  local auth_file=""
+  local process_identity=""
   local deadline_epoch=0
   local wrapup_deadline_epoch=0
   local rc=0
@@ -126,9 +183,11 @@ _watchdog_run_to_files() {
 
   (
     _watchdog_child_pid=""
+    _watchdog_child_identity=""
     _watchdog_forward_signal() {
       local signal_name="$1"
-      if [[ -n "$_watchdog_child_pid" ]]; then
+      if [[ -n "$_watchdog_child_pid" && -n "$_watchdog_child_identity" ]] &&
+          _process_identity_matches "$_watchdog_child_pid" "$_watchdog_child_identity"; then
         kill -s "$signal_name" "$_watchdog_child_pid" >/dev/null 2>&1 || true
       fi
     }
@@ -143,32 +202,43 @@ _watchdog_run_to_files() {
       "$@" &
     fi
     _watchdog_child_pid=$!
+    _watchdog_child_identity="$(_process_identity_snapshot "$_watchdog_child_pid" 2>/dev/null || true)"
     wait "$_watchdog_child_pid"
   ) >"$stdout_file" 2>"$stderr_file" &
   pid=$!
-  record_file="$(_register_watchdog_process "$pid" "" "$stdout_file" "$stderr_file" "$@")"
+  if ! record_ref="$(_register_watchdog_process "$pid" "" "$stdout_file" "$stderr_file" "$@")"; then
+    if ! _watchdog_job_is_running "$pid"; then
+      wait "$pid"
+      return $?
+    fi
+    process_identity="$(_process_identity_snapshot "$pid" 2>/dev/null || true)"
+    [[ -z "$process_identity" ]] || _signal_pid_tree "$pid" TERM "$process_identity" || true
+    wait "$pid" 2>/dev/null || true
+    _error "Could not create authoritative cancellation state for cancellable work."
+  fi
+  IFS=$'\t' read -r record_file record_id auth_file process_identity <<< "$record_ref"
   deadline_epoch=$(( $(date +%s) + timeout_seconds ))
 
   if _wait_for_pid_until "$pid" "$deadline_epoch"; then
     wait "$pid"
     rc=$?
-    _unregister_watchdog_process "$record_file"
+    _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
     return $rc
   fi
 
-  kill -TERM "$pid" >/dev/null 2>&1 || true
+  _signal_pid_tree "$pid" TERM "$process_identity" || true
   if _timeout_is_positive_integer "$wrapup_seconds"; then
     wrapup_deadline_epoch=$(( $(date +%s) + wrapup_seconds ))
     if _wait_for_pid_until "$pid" "$wrapup_deadline_epoch"; then
       wait "$pid" 2>/dev/null || true
-      _unregister_watchdog_process "$record_file"
+      _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
       return 124
     fi
   fi
 
-  kill -KILL "$pid" >/dev/null 2>&1 || true
+  _process_identity_matches "$pid" "$process_identity" && _signal_pid_tree "$pid" KILL "$process_identity" || true
   wait "$pid" 2>/dev/null || true
-  _unregister_watchdog_process "$record_file"
+  _unregister_watchdog_process "$record_file" "$record_id" "$auth_file"
   return 124
 }
 
@@ -198,7 +268,7 @@ _pipeline_stage_cmd() {
   fi
 
   if [[ "${LUMBERHACK_OUTPUT_QUIET:-0}" == "1" ]]; then
-    stage_args=(--quiet "${stage_args[@]+"${stage_args[@]}"}")
+    stage_args=(--quiet "${stage_args[@]}")
   fi
 
   if _timeout_is_positive_integer "$command_timeout_seconds"; then
@@ -208,9 +278,18 @@ _pipeline_stage_cmd() {
   fi
 
   set +e
-  LUMBERHACK_WATCHDOG_STAGE="$stage" _watchdog_run_to_log "$command_timeout_seconds" "$wrapup_seconds" "$log_file" \
-    bash "$LUMBERHACK_DIR/${stage}.sh" "${stage_args[@]}"
+  if _pipeline_stage_progress_enabled; then
+    _PIPELINE_STAGE_SHOW_PROGRESS=1
+    trap '_pipeline_stage_progress_stop; trap - INT TERM; kill -s INT $$' INT
+    trap '_pipeline_stage_progress_stop; trap - INT TERM; kill -s TERM $$' TERM
+    _spinner_start "$(_pipeline_stage_progress_message "$stage")"
+  fi
+  LH_PROJECT_LOCK_HANDOFF_TOKEN="${LH_PROJECT_LOCK_TOKEN:-}" LUMBERHACK_WATCHDOG_STAGE="$stage" \
+    _watchdog_run_to_log "$command_timeout_seconds" "$wrapup_seconds" "$log_file" \
+    "${BASH:-bash}" "$LUMBERHACK_DIR/${stage}.sh" "${stage_args[@]}"
   stage_status=$?
+  _pipeline_stage_progress_stop
+  trap - INT TERM
   set -e
 
   printf '%s\n' "" "[stage=${stage}] finished with status ${stage_status} at $(date -u +%Y-%m-%dT%H:%M:%SZ)" "${separator}" >> "$log_file"
@@ -246,8 +325,8 @@ _pipeline_stage_timeout_seconds() {
     slice)
       printf '%s' "${PIPELINE_TIMEOUT_SLICE:-900}"
       ;;
-    ticketer)
-      printf '%s' "${PIPELINE_TIMEOUT_TICKETER:-900}"
+    ticket)
+      printf '%s' "${PIPELINE_TIMEOUT_TICKET:-900}"
       ;;
     realign)
       printf '%s' "${PIPELINE_TIMEOUT_REALIGN:-900}"
@@ -269,7 +348,7 @@ _pipeline_stage_supports_wrapup() {
   local stage="$1"
 
   case "$stage" in
-    scan|assess|delegate|slice|ticketer|realign|apply)
+    scan|assess|slice|realign|apply)
       return 0
       ;;
     *)
@@ -361,15 +440,15 @@ _pipeline_require_json_artifact() {
   printf '%s' "$path"
 }
 
-_pipeline_require_ticketer_flags_artifact() {
+_pipeline_require_ticket_flags_artifact() {
   local json_path md_path
 
-  json_path=$(_get_run_file "ticketer-flags.json")
-  md_path=$(_get_run_file "ticketer-flags.md")
+  json_path=$(_get_run_file "ticket-flags.json")
+  md_path=$(_get_run_file "ticket-flags.md")
 
   if [[ -f "$json_path" ]]; then
     if ! _pipeline_json_file_has_type "$json_path" "array"; then
-      _error "Invalid ticketer-flags.json in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Run: lumberhack ticketer"
+      _error "Invalid ticket-flags.json in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Continue with: lumberhack resume ${RUN_ID}"
     fi
     return 0
   fi
@@ -378,7 +457,7 @@ _pipeline_require_ticketer_flags_artifact() {
     return 0
   fi
 
-  _error "Missing ticketer-flags.md (or ticketer-flags.json) in run ${RUN_ID}. Run: lumberhack ticketer"
+  _error "Missing ticket-flags.md (or ticket-flags.json) in run ${RUN_ID}. Continue with: lumberhack resume ${RUN_ID}"
 }
 
 _pipeline_has_valid_draft_queue() {
@@ -402,63 +481,74 @@ _require_run_artifact() {
 }
 
 _pipeline_require_assess_inputs() {
-  _require_run_artifact "project-context/analysis.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "project-context/metadata.json" "lumberhack scan" > /dev/null
-  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "scan_metadata.json" "lumberhack scan" > /dev/null
+  _require_run_artifact "project_context.md" "lumberhack resume ${RUN_ID}" > /dev/null
 }
 
 _pipeline_require_delegate_inputs() {
   local assessment_file
 
-  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-  assessment_file=$(_require_run_artifact "development_plan.md" "lumberhack assess")
+  _require_run_artifact "project_context.md" "lumberhack resume ${RUN_ID}" > /dev/null
+  assessment_file=$(_require_run_artifact "development_plan.md" "lumberhack resume ${RUN_ID}")
 
   if ! _assessment_is_delegatable "$assessment_file"; then
     local unanswered
     unanswered=$(_assessment_unanswered_count "$assessment_file")
     if [[ "$unanswered" -gt 0 ]]; then
-      printf 'Hint: run "lumberhack assess --answer --run %s"\n' "$RUN_ID" >&2
+      printf 'Hint: run "lumberhack resume" interactively. To change assumption mode, start a fresh run with "lumberhack run --assume".\n' >&2
       _error "Cannot delegate: $unanswered questions unanswered in development_plan.md"
     fi
-    _error "Assessment is not ready for delegation. Run: lumberhack assess --run ${RUN_ID}"
+    _error "Assessment is not ready for delegation. Continue with: lumberhack resume ${RUN_ID}"
   fi
+  _delivery_target_require_validated "$RUN_DIR" > /dev/null
+}
+
+_pipeline_require_validated_assessment() {
+  local assessment_file
+
+  assessment_file=$(_require_run_artifact "development_plan.md" "lumberhack resume ${RUN_ID}")
+  if ! _assessment_is_delegatable "$assessment_file"; then
+    _error "Assessment is not ready for downstream planning. Continue with: lumberhack resume ${RUN_ID}"
+  fi
+  _delivery_target_require_validated "$RUN_DIR" > /dev/null
 }
 
 _pipeline_require_slice_inputs() {
-  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
-  _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
+  _require_run_artifact "project_context.md" "lumberhack resume ${RUN_ID}" > /dev/null
+  _pipeline_require_validated_assessment
+  _pipeline_require_json_artifact "disciplines.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
 }
 
-_pipeline_require_ticketer_inputs() {
-  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
-  _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
-  _pipeline_require_json_artifact "slices.json" "lumberhack slice" "array" > /dev/null
-  _pipeline_require_json_artifact "slice-flags.json" "lumberhack slice" "array" > /dev/null
+_pipeline_require_ticket_inputs() {
+  _require_run_artifact "project_context.md" "lumberhack resume ${RUN_ID}" > /dev/null
+  _pipeline_require_validated_assessment
+  _pipeline_require_json_artifact "disciplines.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
+  _pipeline_require_json_artifact "slices.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
+  _pipeline_require_json_artifact "slice-flags.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
+  _slices_graph_artifacts_valid "$RUN_DIR" || _error "Slice graph artifacts are incomplete or inconsistent. Continue with: lumberhack resume ${RUN_ID}"
 }
 
 _pipeline_require_realign_inputs() {
   local draft_queue_path=""
 
-  _require_run_artifact "project_context.md" "lumberhack scan" > /dev/null
-  _require_run_artifact "development_plan.md" "lumberhack assess" > /dev/null
-  _pipeline_require_json_artifact "disciplines.json" "lumberhack delegate" "array" > /dev/null
-  _pipeline_require_json_artifact "slices.json" "lumberhack slice" "array" > /dev/null
+  _require_run_artifact "project_context.md" "lumberhack resume ${RUN_ID}" > /dev/null
+  _pipeline_require_validated_assessment
+  _pipeline_require_json_artifact "disciplines.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
+  _pipeline_require_json_artifact "slices.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
+  _slices_graph_artifacts_valid "$RUN_DIR" || _error "Slice graph artifacts are incomplete or inconsistent. Continue with: lumberhack resume ${RUN_ID}"
   draft_queue_path=$(_get_draft_tickets_file)
   if _pipeline_has_valid_draft_queue; then
     :
   elif [[ -f "$draft_queue_path" ]]; then
-    _error "Invalid $(basename "$draft_queue_path") in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Run: lumberhack ticketer"
+    _error "Invalid $(basename "$draft_queue_path") in run ${RUN_ID}: expected $(_pipeline_json_expected_label "array"). Continue with: lumberhack resume ${RUN_ID}"
   else
-    _error "Missing unapproved_tickets.json in run ${RUN_ID}. Run: lumberhack ticketer"
+    _error "Missing unapproved_tickets.json in run ${RUN_ID}. Continue with: lumberhack resume ${RUN_ID}"
   fi
-  _pipeline_require_ticketer_flags_artifact
+  _pipeline_require_ticket_flags_artifact
 }
 
 _pipeline_require_apply_inputs() {
-  _pipeline_require_json_artifact "tickets.json" "lumberhack ticketer" "array" > /dev/null
+  _pipeline_require_validated_assessment
+  _pipeline_require_json_artifact "tickets.json" "lumberhack resume ${RUN_ID}" "array" > /dev/null
 }
 
 _pipeline_next_steps() {
@@ -466,11 +556,17 @@ _pipeline_next_steps() {
   local run_dir="$2"
 
   if [[ "$pipeline_status" == "assessment_needs_answers" ]]; then
-    printf 'Answer questions with lumberhack assess --answer --run %s' "${RUN_ID}"
+    printf 'Answer questions with lumberhack resume; start a fresh run with --assume to change answer mode'
+  elif [[ "$pipeline_status" == "assessment_budget_reached" ]]; then
+    printf 'Review saved questions, then run lumberhack resume %s' "${RUN_ID}"
+  elif [[ "$pipeline_status" == "assessment_not_ready" ]]; then
+    printf 'Continue with lumberhack resume %s' "${RUN_ID}"
+  elif [[ "$pipeline_status" == "assessment_needs_decision" ]]; then
+    printf 'Review development_plan.md, then run lumberhack resume %s' "${RUN_ID}"
   elif [[ -f "${run_dir}/slices.json" && ! -f "$(_get_draft_tickets_file "$RUN_ID")" ]]; then
-    printf 'Review slices in %s/slices.json or run lumberhack ticketer --run %s' "$run_dir" "${RUN_ID}"
+    printf 'Review slices in %s/slices.json, then run lumberhack resume %s' "$run_dir" "${RUN_ID}"
   elif [[ -f "${run_dir}/unapproved_tickets.json" && ! -f "${run_dir}/tickets.json" ]]; then
-    printf 'Review draft queue in %s/unapproved_tickets.json or run lumberhack realign --run %s' "$run_dir" "${RUN_ID}"
+    printf 'Review draft queue in %s/unapproved_tickets.json, then run lumberhack resume %s' "$run_dir" "${RUN_ID}"
   elif [[ -f "${run_dir}/tickets.json" ]]; then
     printf 'Review tickets in %s/tickets.json' "$run_dir"
   else

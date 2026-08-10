@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lh — short alias for lumberhack
+# lh — short alias for lumber-hack
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -7,4 +7,4 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-exec bash "$REPO_DIR/lumberhack.sh" "$@"
+exec bash "$REPO_DIR/lumber-hack.sh" "$@"

@@ -1,235 +1,245 @@
-# Lumberhack
+# lumber-hack
 
-Lumberhack turns a repository and a product concept into a durable plan and an adapter-ready ticket queue.
+lumber-hack turns a repository and a product concept into a durable plan, an adapter-ready ticket queue, and an executed workflow.
 
-Pipeline:
+## Scope Boundary
 
-1. `scan` inspects the current repository or distills source material and writes `project-context/analysis.md`.
-2. `assess [concept]` interviews the user and writes `development_plan.md`.
-3. `delegate` creates discipline briefs.
-4. `slice` breaks discipline briefs into ticket-sized slices.
-5. `ticketer` writes draft tickets plus review flags.
-6. `realign` minimally repairs the draft queue into `tickets.json`.
-7. `apply` imports tickets through the configured adapter.
-8. `check` reports run status, issues, and recommended next steps.
+`run` is the only fresh-start workflow command. A fresh run always executes the full planning and execution pipeline. Use `resume` to continue the same run, `retry` to create an immutable-lineage recovery run, `check` for diagnosis and repair guidance, `cancel` to stop recorded live work, and `clean` to archive inactive runs.
 
-Lumberhack stores artifacts under `.lumberhack/runs/<id>/`. Fresh run IDs are monotonic across active runs and `.lumberhack/aborted-runs/<id>-.../` archives, so archived logs keep their original number and are not overwritten by later runs.
-
-Project-scoped workflow commands are exclusive per project. If another `lumberhack` command is already active for the same `.lumberhack/`, a new workflow command fails fast instead of racing runtime files.
+Pipeline stages are internal implementation contracts. They are not public dispatcher commands, menu choices, aliases, or supported recovery entrypoints.
 
 ## Quick Start
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | bash
-cd my-project
+# Install once with npm or Bun.
+npm install -g lumber-hak
+# or: bun install -g lumber-hak
+
+cd /path/to/project
 lumberhack init
-lumberhack run "Build a mobile appointment booking app"
+lumberhack run "Build a mobile appointment app"
 ```
 
-The shell baseline is `bash` 4.3 or newer, `git`, and `jq`. Project work also requires the coding-agent adapter configured by `CODING_AGENT` in `.lumberhack/config.env`.
-Interactive `lumberhack init` can configure the ticket-manager adapter and coding-agent adapter.
-
-On macOS, the system `/bin/bash` is usually too old. Install modern Bash first:
-
-```bash
-brew install bash jq git
-curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumberhack/main/install.sh | "$(brew --prefix)/bin/bash"
-```
-
-On Windows, run the installer and tests from Git Bash or through `bats.cmd`; do not use WSL for this repo.
-
-## Commands
-
-| Command | Purpose |
-|---|---|
-| `init` | Initialize `.lumberhack/` in the current project |
-| `scan` | Create a run and inspect or distill current project context |
-| `assess` | Build the future-state plan through a moderated planning interview |
-| `delegate` | Produce discipline briefs from the validated plan |
-| `slice` | Create dependency-ordered implementation slices |
-| `ticketer` | Generate draft tickets and ticketer flags |
-| `realign` | Minimally repair and approve the draft queue |
-| `apply` | Import approved tickets through configured adapter |
-| `run` | Orchestrate `scan -> assess -> delegate -> slice -> ticketer -> realign -> apply` |
-| `check` | Report run status, artifact issues, ticket issues, and next steps |
-| `cancel` | Stop live Lumberhack work recorded for the current project |
-| `install` | Install the CLI locally |
-| `update` | Update the CLI and sync project files |
-| `uninstall` | Remove local CLI launchers |
-| `version` | Print the CLI version |
-
-## CLI Contract
-
-- `--quiet|-q` is the only global flag.
-- `--json` is command-local and only belongs after JSON-capable workflow commands.
-- Leading `lumberhack --json scan` is not supported.
-- `-j` is not supported anywhere.
-- `lumberhack check [ID|latest] [--fix] [--json] [--quiet|-q]` defaults to the latest active run when no selector is provided. Without `--fix`, it only writes a numbered coding-agent report under the selected run. With `--fix`, it may make changes while attempting the report's recommended repair.
-- Non-JSON lifecycle commands reject `--json`.
-- Hidden Lumberhack env knobs are not supported. Behavior comes from CLI args, `.lumberhack/config.env`, or standard OS/runtime environment such as `HOME`, `PATH`, and temp directories.
-- Config values are loaded from `.lumberhack/config.env`; ambient `LUMBERHACK_*` or `LH_*` variables do not override production behavior.
-- The project command lock at `.lumberhack/.lock/command/owner` is diagnostic runtime state, not user configuration.
-- `cancel` is project-scoped. It stops only registered Lumberhack process trees and lock owners for the current project, removes stale records, and does not scan arbitrary OS processes by name.
-
-## Common Usage
-
-### Scan
-
-```bash
-lumberhack scan
-lumberhack scan --from ./project_context.md
-lumberhack scan --form ./project_context.md
-lumberhack scan --json
-```
-
-`scan` writes the portable `project-context/` bundle, compatibility copies, `execution_memory.md`, and `meta.json`. The portable bundle contains `project-context/analysis.md` as canonical project context and `project-context/metadata.json` as derived structured scan metadata. For compatibility, scan also mirrors those files to `project_context.md` and `scan_metadata.json`. Without `--from`, it uses the selected `CODING_AGENT` adapter to inspect the repository. If the coding-agent adapter is missing, fails, times out, or returns empty findings, `scan` fails loudly.
-
-`scan --from PATH` gives the selected coding agent a current-state context file or folder to read and distill into the same canonical `project-context/analysis.md` shape. If `PATH` is a `project-context/` folder, `analysis.md` is treated as canonical source material and `metadata.json` as supporting derived context. `--form` is accepted as a typo alias for `--from`.
-
-`scan` does not accept the build concept. The concept belongs to `assess`.
-
-### Assess
-
-```bash
-lumberhack assess "Build a mobile appointment app"
-lumberhack assess --answer
-lumberhack assess --assume
-lumberhack assess --run latest --json "Build a mobile appointment app"
-```
-
-`assess` writes `development_plan.md`. It asks all materially useful planning questions for the current iteration, includes a recommended answer for each, and avoids asking questions that can be answered from the repo or existing artifacts.
-
-`answers.json` is the transient input for `assess --answer`; the durable planning state lives in `development_plan.md`.
-
-### Delegate, Slice, Ticketer
-
-```bash
-lumberhack delegate --json
-lumberhack slice --json
-lumberhack ticketer --json
-```
-
-`delegate` writes `disciplines.json`.
-
-`slice` writes:
-
-- `slices.json`
-- `slice-flags.json`
-- `slice-flags.md`
-
-`ticketer` writes:
-
-- `unapproved_tickets.json`
-- `ticketer-flags.json`
-- `ticketer-flags.md`
-- `ticketer-contract-failures.json` when draft tickets need repair guidance
-
-### Realign
-
-```bash
-lumberhack realign --json
-```
-
-`realign` reads the draft queue and ticketer flags, makes only minimal repairs, and writes `tickets.json`. Serious unresolved concerns are written to `realign-flags.json` and `realign-flags.md` and printed as warnings.
-
-### Apply
-
-```bash
-lumberhack apply --json
-```
-
-`apply` uses only `ADAPTER` from `.lumberhack/config.env`; there is no adapter override flag.
-
-## Run
-
-```bash
-lumberhack run "Build a Node.js API with a React frontend"
-lumberhack run --run latest --json
-lumberhack run --skip scan,assess delegate --run latest --json
-```
-
-`run --skip` accepts comma-separated and space-separated stage names after a single `--skip`. Repeated `--skip` is not supported.
-
-Without `--run`, `run` creates the next fresh run id after the highest active run or aborted-run archive. `--run latest` selects only active runs under `.lumberhack/runs/`.
-
-### `lumberhack check`
-
-`check` is read-only. It defaults to the latest active run and can also inspect an explicit run id:
+For an interrupted or failed workflow:
 
 ```bash
 lumberhack check
-lumberhack check latest
-lumberhack check 12
-lumberhack check 12 --fix
-lumberhack check --json
+lumberhack resume
+lumberhack retry
 ```
 
-The command asks the selected coding agent to turn the run artifacts into a human-readable report under `.lumberhack/runs/<id>/check_reports/<report-number>/report.md`. It also includes run status, completed pipeline steps, artifact errors, ticket-level contract issues, planning warnings from slice/ticketer/realign flag files, and recommended next commands.
+The public command menu is:
 
-`--fix` reuses the latest existing check report for that run when one exists, then asks the coding agent to attempt the safest concrete repair and write its fix summary to the same report folder as `fix.md`.
+```text
+Commands:
+  init       | plant      | boot       — Initialise .lumber-hack/ in current directory
+  run        | hew        | execute    — Guided full pipeline through apply
+  resume     | redouble   | unpause    — Reconstruct bounded metadata, then resume a run
+  retry      | salvage    | stim       — Create a new run from validated planning lineage
+  clean      | mulch      | sweep      — Archive inactive runs without changing tickets
+  check      | inspect    | ping       — Report run status, issues, and next steps
+  cancel     | stump      | terminate  — Stop live lumber-hack work recorded for this project
+  update     | whet       | patch      — Update lumber-hack to the latest version
+  uninstall  | leave      | purge      — Remove lumber-hack
+  install                              — Install lumber-hack on this machine
+  help       | --help     | -h         — Print the command menu
+  version    | --version  | -v         — Print the lumber-hack version
+```
 
-### `lumberhack cancel`
+Use canonical command names in automation. Aliases are equivalent interactive conveniences.
 
-Stop live Lumberhack work recorded for the current project and clean stale runtime records.
+## Install
+
+### npm or Bun
+
+```bash
+npm install -g lumber-hak
+# or
+bun install -g lumber-hak
+```
+
+The npm package is published as `lumber-hak` because the npm registry rejects the intended `lumber-hack` package name. This is only the package-manager install name; the project, repository, documentation, and installed commands remain lumber-hack/Lumberhack.
+
+Package installs expose `lumberhack`, `lumber`, `lh`, and `lumber-hack`. Run the command directly, for example `lumberhack init`.
+
+Package launchers require Bash 4.3 or newer. On Windows, install Git Bash. Set `LUMBERHACK_BASH` only when the launcher cannot discover the correct Bash executable.
+
+### Installer
+
+Linux or Git Bash:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
+```
+
+macOS ships an older Bash. Install current dependencies and invoke the installer with Homebrew Bash:
+
+```bash
+brew install bash jq git
+curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | "$(brew --prefix)/bin/bash"
+```
+
+The installer checks out lumber-hack under `~/lumber-hack` and creates command wrappers under `~/.local/bin`.
+
+## CLI Contract
+
+- `--quiet|-q` is the only global dispatcher flag. It may appear before or after the command.
+- `--json|-j` is command-local and belongs after JSON-capable workflow commands, such as `lumberhack check -j`.
+- Leading `lumberhack --json check` and `lumberhack -j check` are not supported.
+- Non-JSON lifecycle and admin commands reject both `--json` and `-j`.
+- Project behavior comes from explicit command arguments and `.lumber-hack/config.env`, not hidden `LH_*`, `LUMBERHACK_RUN_ID`, or `LUMBERHACK_DEP_*` environment variables.
+- Commands that change project lifecycle state acquire `.lumber-hack/.lock/command/owner`. Report-only `check` does not take the lifecycle lock; `cancel` operates outside it so it can stop the recorded owner. Run one lifecycle command at a time.
+
+## Workflow Commands
+
+### `init`
+
+```bash
+lumberhack init [--quiet|-q]
+```
+
+Initialises `.lumber-hack/`, writes the project config template, and updates project ignore rules.
+
+### `run [concept]`
+
+```bash
+lumberhack run "Build a Node.js API with a React frontend"
+lumberhack run --scan docs/current.md --scan notes/constraints.md --spec designs "Build the new workflow"
+lumberhack run --assume --json "Build a CLI password manager"
+```
+
+Starts a fresh run and executes the full pipeline. `run` never selects or resumes an existing run, and it does not expose stage skipping. Passing `latest` or a numeric run id as the concept is rejected with `resume` guidance.
+
+| Option          | Value    | Purpose                                                               |
+|-----------------|----------|-----------------------------------------------------------------------|
+| `--scan`        | `SOURCE` | Add current-state source material; repeat for multiple sources        |
+| `--spec`        | `SOURCE` | Add future-state or design material; repeat for multiple sources      |
+| `--assume`      |          | Let the configured coding agent apply recommended assessment defaults |
+| `--json`, `-j`  |          | Emit a machine-readable run summary                                   |
+| `--quiet`, `-q` |          | Suppress human-readable output                                        |
+
+In an interactive terminal, `run` asks for existing source material, the product concept, optional future-state sources, and unresolved assessment decisions. Press Enter to accept a recommended answer or type `skip` to record that a question was deliberately left unanswered.
+
+### `resume [ID|latest]`
+
+```bash
+lumberhack resume
+lumberhack resume 3
+lumberhack resume latest -j
+```
+
+Resumes an existing run through the normal pipeline. With no selector it uses the latest existing run. Resume reuses the original concept, scan/spec sources, and assumption mode recorded in `invocation.json`; those semantic inputs cannot be changed while continuing the same run. Before resuming, it performs the same recorded-work cancellation preflight as `cancel` and automatically reconstructs bounded lifecycle metadata when safe. Ticket, realign, and other semantic failures resume their owning pipeline stage; explicit deterministic metadata repair remains `check --fix`.
+
+| Option          | Purpose                                   |
+|-----------------|-------------------------------------------|
+| `--json`, `-j`  | Emit the resumed workflow summary as JSON |
+| `--quiet`, `-q` | Suppress human-readable output            |
+
+### `retry [ID|latest]`
+
+```bash
+lumberhack retry
+lumberhack retry 3
+lumberhack retry latest --json
+```
+
+Allocates a new monotonic run from the selected source run, which defaults to `latest`. It verifies that the source is inactive, rooted under this project's run directory, symlink-free, and unchanged across the copy. The original concept, scan/spec sources, and assumption mode are copied exactly from `invocation.json`. Only the strictly validated contiguous planning prefix and valid partial question, slice, or ticket progress are carried forward; logs, locks, task traces, check reports, runtime state, and stale execution memory are omitted and regenerated where appropriate.
+
+The new run starts at the first incomplete stage. Completed runs cannot be retried; use `lumberhack run` to start another planning run. Apply attempts are fail-closed: a started attempt without a strict completion receipt is not replayed until `apply-reconciliation.json` records `confirmed_complete`, `confirmed_no_side_effects`, or `partial`; partial state remains blocked.
+
+| Option          | Purpose                                         |
+|-----------------|-------------------------------------------------|
+| `--json`, `-j`  | Emit lineage and resumed workflow state as JSON |
+| `--quiet`, `-q` | Suppress human-readable output                  |
+
+### `clean`
+
+```bash
+lumberhack clean
+lumberhack clean --keep latest,3
+lumberhack clean --completed --dangerous --json
+```
+
+Archives selected inactive runs under `.lumber-hack/aborted-runs/`. `--completed` includes completed runs, `--keep` preserves selectors, and non-interactive cleanup requires `--dangerous`. Cleanup never stops processes, invokes adapters, or mutates ticket state.
+
+### `check [ID|latest]`
+
+```bash
+lumberhack check
+lumberhack check 3 --fix
+lumberhack check latest --json
+```
+
+Inspects run metadata, stage-appropriate artifacts, planning warnings, live work, and apply evidence. Deterministic diagnosis is always rendered and saved in a numbered report, even when the optional coding-agent narrative is unavailable. Expected early and in-progress lifecycle states produce `resume` guidance instead of false missing-artifact errors.
+
+Each root issue includes plain `what_happened`, `what_remains`, `recommended_fix`, reusable `agent_prompt`, exact safe `next_command`, and `auto_fixable` fields in JSON output. Apply state is classified from strict attempt, canonical and nested request/output, receipt, digest, and reconciliation identity; any orphan evidence is ambiguous. A consumed `confirmed_no_side_effects` attempt is archived before its replacement starts so successful replacement evidence remains unambiguous.
+
+Without `--fix`, check is report-only apart from writing its numbered local report. With `--fix`, it diagnoses first, acquires the project command lock before mutation, rechecks the deterministic identity, and can reconstruct missing, malformed, or stale lifecycle metadata from the validated contiguous artifact prefix. Before malformed `meta.json` is replaced, its exact bytes are atomically preserved as link-free evidence in the numbered check report and that backup is included in `changed_paths`. Completed stage artifacts are never rerun or rewritten. It never launches a general mutation agent, repairs semantic stage output, follows symlinked run paths, or mutates while recorded work is live. The result includes structured `attempted`, `outcome`, `method`, `changed_paths`, `before`, `after`, and `remaining` state; every non-mutating outcome uses `method: null` and `changed_paths: []`. Lock contention is returned as structured live-work guidance.
+
+Optional coding-agent narration receives only a strict redacted projection with run-relative artifact paths and no process IDs, commands, host paths, or raw artifact text. Projection values are explicitly marked untrusted. Leave the documented `CODING_AGENT` setting blank for deterministic no-agent mode; the numbered deterministic report remains complete.
+
+### `cancel`
 
 ```bash
 lumberhack cancel
 lumberhack cancel --json
 ```
 
-`cancel` reports registry records, project locks, and run locks with the pid, stage or command, run id when known, action, and log path when available. It sends TERM, waits briefly, then sends KILL to survivors.
+Stops live process trees and lock owners recorded for the current project, then clears stale runtime records. It does not scan arbitrary processes by name, archive runs, invoke adapters, or mutate tickets.
 
-Skipped stages must already have valid artifacts:
+## Admin Commands
 
-| Skip stage | Required artifact |
-|---|---|
-| `scan` | `project-context/analysis.md`, `project-context/metadata.json`, compatibility `project_context.md`, `scan_metadata.json` |
-| `assess` | `development_plan.md` |
-| `delegate` | `disciplines.json` |
-| `slice` | `slices.json`, `slice-flags.json` |
-| `ticketer` | `unapproved_tickets.json`, ticketer flags |
-| `realign` | `tickets.json` |
-| `apply` | none |
+### `update`
 
-## Output Layout
+```bash
+lumberhack update
+lumberhack update --walk
+```
+
+Git installs update with `git pull --ff-only`. Package installs print npm/Bun update guidance and still sync project files. `--walk` searches parent directories for the nearest project root.
+
+### `install`, `uninstall`, `help`, and `version`
+
+```bash
+lumberhack install
+lumberhack uninstall
+lumberhack help
+lumberhack version
+```
+
+`install` and `uninstall` manage the home checkout and wrappers. `help` prints the public command menu. `version` reads the shipped `VERSION` file.
+
+## Project State
 
 ```text
 project/
-└── .lumberhack/
+└── .lumber-hack/
     ├── config.env
     ├── runtime/
-    │   └── processes/
+    ├── aborted-runs/
     └── runs/
         └── 001/
             ├── meta.json
-            ├── project-context/
-            │   ├── analysis.md
-            │   └── metadata.json
+            ├── invocation.json
             ├── project_context.md
-            ├── scan_metadata.json
             ├── development_plan.md
+            ├── delivery-target.json
             ├── execution_memory.md
-            ├── disciplines.json
-            ├── slices.json
-            ├── slice-flags.json
-            ├── slice-flags.md
-            ├── unapproved_tickets.json
-            ├── ticketer-flags.json
-            ├── ticketer-flags.md
-            ├── realign-flags.json
-            ├── realign-flags.md
-            └── tickets.json
+            ├── tickets.json
+            └── check_reports/
 ```
 
-`execution_memory.md` is a generated support artifact. Lumberhack refreshes it from the settled run artifacts so later prompts get compact context: decisions, queue rationale, proof obligations, non-goals, timing risks, and verification expectations.
+Run directories also contain generated context, planning, queue-review, and ticket execution artifacts. `meta.json` is the lifecycle record. `invocation.json` is the immutable user-intent contract reused by `resume` and `retry`; if it is unavailable, those commands fail closed instead of inventing inputs. Generated Markdown support files are inspectable context, not a replacement for project-owned source material.
 
 ## Config
 
-`.lumberhack/config.env` is the only Lumberhack-specific configuration source:
+`.lumber-hack/config.env` contains lumber-hack-specific configuration:
 
 ```bash
 ADAPTER=
 CODING_AGENT=
+VERBOSE_OUTPUT=false
+LUMBERHACK_ASSESS_MAX_ROUNDS=8
 TIMEOUT_XS=300
 TIMEOUT_S=600
 TIMEOUT_M=1200
@@ -239,11 +249,15 @@ PIPELINE_TIMEOUT_SCAN=1800
 PIPELINE_TIMEOUT_ASSESS=900
 PIPELINE_TIMEOUT_DELEGATE=1200
 PIPELINE_TIMEOUT_SLICE=900
-PIPELINE_TIMEOUT_TICKETER=900
+PIPELINE_TIMEOUT_TICKET=900
 PIPELINE_TIMEOUT_REALIGN=900
 PIPELINE_TIMEOUT_APPLY=1200
 PIPELINE_TIMEOUT_GENERAL=900
 PIPELINE_WRAPUP_TIMEOUT_SECONDS=120
 ```
 
-`TIMEOUT_*` is ticket-sizing guidance. `PIPELINE_TIMEOUT_*` and `PIPELINE_WRAPUP_TIMEOUT_SECONDS` control Lumberhack command runtimes.
+`ADAPTER` selects the ticket-manager adapter. `CODING_AGENT` selects the coding-agent adapter used for repository analysis, planning, and optional read-only check narration. Leave `CODING_AGENT` blank to skip optional check narration deterministically; `check --fix` never uses a coding agent for repair. Keep secrets in the adapter's supported credential store or environment, not in committed project config.
+
+## License
+
+GPL-3.0-only. See [LICENSE](LICENSE).

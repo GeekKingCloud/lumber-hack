@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# helpers.sh — shared bootstrap helpers for lumberhack command scripts
+# helpers.sh — shared bootstrap helpers for lumber-hack command scripts
 #
 # Source this file from any command script:
 #   source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# -- Re-source guard -----------------------------------------------------------
-if [[ -n "${_HELPERS_SH_LOADED:-}" ]]; then
+# ── Re-source guard ───────────────────────────────────────────────────────────
+if [[ -n "${_HELPERS_SH_LOADED:-}" ]] \
+  && declare -f _coding_agent_require_available >/dev/null 2>&1 \
+  && declare -f _coding_agent_prompt_header >/dev/null 2>&1; then
   return 0
 fi
 _HELPERS_SH_LOADED=1
@@ -13,32 +15,13 @@ _HELPERS_SH_LOADED=1
 _helpers_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LUMBERHACK_DIR="$(cd "$_helpers_dir/.." && pwd)"
 
-_require_modern_bash() {
-  local major="${BASH_VERSINFO[0]:-0}"
-  local minor="${BASH_VERSINFO[1]:-0}"
-
-  if (( major > 4 || (major == 4 && minor >= 3) )); then
-    return 0
-  fi
-
-  printf 'Error: Lumberhack requires Bash 4.3 or newer; current shell is Bash %s.\n' "${BASH_VERSION:-unknown}" >&2
-  printf 'On macOS, the system /bin/bash is usually 3.2. Install a modern Bash with: brew install bash\n' >&2
-  printf 'Then put /opt/homebrew/bin or /usr/local/bin before /bin in PATH and rerun Lumberhack.\n' >&2
-  exit 1
-}
-
-_require_modern_bash
-
 declare -gA LH_STARTUP_CHECKPOINTS=()
 declare -g LH_STARTUP_TIMER_START_MS=""
 declare -g LH_STARTUP_TIMER_LAST_MS=""
 
 _startup_ms() {
-  local value
-
-  value="$(date +%s%3N 2>/dev/null || true)"
-  if [[ "$value" =~ ^[0-9]+$ ]]; then
-    printf '%s\n' "$value"
+  if date +%s%3N >/dev/null 2>&1; then
+    date +%s%3N
   else
     printf '%s000' "$(date +%s)"
   fi
@@ -79,27 +62,7 @@ _startup_checkpoint_dump_json() {
   printf '%s' "$out"
 }
 
-_terminal_safe_text() {
-  {
-    if (($# > 0)); then
-      printf '%s' "$1"
-    else
-      cat
-    fi
-  } |
-    LC_ALL=C sed -E $'s/\x1B\\][^\x07\x1B]*(\x07|\x1B\\\\)//g; s/\x1B[P_^X][^\x1B]*(\x1B\\\\)//g; s/\x1B\\[[0-?]*[ -/]*[@-~]//g; s/\x1B\\].*//g; s/\x1B[P_^X].*//g; s/\x1B[@-Z\\\\-_]//g; s/\x1B//g' |
-    LC_ALL=C tr -d '\000-\010\013\014\015-\037\177'
-}
-
-_terminal_safe_line() {
-  local s
-  s="$(_terminal_safe_text "${1:-}")"
-  s="${s//$'\n'/ }"
-  s="${s//$'\t'/ }"
-  printf '%s' "$s"
-}
-
-# -- Interactive helpers -------------------------------------------------------
+# ── Interactive helpers ───────────────────────────────────────────────────────
 _stdin_is_tty() {
   [[ -t 0 ]]
 }
@@ -183,25 +146,25 @@ ask_pick() {
 
 # Print the header comment block of a script as help text.
 _show_help() {
-  awk 'NR==1{next} /^# -- /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "$1"
+  awk 'NR==1{next} /^# (--|──) /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "$1"
 }
 
 _jq_text() {
   jq -r "$@" | tr -d '\r'
 }
 
-# -- Project resolution --------------------------------------------------------
+# ── Project resolution ────────────────────────────────────────────────────────
 _resolve_project() {
   local walk="${1:-false}"
 
-  if [[ -d "$PWD/.lumberhack" ]]; then
+  if [[ -d "$PWD/.lumber-hack" ]]; then
     printf '%s' "$PWD"
     return 0
   fi
   if [[ "$walk" == true ]]; then
     local d="$PWD"
     while [[ "$d" != "/" ]]; do
-      [[ -d "$d/.lumberhack" ]] && { printf '%s' "$d"; return 0; }
+      [[ -d "$d/.lumber-hack" ]] && { printf '%s' "$d"; return 0; }
       d="$(dirname "$d")"
     done
   fi
@@ -209,50 +172,59 @@ _resolve_project() {
   if [[ "${LH_TEST_MODE:-0}" == "1" ]]; then
     return 1
   fi
-  printf 'Error: no .lumberhack/ found in current directory.\n' >&2
+  printf 'Error: no .lumber-hack/ found in current directory.\n' >&2
   printf 'Run "lumberhack init" to initialise a project here.\n' >&2
   exit 1
 }
 
-# -- Standard script setup -----------------------------------------------------
+# ── Standard script setup ─────────────────────────────────────────────────────
 _setup() {
   local _pr
   _pr="$(_resolve_project)"
   PROJECT_ROOT="$_pr"
   export PROJECT_ROOT
   _load_config "$_pr"
-  buildDeps "$CONFIG_FILE" "lumberhack"
+  _runs_validate_or_create_root
+  buildDeps "$CONFIG_FILE" "lumber-hack"
   _startup_checkpoint "helpers.setup"
 }
 
-# -- Ensure project directories exist ------------------------------------------
+# ── Ensure project directories exist ──────────────────────────────────────────
 _ensure_dirs() {
-  mkdir -p "${LH_DIR:?}"
-  mkdir -p "${LH_DIR}/runs"
+  _runs_validate_or_create_root
 }
 
-# -- Error handling helpers ----------------------------------------------------
+# ── Error handling helpers ────────────────────────────────────────────────────
 _error() {
-  printf 'Error: %s\n' "$(_terminal_safe_line "$1")" >&2
+  if declare -f _color_output_enabled >/dev/null 2>&1 && _color_output_enabled; then
+    printf '%sError:%s %s\n' "$(_color_code error)" "$(_color_code reset)" "$1" >&2
+  else
+    printf 'Error: %s\n' "$1" >&2
+  fi
   exit 1
 }
 
-# -- Source shared helper modules ----------------------------------------------
+# ── Source shared helper modules ──────────────────────────────────────────────
 source "$_helpers_dir/output.sh"
 source "$_helpers_dir/prints.sh"
 source "$_helpers_dir/dependency_registry.sh"
-source "$_helpers_dir/json.sh"
+source "$_helpers_dir/json_extract.sh"
 source "$_helpers_dir/coding_agent.sh"
+source "$_helpers_dir/agent_tasks.sh"
 source "$_helpers_dir/config.sh"
 source "$_helpers_dir/adapter_registry.sh"
+source "$_helpers_dir/process_registry.sh"
 source "$_helpers_dir/project_lock.sh"
 source "$_helpers_dir/runs.sh"
-source "$_helpers_dir/process_registry.sh"
+source "$_helpers_dir/run_cleanup.sh"
 source "$_helpers_dir/scan_context.sh"
+source "$_helpers_dir/source_resolver.sh"
 source "$_helpers_dir/assessment.sh"
+source "$_helpers_dir/delivery_target.sh"
 source "$_helpers_dir/execution_context.sh"
 source "$_helpers_dir/prompt_context.sh"
 source "$_helpers_dir/tickets.sh"
 source "$_helpers_dir/realign_heuristics.sh"
 source "$_helpers_dir/pipeline.sh"
+source "$_helpers_dir/run_retry.sh"
 source "$_helpers_dir/check.sh"

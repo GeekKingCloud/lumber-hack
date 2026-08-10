@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
-# slice.sh — Step 3: Expand discipline briefs into ticket-sized slices
+# slice.sh — Internal stage 4 contract: expand discipline briefs into ticket-sized slices
 #
-# Usage:
-#   lumberhack slice [options]
+# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+# Internal invocation: bash slice.sh [options]
 #
 # Options:
-#   --run <id|latest>  Use a specific run instead of the latest run
+#   --run <id|latest>   Use a specific run instead of the latest run
 #   --discipline <name> Process only the matching discipline and append results
-#   --json     Output in JSON format
+#   --finalize          Link all candidate slices into the canonical dependency graph
+#
+# Options (Output):
+#   --json|-j           Output in JSON format
+#   --quiet|-q          Suppress human-readable output
+#   --help|-h           Show internal stage usage and exit
 
+# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
@@ -32,14 +38,15 @@ _slice_try_agent_repair() {
   discipline_slug=$(_discipline_slug "$discipline")
   repair_timeout="$(_pipeline_stage_timeout_seconds slice)"
   repair_prompt=$(_build_slice_repair_prompt "$discipline" "$raw_response" "$contract_issues")
-  repair_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$repair_prompt" "$repair_timeout" "slice") || return 1
+  repair_response=$(_coding_agent_run "inspect" "$PWD" "$repair_prompt" "$repair_timeout" "slice") || return 1
 
-  if ! repaired_json=$(_json_extract "$repair_response" 2>/dev/null); then
+  if ! repaired_json=$(_extract_json "$repair_response" 2>/dev/null); then
     repaired_json="$repair_response"
   fi
 
   repaired_issues=$(_slice_result_contract_issues "$repaired_json" "$discipline")
   if [[ -n "$repaired_issues" ]]; then
+    _SLICE_LAST_REPAIR_ISSUES="$repaired_issues"
     return 1
   fi
 
@@ -62,8 +69,224 @@ _slice_salvage_result_without_flags() {
   printf '%s' "$result_json" | jq -c '{slices: .slices, flags: []}'
 }
 
+_slice_candidate_state_load() {
+  local state_file="$1"
+
+  _slice_candidate_state_valid "$state_file" || return 1
+  cat "$state_file"
+}
+
+_slice_publish_candidate_state() {
+  local state_file="$1"
+  local candidates_file="$2"
+  local candidate_flags_file="$3"
+  local candidates_json="$4"
+  local flags_json="$5"
+  local candidates_tmp=""
+  local flags_tmp=""
+  local state_tmp=""
+  local projection_tmp=""
+
+  candidates_tmp=$(mktemp) || return 1
+  flags_tmp=$(mktemp) || { rm -f "$candidates_tmp"; return 1; }
+  printf '%s\n' "$candidates_json" > "$candidates_tmp"
+  printf '%s\n' "$flags_json" > "$flags_tmp"
+  state_tmp=$(mktemp "${RUN_DIR}/.slice-candidate-state.XXXXXX") || { rm -f "$candidates_tmp" "$flags_tmp"; return 1; }
+  jq -n --slurpfile slices "$candidates_tmp" --slurpfile flags "$flags_tmp" \
+    '{schema_version:1,slices:$slices[0],flags:$flags[0]}' > "$state_tmp"
+  mv "$state_tmp" "$state_file"
+  rm -f "$candidates_tmp" "$flags_tmp"
+
+  projection_tmp=$(mktemp "${RUN_DIR}/.slice-candidates.XXXXXX")
+  jq '.slices' "$state_file" > "$projection_tmp" && mv "$projection_tmp" "$candidates_file"
+  projection_tmp=$(mktemp "${RUN_DIR}/.slice-candidate-flags.XXXXXX")
+  jq '.flags' "$state_file" > "$projection_tmp" && mv "$projection_tmp" "$candidate_flags_file"
+}
+
+_slice_refresh_execution_memory_snapshot() {
+  local snapshot_file="${RUN_DIR}/slice-graph-execution-memory.md"
+  local tmp=""
+
+  tmp=$(mktemp "${RUN_DIR}/.slice-graph-execution-memory.XXXXXX")
+  if [[ -f "${RUN_DIR}/execution_memory.md" ]]; then
+    cp "${RUN_DIR}/execution_memory.md" "$tmp"
+  else
+    printf '# Execution Memory\n\nNo prior execution-memory artifact is available for this run.\n' > "$tmp"
+  fi
+  mv "$tmp" "$snapshot_file"
+}
+
+_slice_graph_manifest_matches_candidates() {
+  local manifest_file="$1"
+  local candidates_file="$2"
+  local candidate_flags_file="$3"
+  local input_digest=""
+  local assigned_json=""
+
+  [[ -f "$manifest_file" && -f "$candidates_file" ]] || return 1
+  input_digest=$(_slices_graph_input_digest "$candidates_file" "$candidate_flags_file" "$RUN_DIR") || return 1
+  assigned_json=$(_slices_assign_ids "$(cat "$candidates_file")") || return 1
+  jq -e --arg digest "$input_digest" '
+    .schema_version == 2
+    and .status == "linked"
+    and .input_digest == $digest
+    and (.slices | type) == "array"
+    and (.flags | type) == "array"
+  ' "$manifest_file" > /dev/null 2>&1 || return 1
+  [[ -z "$(_slices_graph_contract_issues "$(jq -c '.slices' "$manifest_file")" "$assigned_json")" ]] || return 1
+  _slice_graph_preserves_candidate_flags "$manifest_file" "$candidate_flags_file" || return 1
+  [[ -z "$(_grouped_flags_contract_issues "$(jq -c '.flags' "$manifest_file")")" ]]
+}
+
+_slice_publish_graph_manifest() {
+  local manifest_file="$1"
+  local slices_file="${RUN_DIR}/slices.json"
+  local flags_json_file="${RUN_DIR}/slice-flags.json"
+  local flags_file="${RUN_DIR}/slice-flags.md"
+  local tmp=""
+
+  tmp=$(mktemp "${RUN_DIR}/.slices.XXXXXX")
+  jq '.slices' "$manifest_file" > "$tmp" && mv "$tmp" "$slices_file"
+  tmp=$(mktemp "${RUN_DIR}/.slice-flags.XXXXXX")
+  jq '.flags' "$manifest_file" > "$tmp" && mv "$tmp" "$flags_json_file"
+  _render_slice_grouped_flags_markdown "$(cat "$flags_json_file")" "$flags_file"
+}
+
+_slice_finalize_graph() {
+  local candidates_file="$1"
+  local candidate_flags_file="$2"
+  local manifest_file="$3"
+  local candidates_json=""
+  local assigned_json=""
+  local linked_result='{"slices":[],"flags":[]}'
+  local linked_slices='[]'
+  local linked_flags='[]'
+  local combined_flags='[]'
+  local graph_issues=""
+  local ordered_json=""
+  local input_digest=""
+  local task_dir=""
+  local request_file=""
+  local output_file=""
+  local prompt_file=""
+  local response_file=""
+  local attempt=1
+  local max_attempts=2
+  local retry_feedback=""
+  local tmp=""
+  local ordered_file=""
+  local combined_flags_file=""
+
+  if _slice_graph_manifest_matches_candidates "$manifest_file" "$candidates_file" "$candidate_flags_file"; then
+    _slice_publish_graph_manifest "$manifest_file"
+    return 0
+  fi
+
+  candidates_json=$(cat "$candidates_file")
+  assigned_json=$(_slices_assign_ids "$candidates_json")
+  _slice_refresh_execution_memory_snapshot
+  input_digest=$(_slices_graph_input_digest "$candidates_file" "$candidate_flags_file" "$RUN_DIR")
+
+  while (( attempt <= max_attempts )); do
+    task_dir="$(_agent_task_next_dir "$RUN_DIR" "slice-dependencies")"
+    request_file="${task_dir}/request.json"
+    output_file="${task_dir}/output.json"
+    prompt_file="${task_dir}/prompt.md"
+    response_file="${task_dir}/response.txt"
+    mkdir -p "$task_dir/inputs"
+    printf '%s\n' "$assigned_json" > "$task_dir/inputs/slices.json"
+    cp "$candidate_flags_file" "$task_dir/inputs/slice-flags.json"
+    cp "${RUN_DIR}/project_context.md" "$task_dir/inputs/project_context.md"
+    cp "${RUN_DIR}/development_plan.md" "$task_dir/inputs/development_plan.md"
+    cp "${RUN_DIR}/delivery-target.json" "$task_dir/inputs/delivery-target.json"
+    if [[ -f "${RUN_DIR}/execution_memory.md" ]]; then
+      cp "${RUN_DIR}/execution_memory.md" "$task_dir/inputs/execution_memory.md"
+    else
+      printf '# Execution Memory\n\nNo prior execution-memory artifact is available for this run.\n' > "$task_dir/inputs/execution_memory.md"
+    fi
+    printf '%s\n' "$retry_feedback" > "$task_dir/inputs/retry-feedback.txt"
+
+    jq -n \
+      --arg run_id "$RUN_ID" \
+      --arg project_context_file "$task_dir/inputs/project_context.md" \
+      --arg development_plan_file "$task_dir/inputs/development_plan.md" \
+      --arg delivery_target_file "$task_dir/inputs/delivery-target.json" \
+      --arg execution_memory_file "$task_dir/inputs/execution_memory.md" \
+      --arg slices_file "$task_dir/inputs/slices.json" \
+      --arg slice_flags_file "$task_dir/inputs/slice-flags.json" \
+      --arg output_file "$output_file" \
+      --rawfile retry_feedback "$task_dir/inputs/retry-feedback.txt" '
+      {
+        task: "slice_dependencies",
+        run_id: $run_id,
+        project_context_file: $project_context_file,
+        development_plan_file: $development_plan_file,
+        delivery_target_file: $delivery_target_file,
+        execution_memory_file: $execution_memory_file,
+        slices_file: $slices_file,
+        slice_flags_file: $slice_flags_file,
+        retry_feedback: $retry_feedback,
+        output_file: $output_file
+      }' > "$request_file"
+
+    _agent_task_run_json "slice_dependencies" "prompts/commands/SLICE_DEPENDENCIES.md" "$request_file" "$output_file" "$task_dir" "$(_pipeline_stage_timeout_seconds slice)" "slice" "$prompt_file" "$response_file"
+    linked_result=$(cat "$output_file")
+    if printf '%s' "$linked_result" | jq -e 'type == "object" and (.slices | type) == "array" and (.flags | type) == "array"' > /dev/null 2>&1; then
+      linked_slices=$(printf '%s' "$linked_result" | jq -c '.slices')
+      graph_issues=$(_slices_graph_contract_issues "$linked_slices" "$assigned_json" "1")
+      if [[ -z "$graph_issues" ]]; then
+        linked_slices=$(_slices_transitive_reduce "$linked_slices")
+        graph_issues=$(_slices_graph_contract_issues "$linked_slices" "$assigned_json")
+      fi
+      if [[ -z "$graph_issues" ]]; then
+        break
+      fi
+    else
+      graph_issues="Dependency linker must return an object with slices and flags arrays."
+    fi
+
+    if (( attempt == max_attempts )); then
+      _error "Slice dependency linking failed: ${graph_issues//$'\n'/ } Artifacts: ${task_dir}"
+    fi
+    retry_feedback="$graph_issues"
+    attempt=$((attempt + 1))
+  done
+
+  linked_flags=$(printf '%s' "$linked_result" | jq -c '.flags')
+  if [[ -n "$(_planning_flags_contract_issues "$linked_flags" "1")" ]]; then
+    _error "Slice dependency linker returned invalid planning flags. Artifacts: ${task_dir}"
+  fi
+
+  # The linked-graph contract already rejects cycles and invalid dependencies.
+  # Preserve candidate_ordinal workflow order in the public slice projection;
+  # execution derives dependency readiness from the graph itself.
+  ordered_json="$linked_slices"
+
+  combined_flags=$(cat "$candidate_flags_file")
+  combined_flags=$(_grouped_flags_merge "$combined_flags" "$(_slice_link_flag_groups_from_result "$ordered_json" "$linked_flags")")
+  combined_flags=$(_grouped_flags_merge "$combined_flags" "$(_slice_flag_groups_for_json "$ordered_json")")
+  [[ -z "$(_grouped_flags_contract_issues "$combined_flags")" ]] || _error "Slice dependency linking produced invalid grouped flags."
+
+  ordered_file=$(mktemp)
+  combined_flags_file=$(mktemp)
+  printf '%s\n' "$ordered_json" > "$ordered_file"
+  printf '%s\n' "$combined_flags" > "$combined_flags_file"
+  tmp=$(mktemp "${RUN_DIR}/.slice-graph.XXXXXX")
+  jq -n \
+    --argjson schema_version 2 \
+    --arg status "linked" \
+    --arg input_digest "$input_digest" \
+    --slurpfile slices "$ordered_file" \
+    --slurpfile flags "$combined_flags_file" \
+    '{schema_version:$schema_version,status:$status,input_digest:$input_digest,slices:$slices[0],flags:$flags[0]}' > "$tmp"
+  rm -f "$ordered_file" "$combined_flags_file"
+  mv "$tmp" "$manifest_file"
+  _slice_publish_graph_manifest "$manifest_file"
+}
+
 run_selector=""
 discipline_filter=""
+finalize=0
 json=0
 quiet=0
 while [[ $# -gt 0 ]]; do
@@ -77,14 +300,15 @@ while [[ $# -gt 0 ]]; do
       [[ $# -lt 2 ]] && _error "--discipline requires a discipline name"
       discipline_filter="$2"
       shift 2 ;;
+    --finalize)
+      finalize=1
+      shift ;;
     --quiet|-q)
       quiet=1
       shift ;;
-    --json)
+    --json|-j)
       json=1
       shift ;;
-    -j)
-      _error "unknown option for slice: $1" ;;
     -*)
       _error "unknown option for slice: $1" ;;
     *)
@@ -106,18 +330,25 @@ disciplines_to_process_json="$disciplines_json"
 retry_feedback=""
 slices_json="[]"
 slice_flag_groups="[]"
+slice_candidates_file="${RUN_DIR}/slice-candidates.json"
+slice_candidate_flags_file="${RUN_DIR}/slice-candidate-flags.json"
+slice_candidate_state_file="${RUN_DIR}/slice-candidate-state.json"
+slice_graph_file="${RUN_DIR}/slice-graph.json"
 slice_flags_json_file="${RUN_DIR}/slice-flags.json"
 slice_flags_file="${RUN_DIR}/slice-flags.md"
 
-if [[ -f "${RUN_DIR}/slices.json" ]]; then
-  slices_json=$(cat "${RUN_DIR}/slices.json")
+candidate_state_json=""
+if candidate_state_json=$(_slice_candidate_state_load "$slice_candidate_state_file" 2>/dev/null); then
+  slices_json=$(printf '%s' "$candidate_state_json" | jq -c '.slices')
+  slice_flag_groups=$(printf '%s' "$candidate_state_json" | jq -c '.flags')
+  _slice_publish_candidate_state "$slice_candidate_state_file" "$slice_candidates_file" "$slice_candidate_flags_file" "$slices_json" "$slice_flag_groups"
+elif [[ -f "$slice_candidate_state_file" ]]; then
+  _error "Slice candidate state is invalid. Resume or retry from the slice stage to regenerate it."
 fi
 
-if [[ -f "$slice_flags_json_file" ]]; then
-  slice_flag_groups=$(cat "$slice_flags_json_file")
-fi
-
-if [[ -n "$discipline_filter" ]]; then
+if [[ "$finalize" == "1" ]]; then
+  disciplines_to_process_json='[]'
+elif [[ -n "$discipline_filter" ]]; then
   disciplines_to_process_json=$(
     jq -c --arg discipline "$discipline_filter" '
       map(select(.discipline == $discipline))
@@ -138,26 +369,52 @@ while IFS= read -r discipline_entry; do
   max_attempts=2
   retry_feedback=""
   discipline_result='{"slices":[],"flags":[]}'
+  _SLICE_LAST_REPAIR_ISSUES=""
 
-  if [[ "$quiet" != "1" ]]; then
-    _outf '  Processing %s slices\n' "$discipline"
-  fi
+  _verbose_logf 'Processing %s slices' "$discipline"
 
   while (( attempt <= max_attempts )); do
-    _outf '    Attempt %s/%s for %s\n' "$attempt" "$max_attempts" "$discipline"
+    _verbose_logf 'Attempt %s/%s for %s' "$attempt" "$max_attempts" "$discipline"
     discipline_slug=$(_discipline_slug "$discipline")
-    agent_prompt=$(_build_slice_agent_prompt "$RUN_DIR" "$discipline" "$discipline_context" "$slices_json" "$retry_feedback")
+    task_dir="$(_agent_task_next_dir "$RUN_DIR" "slice-${discipline_slug}")"
+    request_file="${task_dir}/request.json"
+    output_file="${task_dir}/output.json"
+    prompt_file="${task_dir}/prompt.md"
+    response_file="${task_dir}/response.txt"
+    existing_slices_file="${task_dir}/existing-slices.json"
+    mkdir -p "$task_dir"
+    printf '%s\n' "$slices_json" > "$existing_slices_file"
 
-    if [[ "$quiet" == "1" ]]; then
-      agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_SLICE" "slice")
-    else
-      agent_response=$(_coding_agent_run "inspect" "$PROJECT_ROOT" "$agent_prompt" "$PIPELINE_TIMEOUT_SLICE" "slice")
-    fi
+    jq -n \
+      --arg run_id "$RUN_ID" \
+      --arg run_dir "$RUN_DIR" \
+      --arg project_context_file "${RUN_DIR}/project_context.md" \
+      --arg development_plan_file "${RUN_DIR}/development_plan.md" \
+      --arg delivery_target_file "${RUN_DIR}/delivery-target.json" \
+      --arg execution_memory_file "${RUN_DIR}/execution_memory.md" \
+      --arg discipline "$discipline" \
+      --arg discipline_context "$discipline_context" \
+      --arg retry_feedback "$retry_feedback" \
+      --arg output_file "$output_file" \
+      --slurpfile existing_slices "$existing_slices_file" '
+      {
+        task: "slice",
+        run_id: $run_id,
+        run_dir: $run_dir,
+        project_context_file: $project_context_file,
+        development_plan_file: $development_plan_file,
+        delivery_target_file: $delivery_target_file,
+        execution_memory_file: $execution_memory_file,
+        discipline: $discipline,
+        discipline_context: $discipline_context,
+        existing_slices: $existing_slices[0],
+        retry_feedback: $retry_feedback,
+        output_file: $output_file
+      }' > "$request_file"
 
-    if ! discipline_result=$(_json_extract "$agent_response" 2>/dev/null); then
-      discipline_result="$agent_response"
-    fi
-
+    _agent_task_run_json "slice" "prompts/commands/SLICE.md" "$request_file" "$output_file" "$PROJECT_ROOT" "$(_pipeline_stage_timeout_seconds slice)" "slice" "$prompt_file" "$response_file"
+    agent_response="$(cat "$response_file")"
+    discipline_result="$(cat "$output_file")"
     contract_issues=$(_slice_result_contract_issues "$discipline_result" "$discipline")
     if [[ -z "$contract_issues" ]]; then
       break
@@ -175,7 +432,8 @@ while IFS= read -r discipline_entry; do
     fi
 
     if (( attempt == max_attempts )); then
-      _error "Slice failed for ${discipline}: ${contract_issues//$'\n'/ }"
+      latest_issues="${_SLICE_LAST_REPAIR_ISSUES:-$contract_issues}"
+      _error "Slice failed for ${discipline}: ${latest_issues//$'\n'/ } Artifacts: ${task_dir}"
     fi
 
     retry_feedback="$contract_issues"
@@ -185,7 +443,7 @@ while IFS= read -r discipline_entry; do
     attempt=$((attempt + 1))
   done
 
-  discipline_slices=$(printf '%s' "$discipline_result" | jq -c '.slices')
+  discipline_slices=$(printf '%s' "$discipline_result" | jq -c '[.slices[] | {discipline, slice, context}]')
   discipline_slices=$(_slices_normalize_json "$discipline_slices")
   discipline_flags=$(printf '%s' "$discipline_result" | jq -c '.flags')
   discipline_flag_groups=$(_slice_flag_groups_from_result "$discipline" "$discipline_slices" "$discipline_flags")
@@ -199,17 +457,40 @@ while IFS= read -r discipline_entry; do
 done < <(printf '%s' "$disciplines_to_process_json" | jq -c '.[]')
 
 slices_json=$(_slices_normalize_json "$slices_json")
-echo "$slices_json" > "${RUN_DIR}/slices.json"
-deterministic_flag_groups=$(_slice_flag_groups_for_json "$slices_json")
-slice_flag_groups=$(_grouped_flags_merge "$slice_flag_groups" "$deterministic_flag_groups")
-
 group_issues=$(_grouped_flags_contract_issues "$slice_flag_groups")
 if [[ -n "$group_issues" ]]; then
   _error "Slice produced invalid grouped flags: ${group_issues//$'\n'/ }"
 fi
+_slice_publish_candidate_state "$slice_candidate_state_file" "$slice_candidates_file" "$slice_candidate_flags_file" "$slices_json" "$slice_flag_groups"
 
-printf '%s\n' "$slice_flag_groups" > "$slice_flags_json_file"
-_render_slice_grouped_flags_markdown "$slice_flag_groups" "$slice_flags_file"
+if [[ "$finalize" != "1" && -n "$discipline_filter" ]]; then
+  candidate_count=$(printf '%s' "$slices_json" | jq 'length')
+  if [[ "$json" == "1" ]]; then
+    jq -n \
+      --arg run_id "$RUN_ID" \
+      --argjson count "$candidate_count" \
+      --arg file "$slice_candidates_file" \
+      '{run_id:$run_id,status:"slice_candidates_updated",count:$count,file:$file,next:"slice_finalize"}'
+  else
+    _outf '  Candidate slices saved: %s\n' "$candidate_count"
+  fi
+  exit 0
+fi
+
+disciplines_tmp=$(mktemp)
+candidates_tmp=$(mktemp)
+printf '%s\n' "$disciplines_json" > "$disciplines_tmp"
+printf '%s\n' "$slices_json" > "$candidates_tmp"
+missing_disciplines=$(jq -nc --slurpfile disciplines "$disciplines_tmp" --slurpfile candidates "$candidates_tmp" '
+  [ $disciplines[0][].discipline as $discipline | select(any($candidates[0][]; .discipline == $discipline) | not) | $discipline ]
+')
+rm -f "$disciplines_tmp" "$candidates_tmp"
+if [[ "$(printf '%s' "$missing_disciplines" | jq 'length')" -gt 0 ]]; then
+  _error "Cannot finalize slices before every delegated discipline has candidates: $(printf '%s' "$missing_disciplines" | jq -r 'join(", ")')"
+fi
+
+_slice_finalize_graph "$slice_candidates_file" "$slice_candidate_flags_file" "$slice_graph_file"
+slices_json=$(cat "${RUN_DIR}/slices.json")
 
 slice_count=$(echo "$slices_json" | jq 'length')
 
@@ -227,17 +508,17 @@ if [[ "$json" == "1" ]]; then
   "slice_flags_json": "${slice_flags_json_file}",
   "slice_flags": "${slice_flags_file}",
   "execution_memory_file": "${RUN_DIR}/execution_memory.md",
-  "next": "ticketer"
+  "next": "ticket"
 }
 EOF
 else
   print_section "Slice complete"
-  _outf '  Run ID: %s\n' "$RUN_ID"
-  _outf '  Slices created: %s\n\n' "$slice_count"
+  _outf '  Run ID:          %s\n' "$RUN_ID"
+  _outf '  Slices created:  %s\n\n' "$slice_count"
   _outf '  File: %s/slices.json\n\n' "$RUN_DIR"
   _outf '  Flags JSON: %s/slice-flags.json\n\n' "$RUN_DIR"
   _outf '  Flags: %s/slice-flags.md\n\n' "$RUN_DIR"
-  _outf '  Next step: lumberhack ticketer\n\n'
+  _outf '  Continue the lifecycle with: lumberhack resume %s\n\n' "$RUN_ID"
 fi
 
 exit 0

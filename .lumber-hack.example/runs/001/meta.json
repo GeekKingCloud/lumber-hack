@@ -1,0 +1,25 @@
+{
+  "run_id": "001",
+  "timestamp": "2026-04-08T06:26:36Z",
+  "concept": "Build TrackShift, a Windows executable that lets a user open a video file, inspect its separate audio tracks, place control points on a timeline to adjust volume for selected portions of those tracks, preview the result, and export a corrected video.",
+  "invocation_digest": "72bfa760fba382ba4e0990558b365d436fff2b0d",
+  "git_hash": "null",
+  "status": "realign_complete",
+  "iteration": 1,
+  "discipline_count": 3,
+  "slice_count": 10,
+  "unapproved_ticket_count": 10,
+  "ticket_contract_failure_count": 0,
+  "ticket_count": 10,
+  "final_ticket_count": 10,
+  "realign_change_mode": "approved_unchanged",
+  "realign": {
+    "status": "completed",
+    "summary": "# Realign Report\n\nThe draft queue was approved unchanged. No dependency, completion-gate, or proof-ownership amendments were required.\n",
+    "change_mode": "approved_unchanged",
+    "draft_ticket_count": 10,
+    "updated_ticket_count": 10,
+    "changed_ids": [],
+    "timestamp": "2026-04-08T06:27:12Z"
+  }
+}
