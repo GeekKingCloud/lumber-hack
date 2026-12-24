@@ -318,3 +318,18 @@ EOF
   [ "$status" -eq 0 ]
   [ ! -e "$taskkill_log" ]
 }
+
+@test "resume of another run reports contention and preserves live work for explicit cancel" {
+  create_run_fixture 002
+  sleep 300 &
+  CANCEL_TEST_PID=$!
+  write_registry_record "$CANCEL_TEST_PID"
+  run bash "$LUMBERHACK_DIR/resume.sh" 002 --json
+  [ "$status" -ne 0 ]
+  kill -0 "$CANCEL_TEST_PID"
+  [[ "$output" == *"lumberhack cancel"* ]]
+  [ -f ".lumber-hack/runtime/processes/$CANCEL_TEST_PID.json" ]
+  run bash "$LUMBERHACK_DIR/cancel.sh" --json
+  [ "$status" -eq 0 ]
+  jq -e '.cancelled_count == 1' <<< "$output"
+}

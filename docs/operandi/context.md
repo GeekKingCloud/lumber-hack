@@ -70,7 +70,7 @@ lumberhack clean
 
 `run` asks for current-state source material, the product concept, optional future-state material, and unresolved assessment decisions. Entering `skip` for an assessment question records a deliberate unanswered state; it does not skip a pipeline stage.
 
-`resume` is the normal recovery path for incomplete planning or orchestration. It performs recorded-work cancellation preflight, reuses `invocation.json` without semantic overrides, deterministically reconstructs bounded lifecycle metadata when safe, and resumes unresolved assessment questions or failed semantic stages before continuing. Missing or malformed invocation metadata is not reconstructable and must fail before cancellation or repair. Explicit deterministic metadata repair remains `check --fix`.
+`resume` is the normal recovery path for incomplete planning or orchestration. It clears stale records but refuses live work without signalling it, reuses `invocation.json` without semantic overrides, deterministically reconstructs bounded lifecycle metadata when safe, and resumes unresolved assessment questions or failed semantic stages before continuing. Missing or malformed invocation metadata is not reconstructable and must fail before stale cleanup or repair. Explicit deterministic metadata repair remains `check --fix`.
 
 `retry` is the immutable-lineage recovery path. It leaves the selected source run untouched, rejects live or ambiguous apply state, copies `invocation.json` exactly, and starts a separate run from the validated contiguous prefix. It must not accept concept, source, or assumption overrides.
 

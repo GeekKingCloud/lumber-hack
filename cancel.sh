@@ -18,10 +18,14 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
 json=0
 quiet=0
+stale_only=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
+    --lumberhack-internal-stale-only)
+      stale_only=1
+      shift ;;
     --json|-j)
       json=1
       shift ;;
@@ -268,6 +272,9 @@ _cancel_registry_records() {
     detail=""
 
     identity_state="$(_process_identity_state "$pid" "$process_identity")"
+    if (( stale_only )) && [[ "$identity_state" == match || "$identity_state" == unknown ]]; then
+      _error "Project work may still be active. Wait for it to finish or explicitly run lumberhack cancel."
+    fi
     case "$identity_state" in
       dead)
         action="stale_record_removed"
@@ -363,6 +370,9 @@ _cancel_lock_file() {
     action="stale_record_removed"
   fi
 
+  if (( stale_only )) && [[ "$action" == unauthenticated_lock_ignored ]]; then
+    _error "Project lock still in use. Wait for the owner to finish or inspect lumberhack cancel."
+  fi
   if [[ "$action" == "stale_record_removed" ]]; then
     lock_dir="$(dirname "$lock_file")"
     if [[ -e "$lock_file" || -L "$lock_file" ]]; then

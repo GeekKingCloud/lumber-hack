@@ -128,7 +128,7 @@ lumberhack resume 3
 lumberhack resume latest -j
 ```
 
-Resumes an existing run through the normal pipeline. With no selector it uses the latest existing run. Resume reuses the original concept, scan/spec sources, and assumption mode recorded in `invocation.json`; those semantic inputs cannot be changed while continuing the same run. Before resuming, it performs the same recorded-work cancellation preflight as `cancel` and automatically reconstructs bounded lifecycle metadata when safe. Ticket, realign, and other semantic failures resume their owning pipeline stage; explicit deterministic metadata repair remains `check --fix`.
+Resumes an existing run through the normal pipeline. With no selector it uses the latest existing run. Resume reuses the original concept, scan/spec sources, and assumption mode recorded in `invocation.json`; those semantic inputs cannot be changed while continuing the same run. Before resuming, it clears stale records and checks lifecycle metadata. It refuses live work without signalling it. Wait for it to finish or use `lumberhack cancel` explicitly. Ticket, realign, and other semantic failures resume their owning pipeline stage; explicit deterministic metadata repair remains `check --fix`.
 
 | Option          | Purpose                                   |
 |-----------------|-------------------------------------------|

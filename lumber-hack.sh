@@ -202,6 +202,6 @@ esac
 
 # ── Dispatch ──────────────────────────────────────────────────────────────────
 if [[ "$quiet" == "1" ]]; then
-  exec bash "$LUMBERHACK_DIR/${CMD}.sh" --quiet "$@"
+  exec "$BASH" "$LUMBERHACK_DIR/${CMD}.sh" --quiet "$@"
 fi
-exec bash "$LUMBERHACK_DIR/${CMD}.sh" "$@"
+exec "$BASH" "$LUMBERHACK_DIR/${CMD}.sh" "$@"

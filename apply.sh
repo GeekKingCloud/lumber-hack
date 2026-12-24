@@ -177,7 +177,7 @@ if _spinner_enabled; then
   _spinner_start "Applying tickets through ${adapter_name}..."
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
-    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$attempt_request_file"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" "$BASH" "$adapter_runner" "$attempt_request_file"
   apply_status=$?
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
   _spinner_stop
@@ -185,7 +185,7 @@ else
   [[ "$quiet" == "1" ]] || _outf '  Adapter: %s\n' "$adapter_name"
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
-    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$attempt_request_file"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" "$BASH" "$adapter_runner" "$attempt_request_file"
   apply_status=$?
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
 fi

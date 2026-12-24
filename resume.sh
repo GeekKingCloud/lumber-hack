@@ -56,14 +56,6 @@ _resume_run_check_fix() {
   fi
 }
 
-_resume_cancel_recorded_work() {
-  local output_file="$1"
-
-  if ! "${BASH:-bash}" "$LUMBERHACK_DIR/cancel.sh" --quiet --json > "$output_file"; then
-    _error "cancel preflight failed before resume. Run 'lumberhack cancel' and inspect the output before resuming."
-  fi
-}
-
 # ── Parse flags ───────────────────────────────────────────────────────────────
 json=0
 quiet=0
@@ -115,12 +107,13 @@ _run_invocation_json "$RUN_DIR" >/dev/null \
   || _error "Run ${RUN_ID} is missing valid invocation metadata and cannot be resumed safely. Run 'lumberhack check ${RUN_ID}' for recovery guidance."
 
 cancel_output_file="${RUN_DIR}/resume-cancel.json"
-_run_retry_require_path_within_run "$RUN_DIR" "$cancel_output_file" || _error "Resume cancellation report resolves outside run ${RUN_ID}"
-_resume_cancel_recorded_work "$cancel_output_file"
+preflight=$("$BASH" "$LUMBERHACK_DIR/cancel.sh" --lumberhack-internal-stale-only --quiet --json)
 
 # Hold resume ownership across diagnosis, optional child repair, and the exec
 # handoff into run.sh. The child check process re-enters this related lock.
 _acquire_project_command_lock "resume"
+_run_retry_require_path_within_run "$RUN_DIR" "$cancel_output_file" || _error "Resume cancellation report resolves outside run ${RUN_ID}"
+printf '%s\n' "$preflight" > "$cancel_output_file"
 
 CHECK_REPORT_JSON="$(_check_report_json "$RUN_ID")"
 repair_output_file="${RUN_DIR}/resume-check-fix.json"

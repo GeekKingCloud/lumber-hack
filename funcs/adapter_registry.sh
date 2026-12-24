@@ -158,7 +158,7 @@ _adapter_capabilities_json() {
   local output=""
 
   runner_file="$(_ticket_manager_adapter_require_runner "$adapter")"
-  output=$(bash "$runner_file" --capabilities "$project_root" 2>&1) || true
+  output=$("$BASH" "$runner_file" --capabilities "$project_root" 2>&1) || true
 
   if printf '%s\n' "$output" | jq -e 'type == "object" and (.ok | type == "boolean") and (.status | type == "string") and (.operations | type == "array")' >/dev/null 2>&1; then
     printf '%s\n' "$output"

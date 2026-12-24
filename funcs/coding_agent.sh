@@ -13,10 +13,11 @@ _coding_agent_adapter_local() {
 }
 
 _coding_agent_is_available() {
-  if declare -f depsCall >/dev/null && depsCall "coding_agent.is_available"; then
-    return 0
+  if declare -f depsCall >/dev/null && [[ -n "${LH_DEP_FN_MAP[coding_agent.is_available]:-}" ]]; then
+    depsCall "coding_agent.is_available"
+  else
+    _coding_agent_is_available_local
   fi
-  _coding_agent_is_available_local
 }
 
 _coding_agent_require_available() {
@@ -33,7 +34,7 @@ _coding_agent_is_available_local() {
   [[ -n "$adapter" ]] || return 1
   runner="$(_coding_agent_adapter_runner_path "$adapter")"
   [[ -f "$runner" ]] || return 1
-  bash "$runner" --check >/dev/null 2>&1
+  "$BASH" "$runner" --check >/dev/null 2>&1
 }
 
 _coding_agent_timeout_seconds() {
@@ -162,10 +163,11 @@ _coding_agent_record_timeout_context() {
 }
 
 _coding_agent_run() {
-  if declare -f depsCall >/dev/null && depsCall "coding_agent.run" "$@"; then
-    return 0
+  if declare -f depsCall >/dev/null && [[ -n "${LH_DEP_FN_MAP[coding_agent.run]:-}" ]]; then
+    depsCall "coding_agent.run" "$@"
+  else
+    _coding_agent_run_local "$@"
   fi
-  _coding_agent_run_local "$@"
 }
 
 _coding_agent_prompt_header() {
@@ -233,7 +235,7 @@ _coding_agent_run_local() {
     "" \
     "$stdout_file" \
     "$stderr_file" \
-    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$runner" "$mode" "$cwd" "$prompt_file" "$output_file" "$timeout_seconds" "$wrapup_seconds" "$stage_label"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" "$BASH" "$runner" "$mode" "$cwd" "$prompt_file" "$output_file" "$timeout_seconds" "$wrapup_seconds" "$stage_label"
   status=$?
 
   if [[ "$had_errexit" -eq 1 ]]; then

@@ -55,9 +55,9 @@ export PROJECT_ROOT
 # ── Already initialised ───────────────────────────────────────────────────────
 if [[ -d "$project_root/.lumber-hack" ]]; then
   if [[ "$quiet" == "1" ]]; then
-    exec bash "$LUMBERHACK_DIR/update.sh" --quiet
+    exec "$BASH" "$LUMBERHACK_DIR/update.sh" --quiet
   fi
-  exec bash "$LUMBERHACK_DIR/update.sh"
+  exec "$BASH" "$LUMBERHACK_DIR/update.sh"
 fi
 
 # ── Init running ──────────────────────────────────────────────────────────────

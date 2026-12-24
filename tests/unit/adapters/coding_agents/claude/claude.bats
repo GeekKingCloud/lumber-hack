@@ -37,6 +37,7 @@ SCRIPT
 #!/usr/bin/env bash
 set -euo pipefail
 printf 'args=%s\n' "$*"
+cat
 SCRIPT
   chmod +x "$BIN_DIR/claude"
 
@@ -46,4 +47,18 @@ SCRIPT
   grep -q -- '--permission-mode plan' "$OUTPUT_FILE"
   ! grep -q -- 'acceptEdits' "$OUTPUT_FILE"
   grep -q "Inspect the project." "$OUTPUT_FILE"
+}
+
+@test "claude streams large prompts byte for byte without putting them in argv" {
+  cat > "$BIN_DIR/claude" <<'SCRIPT'
+#!/usr/bin/env bash
+[[ "$*" != *aaaa* ]] || exit 1
+cat
+SCRIPT
+  chmod +x "$BIN_DIR/claude"
+  cd "$TEST_PROJECT_DIR"
+  printf '%200000s\n\n' '' | tr ' ' a > large
+  run env PATH="$BIN_DIR:$PATH" bash "$RUNNER" inspect "$PWD" "$PWD/large" "$OUTPUT_FILE"
+  [ "$status" -eq 0 ]
+  cmp large "$OUTPUT_FILE"
 }

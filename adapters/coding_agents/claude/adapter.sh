@@ -19,10 +19,9 @@ esac
 cwd="$2"
 prompt_file="$3"
 output_file="$4"
-prompt="$(cat "$prompt_file")"
 args=("$cmd" --print --output-format text --bare --permission-mode plan)
 
 (
   cd "$cwd"
-  "${args[@]}" "$prompt" > "$output_file"
+  "${args[@]}" < "$prompt_file" > "$output_file"
 )

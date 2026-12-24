@@ -221,10 +221,10 @@ _scan_absolute_source_path() {
   local dir=""
 
   if [[ -d "$path" ]]; then
-    (cd "$path" && pwd -P)
+    (CDPATH= cd -P -- "$path" && pwd -P)
   else
-    dir="$(cd "$(dirname "$path")" && pwd -P)"
-    printf '%s/%s\n' "$dir" "$(basename "$path")"
+    dir="$(CDPATH= cd -P -- "$(dirname -- "$path")" && pwd -P)" || return 1
+    printf '%s/%s\n' "$dir" "$(basename -- "$path")"
   fi
 }
 
@@ -239,54 +239,40 @@ _reference_slug() {
 _copy_reference_material() {
   local source_path="$1" destination_dir="$2" slug destination
   [[ -e "$source_path" ]] || return 1
-  mkdir -p "$destination_dir"
+  [[ ! -L "$destination_dir" ]] || return 1
+  mkdir -p "$destination_dir" || return 1
   slug="$(_reference_slug "$source_path")"
   destination="$destination_dir/$slug"
-  if [[ -e "$destination" ]]; then
+  if [[ -e "$destination" || -L "$destination" ]]; then
     local index=2
-    while [[ -e "${destination_dir}/${index}-${slug}" ]]; do
+    while [[ -e "${destination_dir}/${index}-${slug}" || -L "${destination_dir}/${index}-${slug}" ]]; do
       index=$((index + 1))
     done
     destination="${destination_dir}/${index}-${slug}"
   fi
   if [[ -d "$source_path" ]]; then
-    cp -R "$source_path" "$destination"
+    local link
+    link=$(find "$source_path" -type l -print -quit) || return 1
+    [[ -z "$link" ]] || return 1
+    cp -RP "$source_path" "$destination" || return 1
   else
-    cp "$source_path" "$destination"
+    cp "$source_path" "$destination" || return 1
   fi
   printf '%s\n' "$destination"
 }
 
-_physical_existing_path() {
-  local path="$1" dir
-  if [[ -d "$path" ]]; then
-    (cd "$path" && pwd -P)
-  elif [[ -e "$path" ]]; then
-    dir="$(cd "$(dirname "$path")" && pwd -P)"
-    printf '%s/%s\n' "$dir" "$(basename "$path")"
-  else
-    printf '%s\n' "$path"
-  fi
-}
-
-_path_is_allowed_reference_source() {
-  local source_path="$1" allowed_sources_json="${2:-[]}" count i allowed source_real allowed_real
-  source_real="$(_physical_existing_path "$source_path")"
-  count="$(printf '%s\n' "$allowed_sources_json" | jq 'if type == "array" then length else 0 end' 2>/dev/null || printf '0')"
-  i=0
-  while (( i < count )); do
-    allowed="$(printf '%s\n' "$allowed_sources_json" | jq -r --argjson i "$i" '.[$i] // empty')"
-    if [[ -n "$allowed" ]]; then
-      allowed_real="$(_physical_existing_path "$allowed")"
-      if [[ -e "$source_path" && -e "$allowed" && "$source_path" -ef "$allowed" ]]; then
-        return 0
-      fi
-      if [[ "$source_path" == "$allowed" || "$source_path" == "$allowed"/* || "$source_real" == "$allowed_real" || "$source_real" == "$allowed_real"/* ]]; then
-        return 0
-      fi
+_allowed_reference_source() {
+  local path="$1" allowed_sources_json="$2" source_real allowed allowed_real
+  [[ ! -L "$path" && ( -f "$path" || -d "$path" ) ]] || return 1
+  source_real=$(_scan_absolute_source_path "$path") || return 1
+  while IFS= read -r allowed; do
+    [[ -e "$allowed" && ! -L "$allowed" ]] || continue
+    allowed_real=$(_scan_absolute_source_path "$allowed") || continue
+    if [[ "$source_real" == "$allowed_real" || ( -d "$allowed_real" && "$source_real" == "${allowed_real%/}/"* ) ]]; then
+      printf '%s\n' "$source_real"
+      return 0
     fi
-    i=$((i + 1))
-  done
+  done < <(jq -r '.[] | strings | select(test("[\r\n]") | not)' <<< "$allowed_sources_json")
   return 1
 }
 
@@ -303,7 +289,7 @@ _merge_reference_index_from_output() {
   while (( i < count )); do
     source_path="$(printf '%s\n' "$new_refs" | jq -r --argjson i "$i" '.[$i].source_path // .[$i].path // empty')"
     copied_path=""
-    if [[ -z "$copied_path" && -n "$source_path" && -e "$source_path" ]] && _path_is_allowed_reference_source "$source_path" "$allowed_sources_json"; then
+    if source_path=$(_allowed_reference_source "$source_path" "$allowed_sources_json"); then
       copied_path="$(_copy_reference_material "$source_path" "$references_dir" 2>/dev/null || true)"
     fi
     indexed_refs="$(printf '%s\n' "$new_refs" | jq -c \
