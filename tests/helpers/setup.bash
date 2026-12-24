@@ -6,7 +6,6 @@
 LUMBERHACK_REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LUMBERHACK_DIR="$LUMBERHACK_REPO_DIR"
 
-# Expose config mutation helpers to test files that adjust config.env fixtures.
 source "$LUMBERHACK_REPO_DIR/funcs/config.sh"
 
 write_confirmed_complete_reconciliation() {
@@ -758,7 +757,6 @@ setup_test_lh_install() {
   export LUMBERHACK_DIR="$TEST_LH_INSTALL_DIR"
 }
 
-# Create a temp project dir with a minimal .lumber-hack/ for each test
 setup_project() {
   TEST_PROJECT_DIR="$(mktemp -d)"
   TEST_ORIGINAL_XDG_RUNTIME_DIR_SET="${XDG_RUNTIME_DIR+x}"

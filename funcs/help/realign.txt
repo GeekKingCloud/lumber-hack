@@ -1,0 +1,12 @@
+realign.sh — Internal stage 6 contract: approve or minimally repair the draft queue
+
+Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+Internal invocation: bash realign.sh [options]
+
+Options:
+  --run <id|latest>   Use a specific run instead of the latest run
+
+Options (Output):
+  --json|-j           Output in JSON format
+  --quiet|-q          Suppress human-readable output
+  --help|-h           Show internal stage usage and exit

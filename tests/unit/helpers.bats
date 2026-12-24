@@ -9,7 +9,6 @@ load '../helpers/setup.bash'
 setup() {
   setup_project
   
-  # Source the files we need
   source "$LUMBERHACK_DIR/funcs/helpers.sh"
   
   cd "$TEST_PROJECT_DIR"
@@ -27,14 +26,11 @@ setup() {
 }
 
 @test "_load_config: handles missing config file gracefully" {
-  # Temporarily move config
   mv "$CONFIG_FILE" "$CONFIG_FILE.bak"
   
-  # Should not error (uses || true pattern)
   run _load_config "$TEST_PROJECT_DIR"
   [ "$status" -eq 0 ]
   
-  # Restore config
   mv "$CONFIG_FILE.bak" "$CONFIG_FILE"
 }
 
@@ -55,7 +51,6 @@ setup() {
 }
 
 @test "_setup: handles missing config file gracefully" {
-  # Remove config but keep .lumber-hack directory
   rm -f "$LH_DIR/config.env"
 
   # _load_config uses || true for missing file, so _setup succeeds
@@ -87,7 +82,6 @@ setup() {
 # ── Run-Based File Paths ──────────────────────────────────────────────────────
 
 @test "_get_run_dir: returns run directory path" {
-  # Create a run first
   _setup_run > /dev/null 2>&1
   
   run _get_run_dir "$RUN_ID"
@@ -96,7 +90,6 @@ setup() {
 }
 
 @test "_get_run_dir: returns error for nonexistent run_id" {
-  # Non-existent run directory returns exit 1
   run _get_run_dir "999"
   [ "$status" -eq 1 ]
 }
@@ -121,10 +114,8 @@ setup() {
   _setup_run > /dev/null 2>&1
   first_id="$RUN_ID"
   
-  # Create second run
   _setup_run > /dev/null 2>&1
   
-  # Get first run explicitly
   run _get_run_file "test.md" "$first_id"
   [ "$status" -eq 0 ]
   [[ "$output" == */"runs/$first_id/test.md" ]]
@@ -133,7 +124,6 @@ setup() {
 # ── Path Resolution ───────────────────────────────────────────────────────────
 
 @test "_resolve_project: finds .lumber-hack in current directory" {
-  # Already in test project which has .lumber-hack
   run _resolve_project
   [ "$status" -eq 0 ]
   [ "$output" = "$TEST_PROJECT_DIR" ]

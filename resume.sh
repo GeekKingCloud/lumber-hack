@@ -1,24 +1,12 @@
 #!/usr/bin/env bash
 # resume.sh — Reconstruct bounded lifecycle metadata, then resume the pipeline
-#
-# Usage:
-#   lumberhack resume [latest|RUN_ID] [options]
-#
-# Aliases: redouble, unpause
-#
-# Options (Output):
-#   --json|-j          Emit the resumed `run` command's machine-readable output
-#   --quiet|-q         Suppress human-readable output
-#   --help|-h          Show resume usage help and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 LUMBERHACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=funcs/helpers.sh
 source "$LUMBERHACK_DIR/funcs/helpers.sh"
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
 _resume_normalize_selector() {
   local selector="${1:-latest}"
 
@@ -56,7 +44,6 @@ _resume_run_check_fix() {
   fi
 }
 
-# ── Parse flags ───────────────────────────────────────────────────────────────
 json=0
 quiet=0
 run_requested="latest"

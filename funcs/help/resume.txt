@@ -1,0 +1,11 @@
+resume.sh — Reconstruct bounded lifecycle metadata, then resume the pipeline
+
+Usage:
+  lumberhack resume [latest|RUN_ID] [options]
+
+Aliases: redouble, unpause
+
+Options (Output):
+  --json|-j          Emit the resumed `run` command's machine-readable output
+  --quiet|-q         Suppress human-readable output
+  --help|-h          Show resume usage help and exit

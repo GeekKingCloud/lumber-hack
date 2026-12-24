@@ -95,3 +95,15 @@ assert_internal_stage_rejects() {
 
   assert_rejects 'Error: unexpected argument "stray".' init stray
 }
+
+@test "help: each command prints its packaged text verbatim for both flags" {
+  local name flag
+  for name in lumber-hack apply assess cancel check clean delegate init install realign resume retry run scan slice ticket uninstall update; do
+    cp "$LUMBERHACK_DIR/funcs/help/$name.txt" "$BATS_TEST_TMPDIR/expected"
+    case "$name" in assess|delegate|install) printf '\n' >> "$BATS_TEST_TMPDIR/expected" ;; esac
+    for flag in --help -h; do
+      bash "$LUMBERHACK_DIR/$name.sh" "$flag" > "$BATS_TEST_TMPDIR/actual"
+      cmp "$BATS_TEST_TMPDIR/expected" "$BATS_TEST_TMPDIR/actual"
+    done
+  done
+}

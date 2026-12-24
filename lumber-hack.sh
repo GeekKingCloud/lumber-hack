@@ -1,48 +1,10 @@
 #!/usr/bin/env bash
 # lumber-hack — guided planning and ticket-generation CLI
-#
-# Usage:
-#   lumberhack <command> [options]  Run a command
-#   lumberhack                      Show interactive menu
-#
-# Commands (simple, lumber, cyberpunk):
-# Setup:
-#   install                              — Install lumber-hack on this machine
-#   uninstall  | leave      | purge      — Remove lumber-hack
-#   init       | plant      | boot       — Initialise .lumber-hack/ in current directory
-#   update     | whet       | patch      — Update lumber-hack to the latest version
-#
-# Usage:
-#   run        | hew        | execute    — Guided full pipeline through apply
-#   resume     | redouble   | unpause    — Reconstruct bounded metadata, then resume a run
-#   retry      | salvage    | stim       — Create a new run from validated planning lineage
-#   clean      | mulch      | sweep      — Archive inactive runs without changing tickets
-#   check      | inspect    | ping       — Report run status, issues, and next steps
-#   cancel     | stump      | terminate  — Stop live lumber-hack work recorded for this project
-#
-# Help:
-#   help       | --help     | -h         — Print the command menu
-#   version    | --version  | -v         — Print the lumber-hack version
-#
-# Global flags:
-#   --quiet    | -q                      — Suppress decorative output
-#
-# Install:
-#   Linux/Git Bash:
-#     curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
-#   Package managers:
-#     bun install -g lumber-hack
-#     npm install -g lumber-hack
-#   macOS:
-#     brew install bash jq git
-#     curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | "$(brew --prefix)/bin/bash"
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 LUMBERHACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
 require_modern_bash() {
   local major="${BASH_VERSINFO[0]:-0}"
   local minor="${BASH_VERSINFO[1]:-0}"
@@ -66,23 +28,7 @@ _print_version() {
 }
 
 _show_help() {
-  printf 'Usage: lumberhack <command> [options]\n\n'
-  printf 'Commands:\n'
-  printf '  init       | plant      | boot       — Initialise .lumber-hack/ in current directory\n'
-  printf '  run        | hew        | execute    — Guided full pipeline through apply\n'
-  printf '  resume     | redouble   | unpause    — Reconstruct bounded metadata, then resume a run\n'
-  printf '  retry      | salvage    | stim       — Create a new run from validated planning lineage\n'
-  printf '  clean      | mulch      | sweep      — Archive inactive runs without changing tickets\n'
-  printf '  check      | inspect    | ping       — Report run status, issues, and next steps\n'
-  printf '  cancel     | stump      | terminate  — Stop live lumber-hack work recorded for this project\n'
-  printf '  update     | whet       | patch      — Update lumber-hack to the latest version\n'
-  printf '  uninstall  | leave      | purge      — Remove lumber-hack\n'
-  printf '  install                              — Install lumber-hack on this machine\n'
-  printf '  help       | --help     | -h         — Print the command menu\n'
-  printf '  version    | --version  | -v         — Print the lumber-hack version\n'
-  printf '\nGlobal flags:\n'
-  printf '  --quiet    | -q                      — Suppress decorative output\n'
-  printf '\nRun without arguments for an interactive menu.\n'
+  cat "$LUMBERHACK_DIR/funcs/help/lumber-hack.txt"
 }
 
 _stdin_is_tty() {
@@ -98,7 +44,6 @@ _tty_read() {
   printf -v "$__var_name" '%s' "$read_value"
 }
 
-# ── Interactive menu ──────────────────────────────────────────────────────────
 _show_menu() {
   if ! _stdin_is_tty; then
     printf 'Error: a command is required in non-interactive mode.\n' >&2
@@ -144,7 +89,6 @@ _show_menu() {
   esac
 }
 
-# ── Global flags ──────────────────────────────────────────────────────────────
 quiet=0
 
 _remaining=()
@@ -156,7 +100,6 @@ for _arg in "$@"; do
 done
 set -- "${_remaining[@]+"${_remaining[@]}"}"
 
-# ── Normalise command ─────────────────────────────────────────────────────────
 CMD="${1:-}"
 shift || true
 
@@ -200,7 +143,6 @@ case "$CMD" in
     ;;
 esac
 
-# ── Dispatch ──────────────────────────────────────────────────────────────────
 if [[ "$quiet" == "1" ]]; then
   exec "$BASH" "$LUMBERHACK_DIR/${CMD}.sh" --quiet "$@"
 fi

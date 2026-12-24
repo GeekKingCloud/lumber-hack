@@ -1,20 +1,6 @@
 #!/usr/bin/env bash
 # clean.sh — Archive inactive lumber-hack runs
-#
-# Usage:
-#   lumberhack clean [--completed] [--keep SELECTOR...] [--dangerous] [--json|-j] [--quiet|-q]
-#
-# Aliases: mulch, sweep
-#
-# Options:
-#   --completed  Include conservatively completed runs as cleanup candidates
-#   --keep       Keep repeated, comma-separated, or space-separated run selectors
-#   --dangerous  Archive selected candidates without interactive prompts
-#   --json|-j    Output one machine-readable summary object
-#   --quiet|-q   Suppress human-readable output
-#   --help|-h    Show clean usage help and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"

@@ -1,24 +1,10 @@
 #!/usr/bin/env bash
 # scan.sh — Internal stage 1 contract: inspect the codebase and update project context
-#
-# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
-# Internal invocation: bash scan.sh [options]
-#
-# Options:
-#   --from <path>      Use a file or folder as current-state context source material; repeat for multiple sources
-#   --form <path>      Alias for --from
-#
-# Options (Output):
-#   --json|-j          Output JSON format
-#   --quiet|-q         Suppress human-readable output
-#   --help|-h          Show internal stage usage and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# ── Parse flags ───────────────────────────────────────────────────────────────
 json=0
 quiet=0
 internal_target_run=""
@@ -49,7 +35,6 @@ done
 
 _configure_output_mode "$quiet" "$json"
 
-# ── Resolve target run ────────────────────────────────────────────────────────
 _setup
 if [[ -n "$internal_target_run" ]]; then
   internal_lock_file="$(_project_lock_file)"
@@ -76,7 +61,6 @@ if [[ "${#context_source_abs[@]}" -gt 0 ]]; then
   scan_allowed_reference_sources_json="$(printf '%s\n' "${context_source_abs[@]}" | jq -Rcs 'split("\n") | map(select(length > 0))')"
 fi
 
-# ── Build repo scan and update project context ────────────────────────────────
 print_section "Scanning codebase"
 
 _coding_agent_require_available
@@ -171,14 +155,12 @@ scan_summary="$(printf '%s\n' "$scan_output_json" | jq -r '.summary')"
 _write_project_context_bundle "$RUN_DIR"
 _write_execution_memory "$RUN_DIR"
 
-# ── Update metadata ───────────────────────────────────────────────────────────
 tmp=$(mktemp)
 jq \
   --arg run_id "$RUN_ID" \
   '.run_id = $run_id | .status = "scan_complete"' \
   "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 
-# ── Output ────────────────────────────────────────────────────────────────────
 print_section "Scan complete"
 
 if [[ "$json" == "1" ]]; then

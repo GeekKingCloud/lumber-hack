@@ -7,7 +7,6 @@ setup() {
   setup_project
   cd "$TEST_PROJECT_DIR"
 
-  # Create required input from fixtures
   create_run_fixture 001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/development_plan.md" .lumber-hack/runs/001/
@@ -38,7 +37,6 @@ teardown() {
   run bash "$LUMBERHACK_DIR/delegate.sh" --quiet
   [ "$status" -eq 0 ]
 
-  # Validate JSON structure
   jq -e '. | length > 0' .lumber-hack/runs/001/disciplines.json
   jq -e '.[0].discipline' .lumber-hack/runs/001/disciplines.json
   jq -e '.[0].context | type == "string"' .lumber-hack/runs/001/disciplines.json

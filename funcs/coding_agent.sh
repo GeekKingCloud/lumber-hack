@@ -176,17 +176,9 @@ _coding_agent_prompt_header() {
   cat <<EOF
 # lumber-hack Coding Agent Task
 
-You are operating inside a real project checkout on disk.
-Follow the task instructions exactly.
-Inspect files directly from the working tree when needed.
-Make only the requested changes or produce only the requested artifact.
-
 ## Repository Instructions
 
-Before doing any task work, read and follow every project-owned AGENTS.md that applies to this checkout.
-Start at the working directory and project root, then search downward for nested AGENTS.md files that cover files you inspect or edit.
-If an AGENTS.md points to shared instructions or another repository entry point, read that referenced file before continuing.
-If a required AGENTS.md or referenced instruction file cannot be read, stop and report that blocker instead of proceeding.
+Before work, read and follow every project-owned AGENTS.md applicable at the root, working directory and down to files you inspect or edit. Follow links to shared instructions or another repository entry point. Stop and report unreadable instructions. Inspect the checkout directly and produce only the requested result.
 
 Task kind: ${prompt_kind}
 

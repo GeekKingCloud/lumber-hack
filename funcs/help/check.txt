@@ -1,0 +1,14 @@
+check.sh — Report lumber-hack run status, issues, and recommended next steps
+
+Usage:
+  lumberhack check [latest|RUN_ID] [options]
+
+Aliases: inspect, ping
+
+Options:
+  --fix              Attempt only deterministic auto-fixable issues, then diagnose again
+
+Options (Output):
+  --json|-j          Emit machine-readable output
+  --quiet|-q         Suppress human-readable output
+  --help|-h          Show check usage help and exit

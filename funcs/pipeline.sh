@@ -55,8 +55,7 @@ _wait_for_pid_until() {
   return 0
 }
 
-# Run a stage-like command with combined log output. The registry record lets
-# `lumberhack cancel` stop only lumber-hack-owned live work for this project.
+
 _watchdog_job_is_running() {
   local expected_pid="$1" active_pid=""
 
@@ -148,8 +147,6 @@ _watchdog_run_to_log() {
   return 124
 }
 
-# Run an adapter/coding-agent command with split stdout/stderr files. This is
-# used when callers need structured output and a precise error channel.
 _watchdog_run_to_files() {
   local timeout_seconds="$1"
   local wrapup_seconds="$2"

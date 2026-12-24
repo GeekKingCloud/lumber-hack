@@ -47,8 +47,6 @@ _assessment_question_scope_guidance() {
   esac
 }
 
-# Parse coding-agent-produced question blocks, drop malformed questions without a
-# recommended default, then apply the local low-signal filter.
 _assessment_filtered_question_blocks() {
   local response="$1"
   local project_context_file="${2:-}"
@@ -628,7 +626,6 @@ _apply_answers_from_json() {
   printf '%s' "$applied"
 }
 
-# ── Answer assumption ─────────────────────────────────────────────────────────
 # Non-interactive runs can ask the configured coding agent to fill unanswered
 # assessment questions. Assumed answers may use ordinal keys because they are
 # generated from the current prompt; external manual files must bind answers to
@@ -741,7 +738,6 @@ _append_followup_questions() {
   } >> "$file"
 }
 
-# ── Development-plan writers ──────────────────────────────────────────────────
 # These functions rewrite only the structured metadata/questions sections; raw
 # assessment analysis remains markdown so later prompts can preserve context.
 _read_assessment_state() {

@@ -5,11 +5,9 @@ load '../helpers/setup.bash'
 
 setup() {
   setup_project
-  # Source the files we need to test
   source "$LUMBERHACK_DIR/funcs/helpers.sh"
   source "$LUMBERHACK_DIR/funcs/runs.sh"
   
-  # Set up project configuration for tests
   cd "$TEST_PROJECT_DIR"
   _setup
 }
@@ -31,7 +29,6 @@ teardown() {
 }
 
 @test "_generate_run_id starts at 001 for new project" {
-  # Set up the test environment
   cd "$TEST_PROJECT_DIR"
   
   run _generate_run_id
@@ -40,20 +37,16 @@ teardown() {
 }
 
 @test "_generate_run_id increments sequentially" {
-  # Create first run
   _setup_run > /dev/null 2>&1
   first_id="$RUN_ID"
   
-  # Create second run
   _setup_run > /dev/null 2>&1
   second_id="$RUN_ID"
   
-  # Now generate ID for third run
   run _generate_run_id
   [ "$status" -eq 0 ]
   [[ "$output" == "003" ]]
   
-  # Verify the IDs are sequential
   [[ "$first_id" == "001" ]]
   [[ "$second_id" == "002" ]]
 }
@@ -130,7 +123,6 @@ teardown() {
 }
 
 @test "_get_run_dir returns run path by ID" {
-  # Setup a run first
   _setup_run > /dev/null 2>&1
   
   run _get_run_dir "$RUN_ID"
@@ -139,20 +131,17 @@ teardown() {
 }
 
 @test "_get_run_dir returns specific run path" {
-  # Setup two runs
   _setup_run > /dev/null 2>&1
   first_id="$RUN_ID"
   
   _setup_run > /dev/null 2>&1
   
-  # Get first run explicitly
   run _get_run_dir "$first_id"
   [ "$status" -eq 0 ]
   [[ "$output" == */"runs/$first_id" ]]
 }
 
 @test "_get_run_file returns run-based path when runs/ exists" {
-  # Create runs directory and a run
   mkdir -p "${LH_DIR}/runs"
   _setup_run > /dev/null 2>&1
 

@@ -1,0 +1,20 @@
+Usage: lumberhack <command> [options]
+
+Commands:
+  init       | plant      | boot       — Initialise .lumber-hack/ in current directory
+  run        | hew        | execute    — Guided full pipeline through apply
+  resume     | redouble   | unpause    — Reconstruct bounded metadata, then resume a run
+  retry      | salvage    | stim       — Create a new run from validated planning lineage
+  clean      | mulch      | sweep      — Archive inactive runs without changing tickets
+  check      | inspect    | ping       — Report run status, issues, and next steps
+  cancel     | stump      | terminate  — Stop live lumber-hack work recorded for this project
+  update     | whet       | patch      — Update lumber-hack to the latest version
+  uninstall  | leave      | purge      — Remove lumber-hack
+  install                              — Install lumber-hack on this machine
+  help       | --help     | -h         — Print the command menu
+  version    | --version  | -v         — Print the lumber-hack version
+
+Global flags:
+  --quiet    | -q                      — Suppress decorative output
+
+Run without arguments for an interactive menu.

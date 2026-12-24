@@ -1,17 +1,6 @@
 #!/usr/bin/env bash
 # retry.sh — Create a validated planning-lineage retry run
-#
-# Usage:
-#   lumberhack retry [latest|RUN_ID] [options]
-#
-# Aliases: salvage, stim
-#
-# Options (Output):
-#   --json|-j   Output machine-readable retry and pipeline state
-#   --quiet|-q  Suppress human-readable output
-#   --help|-h   Show retry usage help and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 LUMBERHACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

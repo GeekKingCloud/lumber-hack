@@ -1,0 +1,16 @@
+assess.sh — Internal stage 2 contract: run the readiness-based assessment interview
+
+Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+Internal invocation: bash assess.sh [concept] [options]
+
+Options:
+  --from <path>      Use a file or folder as future-state/spec source material; repeat for multiple sources
+  --form <path>      Alias for --from
+  --answer           Provide answers (applies answers.json, then prompts for anything still unanswered)
+  --assume           Have a coding agent answer unanswered questions automatically
+  --run <id|latest>  Use a specific run instead of the latest run
+
+Options (Output):
+  --json|-j          Output in JSON format
+  --quiet|-q         Suppress human-readable output
+  --help|-h          Show internal stage usage and exit

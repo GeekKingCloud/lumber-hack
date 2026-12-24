@@ -84,6 +84,7 @@ _node_bash_path() {
     and ($paths | index("bin/lh"))
     and ($paths | index("bin/lumber-hack"))
     and ($paths | index("funcs/helpers.sh"))
+    and ($paths | index("funcs/help/run.txt"))
     and ($paths | index("funcs/run_cleanup.sh"))
     and ($paths | index("funcs/run_retry.sh"))
     and ($paths | index("prompts/commands/ASSESS.md"))

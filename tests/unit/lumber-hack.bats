@@ -9,6 +9,8 @@ setup() {
   mkdir -p "$DISPATCHER_DIR"
 
   cp "$LUMBERHACK_DIR/lumber-hack.sh" "$DISPATCHER_DIR/lumber-hack.sh"
+  mkdir -p "$DISPATCHER_DIR/funcs/help"
+  cp "$LUMBERHACK_DIR/funcs/help/lumber-hack.txt" "$DISPATCHER_DIR/funcs/help/"
   cp "$LUMBERHACK_DIR/VERSION" "$DISPATCHER_DIR/VERSION"
   EXPECTED_VERSION="$(cat "$LUMBERHACK_DIR/VERSION")"
   chmod +x "$DISPATCHER_DIR/lumber-hack.sh"

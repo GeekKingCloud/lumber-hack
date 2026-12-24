@@ -1,0 +1,10 @@
+init.sh — Initialise .lumber-hack/ in the current project
+
+Usage:
+  lumberhack init [options]
+
+Aliases: plant, boot
+
+Options:
+  --quiet|-q  Suppress human-readable output
+  --help|-h   Show init usage help and exit

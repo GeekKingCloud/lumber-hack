@@ -131,6 +131,14 @@ teardown() {
       done)
 
   [[ -n "$request_file" ]]
+  jq -e --slurpfile drafts .lumber-hack/runs/001/unapproved_tickets.json '
+    (.existing_tickets | length) > 0 and all(.existing_tickets[];
+      . as $prior | ($drafts[0][] | select(.id == $prior.id)) as $full |
+      ($prior.description | startswith("## Ticket Context")) and
+      ($full.description | startswith("## Project Context") and endswith($prior.description)) and
+      ($prior.description | contains("## Acceptance Criteria") and contains("## Local Verification")) and
+      (($prior | del(.description)) == ($full | del(.description))))
+  ' "$request_file" > /dev/null
   jq -e '.discipline_context | contains("Own the user-visible editing workflow")' "$request_file" > /dev/null
   jq -e '.slices_file == (.run_dir + "/slices.json")' "$request_file" > /dev/null
   slices_file=$(jq -r '.slices_file' "$request_file")

@@ -50,7 +50,6 @@ _runs_validate_run_write_target() {
   [[ "$run_real" == "$runs_real/$run_id" ]] || _error "Run write target resolves outside project runs: $run_real"
 }
 
-# ── Run ID generation ─────────────────────────────────────────────────────────
 # Existing and aborted run IDs both reserve their number so retries never reuse
 # a run ID that already appeared in user-visible history.
 _existing_run_ids() {
@@ -113,7 +112,6 @@ _generate_run_id() {
   last_id="$(_latest_reserved_run_id)"
   
   if [[ -z "$last_id" ]]; then
-    # No runs yet, start at 001
     printf "001"
   else
     if (( 10#$last_id >= 999 )); then
@@ -269,8 +267,7 @@ _release_run_lock() {
   LH_RUN_LOCK_AUTH_FILE=""
 }
 
-# Acquire a lock for the current run directory. Re-entrant calls from the same
-# process are allowed, but switching runs releases the old lock first.
+# Re-entrant for the same process; switching runs releases the old lock first.
 _acquire_run_lock() {
   local run_id="${1:-${RUN_ID:-}}"
   local run_dir="${2:-${RUN_DIR:-}}"
@@ -355,9 +352,6 @@ _acquire_run_lock() {
   LH_RUN_LOCK_AUTH_FILE="$auth_file"
 }
 
-# ── Run Setup ─────────────────────────────────────────────────────────────────
-# Create run directory structure and metadata
-# Sets RUN_ID and RUN_DIR environment variables
 _run_invocation_validate_json() {
   jq -e '
     type == "object"
@@ -455,7 +449,6 @@ _setup_run() {
     > "${RUN_DIR}/meta.json"
   _run_record_invocation_json "$RUN_DIR" "$invocation_json"
   
-  # Export for use by caller
   export RUN_ID
   export RUN_DIR
   _acquire_run_lock "$RUN_ID" "$RUN_DIR"
@@ -468,7 +461,6 @@ _run_lock_owner_field() {
   sed -n "s/^.*${field}=\\([^ ]*\\).*$/\\1/p" "$lock_file" 2>/dev/null | head -n 1
 }
 
-# ── Greenfield Run Setup ──────────────────────────────────────────────────────
 # Interactive greenfield runs still need scan-equivalent artifacts so downstream
 # assessment and planning stages can consume one stable run directory.
 _setup_greenfield_run() {
@@ -512,9 +504,6 @@ _setup_greenfield_run() {
   _release_run_lock
 }
 
-# ── Use Latest Run ────────────────────────────────────────────────────────────
-# Find and use the latest run directory
-# Sets RUN_ID and RUN_DIR to the latest run
 _use_latest_run() {
   local latest_id
 
@@ -557,14 +546,9 @@ _use_run() {
   _acquire_run_lock "$RUN_ID" "$RUN_DIR"
 }
 
-# ── Get Run Directory ─────────────────────────────────────────────────────────
-# Resolve path to a specific run
-# Usage: _get_run_dir <run_id>
-# Returns: absolute path to run directory
 _get_run_dir() {
   local id="${1}"
   
-  # Specific run ID required
   local run_path="${LH_DIR}/runs/${id}"
   if [[ -d "$run_path" ]]; then
     echo "$run_path"
