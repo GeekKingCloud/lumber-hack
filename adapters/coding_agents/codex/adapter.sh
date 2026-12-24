@@ -30,9 +30,6 @@ args=("$cmd" exec
   --cd "$cwd")
 
 case "$mode" in
-  execute)
-    args+=(--dangerously-bypass-approvals-and-sandbox)
-    ;;
   artifact)
     args+=(--sandbox workspace-write)
     ;;

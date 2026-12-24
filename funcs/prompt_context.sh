@@ -316,12 +316,10 @@ _build_realign_prompt() {
   local approval_findings="${2:-}"
   local retry_feedback="${3:-}"
   local draft_tickets_file=""
-  local final_tickets_file=""
   local flags_file=""
   local contract_failures_file=""
 
   draft_tickets_file="${run_dir}/unapproved_tickets.json"
-  final_tickets_file="${run_dir}/tickets.json"
   if [[ -f "${run_dir}/ticket-flags.json" ]]; then
     flags_file="${run_dir}/ticket-flags.json"
   elif [[ -f "${run_dir}/ticket-flags.md" ]]; then
@@ -349,8 +347,6 @@ _build_realign_prompt() {
       printf '## Contract Corrections\n\n%s\n\n' "$retry_feedback"
     fi
     printf '## Output Contract\n\n'
-    printf 'Write the approved final queue to exactly this file: `%s`.\n' "$final_tickets_file"
-    printf 'Do not create or edit a project-root `tickets.json`; the run-scoped final queue file above is the only mutable output for this task.\n'
-    printf 'If the draft queue is already good enough, preserve it unchanged in that final queue file. Return only the final realign report. Do not wrap it in code fences.\n'
+    printf 'Do not create or edit any files. Return the JSON object only, without fences. Lumberhack validates and publishes the queue.\n'
   }
 }
