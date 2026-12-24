@@ -1133,36 +1133,16 @@ _run_retry_validate_runs_root() {
 }
 
 _run_retry_validate_tree_no_links() {
-  local root="$1" path listing attempt unstable
+  local root="$1" unsafe
   if _run_retry_path_is_link "$root"; then
     printf '%s\n' "$root"
     return 1
   fi
-  for attempt in 1 2 3; do
-    unstable=0
-    listing="$(mktemp)"
-    if ! find "$root" -mindepth 1 -print0 > "$listing" 2>/dev/null; then
-      rm -f "$listing"
-      return 1
-    fi
-    while IFS= read -r -d '' path; do
-      if _run_retry_path_is_link "$path"; then
-        printf '%s\n' "$path"
-        rm -f "$listing"
-        return 1
-      fi
-      if [[ ! -f "$path" && ! -d "$path" ]]; then
-        if [[ -e "$path" ]]; then
-          printf '%s\n' "$path"
-          rm -f "$listing"
-          return 1
-        fi
-        unstable=1
-        break
-      fi
-    done < "$listing"
-    rm -f "$listing"
-    [[ "$unstable" == "1" ]] || return 0
-  done
-  return 1
+  # Concurrent checks rename drafts. Classify nodes during traversal, not
+  # from a stale list of names. Physical traversal also catches dangling links.
+  unsafe=$(find -P "$root" -mindepth 1 ! -type f ! -type d -print -quit) || return 1
+  if [[ -n "$unsafe" ]]; then
+    printf '%s\n' "$unsafe"
+    return 1
+  fi
 }

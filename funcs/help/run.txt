@@ -1,0 +1,17 @@
+run.sh — Full pipeline: scan -> assess -> delegate -> slice -> ticket -> realign -> apply
+
+Usage:
+  lumberhack run [concept]
+  lumberhack run --scan docs --spec designs [concept]
+
+Aliases: hew, execute
+
+Options:
+  --scan <SOURCE>    Add local current-state source material for scan; repeat for multiple sources
+  --spec <SOURCE>    Add local future-state source material for assess; repeat for multiple sources
+  --assume           Let assess auto-answer its own questions with a coding agent
+
+Options (Output):
+  --json|-j          Output JSON with file paths and executed/skipped steps
+  --quiet|-q         Suppress human-readable output
+  --help|-h          Show run usage help and exit

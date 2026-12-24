@@ -1,27 +1,10 @@
 #!/usr/bin/env bash
 # assess.sh — Internal stage 2 contract: run the readiness-based assessment interview
-#
-# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
-# Internal invocation: bash assess.sh [concept] [options]
-#
-# Options:
-#   --from <path>      Use a file or folder as future-state/spec source material; repeat for multiple sources
-#   --form <path>      Alias for --from
-#   --answer           Provide answers (applies answers.json, then prompts for anything still unanswered)
-#   --assume           Have a coding agent answer unanswered questions automatically
-#   --run <id|latest>  Use a specific run instead of the latest run
-#
-# Options (Output):
-#   --json|-j          Output in JSON format
-#   --quiet|-q         Suppress human-readable output
-#   --help|-h          Show internal stage usage and exit
-#
-# ── Setup ─────────────────────────────────────────────────────────────────────
+
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# ── Parse flags ───────────────────────────────────────────────────────────────
 answer_mode=""
 assume_mode=""
 run_selector=""
@@ -32,7 +15,7 @@ future_source_inputs=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
+    --help|-h) _show_help "${BASH_SOURCE[0]}"; printf '\n'; exit 0 ;;
     --answer)
       answer_mode=1
       shift ;;
@@ -71,7 +54,6 @@ _setup
 _configure_output_mode "$quiet" "$json"
 _acquire_project_command_lock "assess"
 
-# ── Resolve target run ────────────────────────────────────────────────────────
 _use_run "${run_selector:-latest}"
 _pipeline_require_assess_inputs
 if [[ -z "$concept" && -f "${RUN_DIR}/meta.json" ]]; then
@@ -383,7 +365,6 @@ else
   run_assess_generation
 fi
 
-# ── Report status ─────────────────────────────────────────────────────────────
 unanswered=0
 if [[ -f "$development_plan_file" ]]; then
   unanswered=$(_assessment_unanswered_count "$development_plan_file")

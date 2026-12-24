@@ -248,3 +248,10 @@ JSON
   [ "$(printf '%s\n' "$output" | jq -r '.run_id')" = "001" ]
   [ ! -d .lumber-hack/runs/002 ]
 }
+
+@test "paused human summary names the selected run, not a completed pipeline" {
+  run bash "$LUMBERHACK_DIR/run.sh" "Build test app" </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Pipeline paused"* && "$output" != *"Pipeline complete"* ]]
+  [[ "$output" == *"lumberhack resume 001"* ]]
+}

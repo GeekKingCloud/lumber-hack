@@ -1,30 +1,17 @@
 #!/usr/bin/env bash
 # delegate.sh — Internal stage 3 contract: break project context into disciplines
-#
-# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
-# Internal invocation: bash delegate.sh [options]
-#
-# Options:
-#   --run <id|latest>  Use a specific run instead of the latest run
-#
-# Options (Output):
-#   --json|-j          Output in JSON format
-#   --quiet|-q         Suppress human-readable output
-#   --help|-h          Show internal stage usage and exit
-#
-# ── Setup ─────────────────────────────────────────────────────────────────────
+
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# ── Parse flags ───────────────────────────────────────────────────────────────
 run_selector=""
 json=0
 quiet=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --help|-h) _show_help "${BASH_SOURCE[0]}"; exit 0 ;;
+    --help|-h) _show_help "${BASH_SOURCE[0]}"; printf '\n'; exit 0 ;;
     --force)
       _error "unknown option for delegate: $1" ;;
     --quiet|-q)
@@ -48,13 +35,10 @@ _setup
 _configure_output_mode "$quiet" "$json"
 _acquire_project_command_lock "delegate"
 
-# ── Resolve target run ────────────────────────────────────────────────────────
 _use_run "${run_selector:-latest}"
 
-# ── Verify prerequisites ──────────────────────────────────────────────────────
 _pipeline_require_delegate_inputs
 
-# ── Generate discipline briefs ────────────────────────────────────────────────
 print_section "Delegating to disciplines"
 
 retry_feedback=""
@@ -122,18 +106,14 @@ while (( attempt <= max_attempts )); do
 done
 disciplines_json=$(_disciplines_normalize_json "$disciplines_json")
 
-# Save to disciplines.json
 echo "$disciplines_json" > "${RUN_DIR}/disciplines.json"
 
-# Count disciplines
 discipline_count=$(echo "$disciplines_json" | jq 'length')
 
-# ── Update meta.json ──────────────────────────────────────────────────────────
 tmp=$(mktemp)
 jq --argjson count "$discipline_count" '.discipline_count = $count | .status = "delegation_complete"' "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 _write_execution_memory "$RUN_DIR"
 
-# ── Output results ────────────────────────────────────────────────────────────
 if [[ "$json" == "1" ]]; then
   cat <<EOF
 {

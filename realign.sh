@@ -1,18 +1,6 @@
 #!/usr/bin/env bash
 # realign.sh — Internal stage 6 contract: approve or minimally repair the draft queue
-#
-# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
-# Internal invocation: bash realign.sh [options]
-#
-# Options:
-#   --run <id|latest>   Use a specific run instead of the latest run
-#
-# Options (Output):
-#   --json|-j           Output in JSON format
-#   --quiet|-q          Suppress human-readable output
-#   --help|-h           Show internal stage usage and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
@@ -131,38 +119,12 @@ _write_realign_flags() {
 }
 
 draft_tickets_file=$(_get_draft_tickets_file)
-tickets_file="${RUN_DIR}/tickets.json"
-had_existing_final=0
-backup_file=""
-realign_succeeded=0
 draft_tickets_json=$(cat "$draft_tickets_file")
 draft_tickets_normalized=$(printf '%s' "$draft_tickets_json" | jq -c .)
 draft_ticket_count=$(_tickets_count "$draft_tickets_json")
 approval_findings_json=$(_realign_heuristic_recommendations "$RUN_DIR" "$draft_tickets_json")
 approval_findings_md=$(_render_realign_findings_markdown "$approval_findings_json")
 _write_execution_memory "$RUN_DIR"
-
-if [[ -f "$tickets_file" ]]; then
-  had_existing_final=1
-  backup_file=$(mktemp)
-  cp "$tickets_file" "$backup_file"
-fi
-
-restore_backup() {
-  if [[ "$realign_succeeded" -eq 1 ]]; then
-    return 0
-  fi
-
-  if [[ "$had_existing_final" -eq 1 && -n "$backup_file" && -f "$backup_file" ]]; then
-    cp "$backup_file" "$tickets_file"
-  else
-    rm -f "$tickets_file"
-  fi
-}
-
-delete_backup() {
-  [[ -n "$backup_file" ]] && rm -f "$backup_file"
-}
 
 record_realign_failure() {
   local message="$1"
@@ -198,12 +160,13 @@ record_realign_failure() {
 cleanup_realign() {
   local status="$1"
 
-  restore_backup
-  delete_backup || true
+  rm -rf -- "$candidate_dir"
   _release_project_command_lock || true
   return "$status"
 }
 
+candidate_dir=$(mktemp -d "${RUN_DIR}/.realign.XXXXXX")
+tickets_file="$candidate_dir/tickets.json"
 trap 'cleanup_realign $?' EXIT
 
 max_attempts=2
@@ -236,28 +199,8 @@ while (( attempt <= max_attempts )); do
 
   prompt=$(_build_realign_prompt "$RUN_DIR" "$approval_findings_md" "$retry_feedback")
 
-  had_errexit=0
-  agent_status=0
-  if [[ "$quiet" == "1" ]]; then
-    if [[ "$-" == *e* ]]; then
-      had_errexit=1
-      set +e
-    fi
-    realign_report=$(_coding_agent_run "execute" "$RUN_DIR" "$prompt" "$realign_timeout" "realign" 2>&1)
-    agent_status=$?
-  else
-    if [[ "$-" == *e* ]]; then
-      had_errexit=1
-      set +e
-    fi
-    realign_report=$(_coding_agent_run "execute" "$RUN_DIR" "$prompt" "$realign_timeout" "realign" 2>&1)
-    agent_status=$?
-  fi
-  if [[ "$had_errexit" -eq 1 ]]; then
-    set -e
-  fi
-
-  if [[ "$agent_status" -ne 0 ]]; then
+  if ! response=$(_coding_agent_run inspect "$RUN_DIR" "$prompt" "$realign_timeout" realign 2>&1); then
+    realign_report="$response"
     last_failure_reason="coding_agent_failed"
     last_failure_blocked_ticket_ids='[]'
     last_failure_remaining_dep_ids='[]'
@@ -265,39 +208,29 @@ while (( attempt <= max_attempts )); do
       record_realign_failure "${realign_report##*$'\n'}"
       _error "Realign failed: ${realign_report##*$'\n'}"
     fi
-    retry_feedback=$'Realign coding agent failed. Provide a corrected tickets.json that satisfies all checks and dependencies.'
+    retry_feedback='Return the complete corrected queue and report as JSON, not a file edit.'
     attempt=$((attempt + 1))
     continue
   fi
 
-  if [[ ! -f "$tickets_file" ]]; then
-    last_failure_reason="tickets_json_missing"
-    last_failure_blocked_ticket_ids='[]'
-    last_failure_remaining_dep_ids='[]'
-    if (( attempt == max_attempts )); then
-      record_realign_failure "Realign removed tickets.json without writing a replacement"
-      _error "Realign removed tickets.json without writing a replacement"
-    fi
-    retry_feedback="Realign removed tickets.json without writing a replacement. Regenerate tickets.json."
-    attempt=$((attempt + 1))
-    continue
-  fi
-
-  if ! jq -e '
-    type == "array"
-    and all(.[]; type == "object" and (.id | type) == "number" and (.description | type) == "string")
-  ' "$tickets_file" > /dev/null 2>&1; then
+  response=$(_extract_json "$response" 2>/dev/null) || response=''
+  if ! jq -se '
+    length == 1 and (.[0] | type == "object"
+      and (.report | type == "string" and test("\\S"))
+      and (.tickets | type == "array" and length > 0
+        and all(.[]; type == "object" and (.id | type) == "number" and (.description | type) == "string")))
+  ' <<< "$response" >/dev/null 2>&1; then
     last_failure_reason="invalid_candidate_json"
-    last_failure_blocked_ticket_ids='[]'
-    last_failure_remaining_dep_ids='[]'
+    retry_feedback="Realign requires one JSON object with a nonempty tickets array and a nonblank report string."
     if (( attempt == max_attempts )); then
-      record_realign_failure "Realign produced tickets.json that was not an array of ticket objects with numeric ids and string descriptions"
-      _error "Realign produced tickets.json that was not an array of ticket objects with numeric ids and string descriptions"
+      record_realign_failure "$retry_feedback" '[]' '[]' "$last_failure_reason"
+      _error "$retry_feedback"
     fi
-    retry_feedback="Realign produced tickets.json that was not an array of ticket objects with numeric ids and string descriptions. Restore a valid ticket queue before retrying."
     attempt=$((attempt + 1))
     continue
   fi
+  jq '.tickets' <<< "$response" > "$tickets_file"
+  realign_report=$(jq -r '.report' <<< "$response")
 
   edit_budget_issues=$(_realign_limited_edit_issues "$draft_tickets_file" "$tickets_file" "$approval_findings_json")
   if [[ -n "$edit_budget_issues" ]]; then
@@ -344,7 +277,6 @@ while (( attempt <= max_attempts )); do
 
   printf '%s\n' "$normalized_tickets_json" > "$tickets_file"
   _realign_apply_size_only_repairs "$tickets_file" "$approval_findings_json"
-  _tickets_prune_invalid_dependency_gates "$(cat "$tickets_file")" > "${tickets_file}.tmp" && mv "${tickets_file}.tmp" "$tickets_file"
 
   contract_issues=$(_tickets_queue_contract_issues "$(cat "$tickets_file")")
   if [[ -n "$contract_issues" ]]; then
@@ -385,10 +317,13 @@ if [[ -z "$normalized_tickets_json" ]]; then
   _error "Realign failed after ${max_attempts} attempts: ${last_failure_reason:-failed}"
 fi
 
-printf '%s\n' "$realign_report" > "${RUN_DIR}/realign-report.md"
-if ! dependency_amendments_json=$(_realign_dependency_amendments_json "$draft_tickets_file" "$tickets_file" "${RUN_DIR}/realign-report.md"); then
+printf '%s\n' "$realign_report" > "$candidate_dir/realign-report.md"
+if ! dependency_amendments_json=$(_realign_dependency_amendments_json "$draft_tickets_file" "$tickets_file" "$candidate_dir/realign-report.md"); then
   _error "Realign could not build an unambiguous dependency and proof-ownership amendment audit."
 fi
+mv "$candidate_dir/realign-report.md" "$RUN_DIR/realign-report.md"
+mv "$tickets_file" "$RUN_DIR/tickets.json"
+tickets_file="$RUN_DIR/tickets.json"
 printf '%s\n' "$dependency_amendments_json" > "${RUN_DIR}/realign-dependency-amendments.json"
 {
   printf '# Realign Dependency Amendments\n\n'
@@ -442,7 +377,6 @@ if [[ -f "${RUN_DIR}/meta.json" ]]; then
   rm -f "$realign_report_file"
 fi
 _write_execution_memory "$RUN_DIR"
-realign_succeeded=1
 
 if [[ "$json" == "1" ]]; then
   cat <<EOF

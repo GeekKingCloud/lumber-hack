@@ -115,7 +115,7 @@ SCRIPT
   grep -q "dangerous=0" "$OUTPUT_FILE"
 }
 
-@test "codex coding-agent adapter uses execute privileges only for execute mode" {
+@test "codex coding-agent adapter cannot bypass the sandbox even if passed execute" {
   cat > "$BIN_DIR/codex" <<'SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -144,6 +144,6 @@ SCRIPT
 
   run env PATH="$BIN_DIR:$PATH" CODEX_CMD=missing-codex bash "$RUNNER" execute "$TEST_PROJECT_DIR" "$PROMPT_FILE" "$OUTPUT_FILE" 30 1 realign
   [ "$status" -eq 0 ]
-  grep -q "read_only=0" "$OUTPUT_FILE"
-  grep -q "dangerous=1" "$OUTPUT_FILE"
+  grep -q "read_only=1" "$OUTPUT_FILE"
+  grep -q "dangerous=0" "$OUTPUT_FILE"
 }

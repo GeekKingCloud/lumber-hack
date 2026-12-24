@@ -325,3 +325,22 @@ seed_apply_boundary_run() {
   [ "$(jq -r '.executed_steps | join(",")' <<< "$output")" = "realign,apply" ]
   [ ! -f .lumber-hack/runs/001/resume-check-fix.json ]
 }
+
+@test "bundled importer completes apply and resume does not write twice" {
+  seed_apply_boundary_run
+  local dir=.lumber-hack/runs/001
+  jq 'del(.apply) | .status="realign_complete"' "$dir/meta.json" > meta.tmp
+  mv meta.tmp "$dir/meta.json"
+  _set_config_var "$CONFIG_FILE" ADAPTER atoshell
+  cp "$BATS_TEST_DIRNAME/adapters/ticket_managers/atoshell/atoshell" "$MOCK_BIN_DIR/"
+  chmod +x "$MOCK_BIN_DIR/atoshell"
+  export PATH="$MOCK_BIN_DIR:$PATH"
+  atoshell init
+  run bash "$LUMBERHACK_DIR/apply.sh" --run 001 --json
+  [ "$status" -eq 0 ]
+  jq -e '.status == "completed" and .adapter == "atoshell" and .adapter_result.imported_count == .ticket_count' "$dir/apply-receipt.json"
+  run bash "$LUMBERHACK_DIR/resume.sh" 001 --quiet --json
+  [ "$status" -eq 0 ]
+  jq -e '.status == "pipeline_complete" and .executed_steps == []' <<< "$output"
+  jq -e --slurpfile expected "$dir/tickets.json" '. == $expected[0]' .atoshell/imported_tickets.json
+}

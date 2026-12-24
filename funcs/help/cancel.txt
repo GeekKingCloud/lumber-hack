@@ -1,0 +1,11 @@
+cancel.sh — Stop live lumber-hack work recorded for this project
+
+Usage:
+  lumberhack cancel [--json|-j] [--quiet|-q]
+
+Aliases: stump, terminate
+
+Options (Output):
+  --json|-j   Output one machine-readable summary object
+  --quiet|-q  Suppress human-readable output
+  --help|-h   Show cancel usage help and exit

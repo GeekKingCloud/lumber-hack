@@ -1,16 +1,6 @@
 #!/usr/bin/env bash
 # uninstall.sh — lumber-hack uninstaller
-#
-# Usage:
-#   lumberhack uninstall
-#
-# Aliases: leave, purge
-#
-# Options:
-#   --quiet|-q  Suppress human-readable output
-#   --help|-h   Show uninstall usage help and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 INSTALL_DIR="$HOME/lumber-hack"
@@ -18,7 +8,7 @@ BIN_DIR="$HOME/.local/bin"
 quiet=0
 
 show_help() {
-  awk 'NR==1{next} /^# ── /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "$0"
+  cat "$(dirname "${BASH_SOURCE[0]}")/funcs/help/uninstall.txt"
 }
 
 safe_arg() {
@@ -52,7 +42,6 @@ for _a in "$@"; do
   esac
 done
 
-# ── Output helpers ────────────────────────────────────────────────────────────
 _outf() {
   [[ "$quiet" == "1" ]] || printf "$@"
 }
@@ -63,7 +52,6 @@ _outf '|          lumber-hack — uninstall                  |\n'
 _outf '+--------------------------------------------------+\n'
 _outf '\n'
 
-# ── Remove bin entries ────────────────────────────────────────────────────────
 for _cmd in lumberhack lumber lh lumber-hack lumberhack.cmd lumber.cmd lh.cmd lumber-hack.cmd; do
   if [[ -e "$BIN_DIR/$_cmd" ]]; then
     rm "$BIN_DIR/$_cmd"
@@ -73,7 +61,6 @@ for _cmd in lumberhack lumber lh lumber-hack lumberhack.cmd lumber.cmd lh.cmd lu
   fi
 done
 
-# ── Remove install directory ──────────────────────────────────────────────────
 # Optional
 if [[ -d "$INSTALL_DIR" ]]; then
   if [[ "$quiet" == "1" ]]; then

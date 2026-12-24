@@ -1,0 +1,20 @@
+install.sh — lumber-hack system installer
+
+Usage:
+  lumberhack install [options]
+  bash install.sh [options]  # with Bash 4.3+
+
+Install from the canonical repository:
+  Linux/Git Bash:
+    curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
+  macOS:
+    brew install bash jq git
+    curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | "$(brew --prefix)/bin/bash"
+
+Or run directly after cloning:
+  bash install.sh                         # Linux/Git Bash
+  "$(brew --prefix)/bin/bash" install.sh  # macOS
+
+Options:
+  --quiet|-q  Suppress human-readable output
+  --help|-h   Show install usage help and exit

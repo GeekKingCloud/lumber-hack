@@ -376,18 +376,21 @@ EOF
   [ "$status" -eq 0 ]
 }
 
-@test "realign restores the original queue if the coding agent deletes tickets.json" {
+@test "realign records a failed approval if the coding agent omits the queue" {
   run env REALIGN_DELETE_TICKETS=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Realign removed tickets.json without writing a replacement"* ]]
+  [[ "$output" == *"Realign requires one JSON object with a nonempty tickets array and a nonblank report string."* ]]
 
   [[ ! -f ".lumber-hack/runs/001/tickets.json" ]]
   jq -e '.realign.status == "failed"' .lumber-hack/runs/001/meta.json > /dev/null
-  jq -e '.realign.error == "Realign removed tickets.json without writing a replacement"' .lumber-hack/runs/001/meta.json > /dev/null
+  jq -e '.realign.error == "Realign requires one JSON object with a nonempty tickets array and a nonblank report string."' .lumber-hack/runs/001/meta.json > /dev/null
   jq -e '.status == "realign_failed"' .lumber-hack/runs/001/meta.json > /dev/null
 }
 
 @test "realign restores the original queue and records failure when the coding agent exits nonzero" {
+  # If the fixture pipes a large prompt to an early-exiting reader, SIGPIPE
+  # masks the adapter failure this test must surface.
+  printf '%200000s\n' x >> .lumber-hack/runs/001/ticket-flags.md
   run env REALIGN_AGENT_FAIL=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
   [ "$status" -eq 1 ]
   [[ "$output" == *"Realign failed: Error: Coding agent adapter 'test_coding_agent' failed with exit code 23: test coding-agent realign failed"* ]]
@@ -481,4 +484,27 @@ EOF
   [[ "$(cat .lumber-hack/runs/001/.realign_retry_attempt)" == "2" ]]
   run jq -r '.realign.error // empty' .lumber-hack/runs/001/meta.json
   [[ "$output" == "" ]]
+}
+
+@test "realign accepts a fenced JSON reply with a preface" {
+  run env REALIGN_PATCH=1 REALIGN_FENCED_REPLY=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
+  [ "$status" -eq 0 ]
+  [[ $(json_output | jq -r '.status') == "realign_complete" ]]
+  jq -e '.realign.status == "completed"' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
+@test "realign requests read-only JSON and leaves a prior approval intact on malformed responses" {
+  local dir=.lumber-hack/runs/001
+  cp "$dir/unapproved_tickets.json" "$dir/tickets.json"
+  cat > "$LUMBERHACK_DIR/adapters/coding_agents/test_coding_agent/adapter.sh" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" != --check ]] || exit 0
+printf '%s\n' "$1" >> "$2/modes"
+printf '%s\n' '{"tickets":[],"report":"bad"}' '{"tickets":[],"report":"second"}' > "$4"
+EOF
+  run bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
+  [ "$status" -ne 0 ]
+  [ "$(cat "$dir/modes")" = $'inspect\ninspect' ]
+  cmp "$dir/tickets.json" "$dir/unapproved_tickets.json"
+  jq -e '.status == "realign_failed"' "$dir/meta.json"
 }

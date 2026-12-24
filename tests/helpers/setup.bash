@@ -6,7 +6,6 @@
 LUMBERHACK_REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LUMBERHACK_DIR="$LUMBERHACK_REPO_DIR"
 
-# Expose config mutation helpers to test files that adjust config.env fixtures.
 source "$LUMBERHACK_REPO_DIR/funcs/config.sh"
 
 write_confirmed_complete_reconciliation() {
@@ -542,12 +541,27 @@ if [[ "$prompt" == *"Task kind: ticket"* ]]; then
   exit 0
 fi
 if [[ "$prompt" == *"Task kind: realign"* ]]; then
-  run_dir=$(printf '%s' "$prompt" | awk '/^## Run Directory$/{getline; getline; print; exit}' | tr -d '`')
+  run_dir=$(awk '/^## Run Directory$/{getline; getline; print; exit}' "$prompt_file" | tr -d '`')
   if [[ -n "${REALIGN_CWD_LOG:-}" ]]; then
     printf '%s\n' "$cwd" > "$REALIGN_CWD_LOG"
   fi
   draft_file="${run_dir}/unapproved_tickets.json"
   approved_file="${REALIGN_APPROVED_FILE:-${LUMBERHACK_DIR}/tests/fixtures/ai_responses/tickets-approved.json}"
+  candidate="${output_file}.candidate"
+  emit_candidate() {
+    if [[ -f "$candidate" ]]; then
+      jq -n --slurpfile queue "$candidate" --rawfile report "$output_file" \
+        '{tickets:$queue[0],report:$report}' > "${output_file}.json"
+      if [[ "${REALIGN_FENCED_REPLY:-0}" == "1" ]]; then
+        { printf 'Here is the corrected queue.\n\n```json\n'; cat "${output_file}.json"; printf '```\n'; } > "$output_file"
+        rm -f "${output_file}.json"
+      else
+        mv "${output_file}.json" "$output_file"
+      fi
+      rm -f "$candidate"
+    fi
+    exit 0
+  }
   needs_patch=0
   if [[ ! -f "$draft_file" ]]; then
     printf 'missing draft queue: %s\n' "$draft_file" >&2
@@ -562,12 +576,12 @@ if [[ "$prompt" == *"Task kind: realign"* ]]; then
 
     if [[ "$attempt" -eq 1 ]]; then
       jq '.[0].description |= sub("Run export tests locally"; "Run unrelated responsive-layout tests")' \
-        "$draft_file" > "${run_dir}/tickets.json"
+        "$draft_file" > "$candidate"
     else
-      cp "$approved_file" "${run_dir}/tickets.json"
+      cp "$approved_file" "$candidate"
     fi
     printf '# Realign\n\n- Updated tickets.json: yes\n- Mutation attempt: %s\n' "$attempt" > "$output_file"
-    exit 0
+    emit_candidate
   fi
 
   if [[ "${REALIGN_MALFORMED_CANDIDATE:-0}" == "1" ]]; then
@@ -577,12 +591,12 @@ if [[ "$prompt" == *"Task kind: realign"* ]]; then
     printf '%s' "$attempt" > "$attempt_file"
 
     if [[ "$attempt" -eq 1 ]]; then
-      printf '[1]\n' > "${run_dir}/tickets.json"
+      printf '[1]\n' > "$candidate"
     else
-      cp "$approved_file" "${run_dir}/tickets.json"
+      cp "$approved_file" "$candidate"
     fi
     printf '# Realign\n\n- Updated tickets.json: yes\n- Malformed attempt: %s\n' "$attempt" > "$output_file"
-    exit 0
+    emit_candidate
   fi
 
   if [[ "${REALIGN_WEAK_PATCH:-0}" == "1" ]]; then
@@ -590,13 +604,13 @@ if [[ "$prompt" == *"Task kind: realign"* ]]; then
       printf 'missing approved queue fixture: %s\n' "$approved_file" >&2
       exit 1
     fi
-    cp "$approved_file" "${run_dir}/tickets.json"
+    cp "$approved_file" "$candidate"
     printf '# Realign\n\n- Updated tickets.json: yes\n' > "$output_file"
-    exit 0
+    emit_candidate
   fi
 
   if [[ "${REALIGN_DEPENDENCY_ORDER_PATCH:-0}" == "1" ]]; then
-    cat > "$run_dir/tickets.json" <<'JSON'
+    cat > "$candidate" <<'JSON'
 [
   {
     "id": 1,
@@ -631,7 +645,7 @@ if [[ "$prompt" == *"Task kind: realign"* ]]; then
 ]
 JSON
     printf '# Realign\n\n- Updated tickets.json: yes\n' > "$output_file"
-    exit 0
+    emit_candidate
   fi
 
   if [[ "${REALIGN_RETRY_PATCH:-0}" == "1" ]]; then
@@ -641,7 +655,7 @@ JSON
     printf '%s' "$attempt" > "$attempt_file"
 
     if [[ "$attempt" -gt 1 && -f "$run_dir/unapproved_tickets.json" ]]; then
-      cat > "$run_dir/tickets.json" <<'JSON'
+      cat > "$candidate" <<'JSON'
 [
   {
     "id": 1,
@@ -666,17 +680,17 @@ JSON
 ]
 JSON
     else
-      printf 'retry patch fixture intentionally withheld final queue on attempt %s\n' "$attempt" >&2
+      jq '.[0].dependencies = [2] | .[1].dependencies = [1]' "$draft_file" > "$candidate"
     fi
     printf '# Realign\n\n- Retried with attempt %s\n- Updated tickets.json: yes\n' "$attempt" > "$output_file"
-    exit 0
+    emit_candidate
   fi
 
   if [[ "${REALIGN_AGENT_FAIL:-0}" == "1" ]]; then
     printf 'test coding-agent realign failed\n' >&2
     exit 23
   elif [[ "${REALIGN_DELETE_TICKETS:-0}" == "1" ]]; then
-    rm -f "${run_dir}/tickets.json"
+    rm -f "$candidate"
   else
     if [[ "${REALIGN_PATCH:-0}" == "1" ]]; then
       needs_patch=1
@@ -689,7 +703,7 @@ JSON
     fi
 
     if [[ -f "$approved_file" ]]; then
-      cp "$approved_file" "${run_dir}/tickets.json"
+      cp "$approved_file" "$candidate"
     else
       printf 'missing approved queue fixture: %s\n' "$approved_file" >&2
       exit 1
@@ -719,7 +733,7 @@ JSON
   if [[ "${REALIGN_REPORT_BYTES:-0}" =~ ^[0-9]+$ && "${REALIGN_REPORT_BYTES:-0}" -gt 0 ]]; then
     head -c "${REALIGN_REPORT_BYTES}" /dev/zero | tr '\0' 'x' >> "$output_file"
   fi
-  exit 0
+  emit_candidate
 fi
 
 printf 'Unsupported test coding-agent prompt\n' >&2
@@ -748,7 +762,6 @@ setup_test_lh_install() {
   export LUMBERHACK_DIR="$TEST_LH_INSTALL_DIR"
 }
 
-# Create a temp project dir with a minimal .lumber-hack/ for each test
 setup_project() {
   TEST_PROJECT_DIR="$(mktemp -d)"
   TEST_ORIGINAL_XDG_RUNTIME_DIR_SET="${XDG_RUNTIME_DIR+x}"

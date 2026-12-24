@@ -814,13 +814,7 @@ _check_report_ticket_dependency_issues() {
       "$path" \
       "$(jq -nc --argjson id "$ticket_id" '[$id]')")"
     issues_json="$(_check_append_json "$issues_json" "$issue_json")"
-  done < <(jq -c '
-    [.[].id] as $ids
-    | .[]
-    | [(.dependencies // [])[] | select(($ids | index(.)) == null)] as $missing
-    | select(($missing | length) > 0)
-    | {id: .id, missing_dependencies: $missing}
-  ' "$path")
+  done < <(_tickets_missing_dependencies < "$path" | jq -c '.[]')
 
   printf '%s\n' "$issues_json"
 }

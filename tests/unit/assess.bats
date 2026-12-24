@@ -7,7 +7,6 @@ setup() {
   setup_project
   cd "$TEST_PROJECT_DIR"
 
-  # Create required input files from fixtures
   create_run_fixture 001
   cp "$BATS_TEST_DIRNAME/../fixtures/ai_responses/project_context.md" .lumber-hack/runs/001/
 

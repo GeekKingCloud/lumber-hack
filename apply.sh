@@ -1,28 +1,14 @@
 #!/usr/bin/env bash
 # apply.sh — Internal stage 7 contract: import approved tickets through the selected adapter
-#
-# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
-# Internal invocation: bash apply.sh [options]
-#
-# Options:
-#   --run <id|latest>   Use a specific run instead of the latest run
-#
-# Options (Output):
-#   --json|-j           Output in JSON format
-#   --quiet|-q          Suppress human-readable output
-#   --help|-h           Show internal stage usage and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# ── Parsed state ──────────────────────────────────────────────────────────────
 run_selector=""
 json=0
 quiet=0
 
-# ── Parse flags ───────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h)
@@ -47,13 +33,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# ── Setup project state ───────────────────────────────────────────────────────
 _setup
 _configure_output_mode "$quiet" "$json"
 _run_retry_validate_runs_root
 _acquire_project_command_lock "apply"
 
-# ── Validate run inputs ───────────────────────────────────────────────────────
 _select_run "${run_selector:-latest}"
 _run_retry_validate_selected_run_paths "$RUN_DIR"
 _acquire_run_lock "$RUN_ID" "$RUN_DIR"
@@ -67,7 +51,6 @@ case "$existing_apply_state" in
     _error "Run ${RUN_ID} has an ambiguous or partial apply attempt. Record apply-reconciliation.json before apply can continue." ;;
 esac
 
-# ── Resolve adapter execution ─────────────────────────────────────────────────
 adapter_name="${ADAPTER:-}"
 _adapter_require_operational "$adapter_name" "$PWD" >/dev/null
 adapter_runner="$(_ticket_manager_adapter_require_runner "$adapter_name")"
@@ -123,7 +106,6 @@ cp "${RUN_DIR}/tickets.json" "$attempt_tickets_file"
 [[ "$(_run_retry_digest_file "$attempt_tickets_file")" == "$ticket_digest" ]] ||
   _error "Apply ticket snapshot does not match the original queue digest"
 
-# ── Build adapter request ─────────────────────────────────────────────────────
 jq -n \
   --arg operation "import_tickets" \
   --arg project_root "$PWD" \
@@ -170,14 +152,13 @@ jq \
 apply_tree_snapshot="$(_run_retry_tree_hash "$RUN_DIR" "$attempt_result_file" true false "$RUN_DIR/logs/apply.log")" ||
   _error "Could not snapshot core-owned apply evidence before adapter execution"
 
-# ── Execute adapter ───────────────────────────────────────────────────────────
 adapter_runner="$(_ticket_manager_adapter_require_runner "$adapter_name")"
 print_section "Applying tickets"
 if _spinner_enabled; then
   _spinner_start "Applying tickets through ${adapter_name}..."
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
-    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$attempt_request_file"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" "$BASH" "$adapter_runner" "$attempt_request_file"
   apply_status=$?
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
   _spinner_stop
@@ -185,12 +166,11 @@ else
   [[ "$quiet" == "1" ]] || _outf '  Adapter: %s\n' "$adapter_name"
   if [[ "$-" == *e* ]]; then had_errexit=1; set +e; fi
   LUMBERHACK_WATCHDOG_STAGE="apply" _watchdog_run_to_files "$apply_timeout" "$apply_wrapup" "" "$adapter_stdout_file" "$adapter_stderr_file" \
-    env LUMBERHACK_DIR="$LUMBERHACK_DIR" bash "$adapter_runner" "$attempt_request_file"
+    env LUMBERHACK_DIR="$LUMBERHACK_DIR" "$BASH" "$adapter_runner" "$attempt_request_file"
   apply_status=$?
   if [[ "$had_errexit" -eq 1 ]]; then set -e; fi
 fi
 
-# ── Validate adapter result ───────────────────────────────────────────────────
 _run_retry_validate_selected_run_paths "$RUN_DIR"
 [[ "$(_run_retry_tree_hash "$RUN_DIR" "$attempt_result_file" true false "$RUN_DIR/logs/apply.log")" == "$apply_tree_snapshot" ]] ||
   _error "Adapter changed core-owned apply evidence; only the designated output path may be written"
@@ -249,7 +229,6 @@ fi
 rm -f "$adapter_stdout_file" "$adapter_stderr_file"
 cp "$attempt_result_file" "$adapter_result_file"
 
-# ── Persist apply metadata ────────────────────────────────────────────────────
 apply_completed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 jq -n \
   --arg attempt_id "$apply_attempt_id" \
@@ -278,7 +257,6 @@ if [[ -f "${RUN_DIR}/meta.json" ]]; then
        }' "${RUN_DIR}/meta.json" > "$tmp" && mv "$tmp" "${RUN_DIR}/meta.json"
 fi
 
-# ── Output ────────────────────────────────────────────────────────────────────
 if [[ "$json" == "1" ]]; then
   jq -n \
     --arg run_id "$RUN_ID" \

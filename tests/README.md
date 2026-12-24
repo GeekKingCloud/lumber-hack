@@ -144,7 +144,7 @@ CI also runs `Package smoke` across npm and Bun on Linux, macOS, and Windows. Th
 - `tests/unit/update.bats` owns self-update guidance, project sync, and config template refresh.
 - `tests/unit/adapters/coding_agents/claude/claude.bats` owns Claude coding-agent adapter command construction.
 - `tests/unit/adapters/coding_agents/codex/codex.bats` owns Codex coding-agent adapter command construction.
-- `tests/unit/adapters/ticket_managers/atoshell/atoshell.bats` owns Atoshell ticket-manager adapter import/export behavior.
+- `tests/unit/adapters/ticket_managers/atoshell/atoshell.bats` owns Atoshell ticket-manager adapter import/export behavior. It also replays Atoshell's recorded real output (`tests/fixtures/atoshell`) and, with `ATOSHELL_CHECKOUT=/path/to/atoshell`, runs the adapter against that real CLI.
 
 ## Conventions
 

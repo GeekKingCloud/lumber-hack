@@ -1,16 +1,6 @@
 #!/usr/bin/env bash
 # init.sh — Initialise .lumber-hack/ in the current project
-#
-# Usage:
-#   lumberhack init [options]
-#
-# Aliases: plant, boot
-#
-# Options:
-#   --quiet|-q  Suppress human-readable output
-#   --help|-h   Show init usage help and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
@@ -52,15 +42,13 @@ project_root="$(pwd)"
 PROJECT_ROOT="$project_root"
 export PROJECT_ROOT
 
-# ── Already initialised ───────────────────────────────────────────────────────
 if [[ -d "$project_root/.lumber-hack" ]]; then
   if [[ "$quiet" == "1" ]]; then
-    exec bash "$LUMBERHACK_DIR/update.sh" --quiet
+    exec "$BASH" "$LUMBERHACK_DIR/update.sh" --quiet
   fi
-  exec bash "$LUMBERHACK_DIR/update.sh"
+  exec "$BASH" "$LUMBERHACK_DIR/update.sh"
 fi
 
-# ── Init running ──────────────────────────────────────────────────────────────
 print_banner "lumber-hack — init"
 _outf '  Project: %s\n\n' "$project_root"
 
@@ -75,14 +63,12 @@ _outf '  [%s]  .lumber-hack/\n' "$_lh"
 _ensure_config "$CONFIG_FILE"
 _outf '  [%s]  .lumber-hack/config.env\n' "$_cfg"
 
-# ── Interactive configuration ─────────────────────────────────────────────────
 if [[ -t 0 ]]; then
   _outf '\n'
   _outf '\n'
   _init_configure_adapters "$CONFIG_FILE"
 fi
 
-# ── .gitignore ────────────────────────────────────────────────────────────────
 GITIGNORE="$project_root/.gitignore"
 [[ -f "$GITIGNORE" ]] || touch "$GITIGNORE"
 grep -qF '.lumber-hack/config.env'      "$GITIGNORE" || printf '.lumber-hack/config.env\n'      >> "$GITIGNORE"

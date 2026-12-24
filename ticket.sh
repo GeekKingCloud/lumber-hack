@@ -1,20 +1,6 @@
 #!/usr/bin/env bash
 # ticket.sh — Internal stage 5 contract: turn slices into provisional tickets
-#
-# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
-# Internal invocation: bash ticket.sh [options]
-#
-# Options:
-#   --run <id|latest>    Use a specific run instead of the latest run
-#   --discipline <name>  Process only the matching discipline
-#   --slice <name>       Process only the matching slice
-#
-# Options (Output):
-#   --json|-j           Output in JSON format
-#   --quiet|-q          Suppress human-readable output
-#   --help|-h           Show internal stage usage and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
@@ -156,14 +142,14 @@ while IFS= read -r slice_entry; do
     retry_feedback_file="${task_dir}/retry-feedback.txt"
     printf '%s\n' "$slice_entry" > "$slice_entry_file"
     printf '%s\n' "$current_slice_flags" > "$slice_flags_file"
-    printf '%s\n' "$tickets_array" > "$existing_tickets_file"
+    jq -c 'map(.description |= sub("(?s)^## Project Context\\r?\\n.*?\\n## Ticket Context\\b"; "## Ticket Context"))' <<< "$tickets_array" > "$existing_tickets_file"
     printf '%s\n' "$timeout_guidance_json" > "$timeout_guidance_file"
     printf '%s' "$discipline_context" > "$discipline_context_file"
     printf '%s' "$retry_feedback" > "$retry_feedback_file"
 
     # Large draft queues can exceed Windows/MSYS argument limits when passed as
     # --argjson. Keep bulky JSON on disk and let jq slurp it into the request.
-    jq -n \
+    jq -nc \
       --arg run_id "$RUN_ID" \
       --arg run_dir "$RUN_DIR" \
       --arg project_context_file "${RUN_DIR}/project_context.md" \

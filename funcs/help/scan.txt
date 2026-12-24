@@ -1,0 +1,13 @@
+scan.sh — Internal stage 1 contract: inspect the codebase and update project context
+
+Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+Internal invocation: bash scan.sh [options]
+
+Options:
+  --from <path>      Use a file or folder as current-state context source material; repeat for multiple sources
+  --form <path>      Alias for --from
+
+Options (Output):
+  --json|-j          Output JSON format
+  --quiet|-q         Suppress human-readable output
+  --help|-h          Show internal stage usage and exit

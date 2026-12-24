@@ -1,0 +1,14 @@
+ticket.sh — Internal stage 5 contract: turn slices into provisional tickets
+
+Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
+Internal invocation: bash ticket.sh [options]
+
+Options:
+  --run <id|latest>    Use a specific run instead of the latest run
+  --discipline <name>  Process only the matching discipline
+  --slice <name>       Process only the matching slice
+
+Options (Output):
+  --json|-j           Output in JSON format
+  --quiet|-q          Suppress human-readable output
+  --help|-h           Show internal stage usage and exit

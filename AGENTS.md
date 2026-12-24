@@ -1,6 +1,6 @@
 # Lumberhack Agent Entry Point
 
-This file is the compact startup index for agents working in $(System.Collections.Hashtable.Tool). Load the shared machine/global instructions first, then use this local map.
+This file is the compact startup index for agents working in Lumberhack. Load the shared machine/global instructions first, then use this local map.
 
 ## Read Order
 

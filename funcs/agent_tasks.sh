@@ -47,7 +47,7 @@ _agent_task_write_prompt() {
     printf '\n\n## Task Files\n\n'
     printf -- '- Request JSON: `%s`\n' "$request_file"
     printf -- '- Task output file: `%s`\n' "$output_file"
-    printf '\nRead the request JSON exactly as written. Read referenced input files directly from disk. If the sandbox permits writing the task output file, write exactly the requested task result there. If the sandbox is read-only or file writes are blocked, return exactly the requested task result as your final response instead. Do not mutate canonical lumber-hack run artifacts, project source files, adapter state, or any other file unless the request explicitly names it as the task output file.\n'
+    printf '\nRead the request and referenced files from disk. Write only the task output file. If the sandbox is read-only or file writes are blocked, return just the result as your final response. Do not mutate canonical lumber-hack run artifacts, source or adapter state.\n'
   } > "$prompt_file"
 }
 

@@ -1,20 +1,6 @@
 #!/usr/bin/env bash
 # slice.sh — Internal stage 4 contract: expand discipline briefs into ticket-sized slices
-#
-# Invoked only by pipeline/lifecycle orchestration. Not a public CLI command.
-# Internal invocation: bash slice.sh [options]
-#
-# Options:
-#   --run <id|latest>   Use a specific run instead of the latest run
-#   --discipline <name> Process only the matching discipline and append results
-#   --finalize          Link all candidate slices into the canonical dependency graph
-#
-# Options (Output):
-#   --json|-j           Output in JSON format
-#   --quiet|-q          Suppress human-readable output
-#   --help|-h           Show internal stage usage and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"

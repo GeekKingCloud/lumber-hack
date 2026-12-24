@@ -77,3 +77,17 @@ EOF
   [[ "$output" == *"bats tests/unit"* ]]
   jq -e '.key_files[0] == "src/app.sh"' "$metadata_file" > /dev/null
 }
+
+@test "reference copies stay inside selected inputs through traversal and links" {
+  mkdir selected other refs
+  printf safe > selected/ok
+  printf private > other/private
+  ln -s ../other/private selected/link
+  ln -s ../other selected/sub
+  ln -s ../other refs/ok
+  refs='{"references":[{"source_path":"selected/../other/private"},{"source_path":"selected/link"},{"source_path":"selected/sub/private"},{"source_path":"selected/ok"}]}'
+  _merge_reference_index_from_output "$refs" index.json refs '["selected"]'
+  jq -e 'map(.copied_path != null) == [false,false,false,true]' index.json
+  [ "$(cat "$(jq -r '.[3].copied_path' index.json)")" = safe ]
+  [ ! -e other/ok ]
+}

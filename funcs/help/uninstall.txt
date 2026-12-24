@@ -1,0 +1,10 @@
+uninstall.sh — lumber-hack uninstaller
+
+Usage:
+  lumberhack uninstall
+
+Aliases: leave, purge
+
+Options:
+  --quiet|-q  Suppress human-readable output
+  --help|-h   Show uninstall usage help and exit

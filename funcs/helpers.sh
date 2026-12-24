@@ -4,7 +4,6 @@
 # Source this file from any command script:
 #   source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# ── Re-source guard ───────────────────────────────────────────────────────────
 if [[ -n "${_HELPERS_SH_LOADED:-}" ]] \
   && declare -f _coding_agent_require_available >/dev/null 2>&1 \
   && declare -f _coding_agent_prompt_header >/dev/null 2>&1; then
@@ -62,7 +61,6 @@ _startup_checkpoint_dump_json() {
   printf '%s' "$out"
 }
 
-# ── Interactive helpers ───────────────────────────────────────────────────────
 _stdin_is_tty() {
   [[ -t 0 ]]
 }
@@ -88,7 +86,6 @@ _tty_read() {
   printf -v "$__var_name" '%s' "$read_value"
 }
 
-# ask <prompt> [default]
 ask() {
   local prompt="$1"
   local default="${2:-}"
@@ -103,7 +100,6 @@ ask() {
   printf '%s' "$value"
 }
 
-# ask_yn <prompt> [default: y|n]
 ask_yn() {
   local prompt="$1" default="${2:-y}"
   _require_tty
@@ -121,7 +117,6 @@ ask_yn() {
   done
 }
 
-# ask_pick <label> <default_index> <opt1> <opt2> ...
 ask_pick() {
   local label="$1" default="$2"
   shift 2
@@ -144,16 +139,15 @@ ask_pick() {
   done
 }
 
-# Print the header comment block of a script as help text.
 _show_help() {
-  awk 'NR==1{next} /^# (--|──) /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "$1"
+  local name="${1##*/}"
+  cat "$LUMBERHACK_DIR/funcs/help/${name%.sh}.txt"
 }
 
 _jq_text() {
   jq -r "$@" | tr -d '\r'
 }
 
-# ── Project resolution ────────────────────────────────────────────────────────
 _resolve_project() {
   local walk="${1:-false}"
 
@@ -168,7 +162,6 @@ _resolve_project() {
       d="$(dirname "$d")"
     done
   fi
-  # Don't exit in tests - just return error
   if [[ "${LH_TEST_MODE:-0}" == "1" ]]; then
     return 1
   fi
@@ -177,7 +170,6 @@ _resolve_project() {
   exit 1
 }
 
-# ── Standard script setup ─────────────────────────────────────────────────────
 _setup() {
   local _pr
   _pr="$(_resolve_project)"
@@ -189,12 +181,10 @@ _setup() {
   _startup_checkpoint "helpers.setup"
 }
 
-# ── Ensure project directories exist ──────────────────────────────────────────
 _ensure_dirs() {
   _runs_validate_or_create_root
 }
 
-# ── Error handling helpers ────────────────────────────────────────────────────
 _error() {
   if declare -f _color_output_enabled >/dev/null 2>&1 && _color_output_enabled; then
     printf '%sError:%s %s\n' "$(_color_code error)" "$(_color_code reset)" "$1" >&2
@@ -204,7 +194,6 @@ _error() {
   exit 1
 }
 
-# ── Source shared helper modules ──────────────────────────────────────────────
 source "$_helpers_dir/output.sh"
 source "$_helpers_dir/prints.sh"
 source "$_helpers_dir/dependency_registry.sh"

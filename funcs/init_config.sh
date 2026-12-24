@@ -12,7 +12,7 @@ _init_available_coding_agent_default_index() {
 
   for i in "${!options[@]}"; do
     runner="$(_coding_agent_adapter_runner_path "${options[$i]}")"
-    if [[ -f "$runner" ]] && bash "$runner" --check >/dev/null 2>&1; then
+    if [[ -f "$runner" ]] && "$BASH" "$runner" --check >/dev/null 2>&1; then
       printf '%s' "$i"
       return 0
     fi

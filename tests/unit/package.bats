@@ -71,7 +71,7 @@ _node_bash_path() {
 
   printf '%s' "$output" > "$BATS_TEST_TMPDIR/npm-pack.json"
   jq -e '
-    .[0].files
+    (if type == "array" then .[0] else .["lumber-hak"] end).files
     | map(.path) as $paths
     | ($paths | index("package.json"))
     and ($paths | index("lumber-hack.sh"))
@@ -84,6 +84,7 @@ _node_bash_path() {
     and ($paths | index("bin/lh"))
     and ($paths | index("bin/lumber-hack"))
     and ($paths | index("funcs/helpers.sh"))
+    and ($paths | index("funcs/help/run.txt"))
     and ($paths | index("funcs/run_cleanup.sh"))
     and ($paths | index("funcs/run_retry.sh"))
     and ($paths | index("prompts/commands/ASSESS.md"))
@@ -92,4 +93,14 @@ _node_bash_path() {
     and all($paths[]; startswith("tests/") | not)
     and all($paths[]; startswith(".github/") | not)
   ' "$BATS_TEST_TMPDIR/npm-pack.json" >/dev/null
+}
+
+@test "package: subcommands keep the selected Bash even with an unusable bash on PATH" {
+  local chosen
+  chosen=$(_node_bash_path)
+  printf '#!/bin/sh\nexit 77\n' > "$BATS_TEST_TMPDIR/bash"
+  chmod +x "$BATS_TEST_TMPDIR/bash"
+  run env PATH="$BATS_TEST_TMPDIR:$PATH" LUMBERHACK_BASH="$chosen" node "$LUMBERHACK_REPO_DIR/bin/lumberhack.js" resume --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *Usage:* ]]
 }

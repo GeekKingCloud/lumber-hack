@@ -36,7 +36,7 @@ This guide is for contributors working on lumber-hack itself. `README.md` is the
   - `bin/lumber-hack`
   - `bin/lumberhack.js`
   - `package.json`
-  - each public command file header comment
+  - `funcs/help/*.txt`
   - `README.md`
   - `AGENTS.md`
   - `tests/README.md`
@@ -54,18 +54,14 @@ Use this pattern unless the script is truly standalone:
 1. Start with `set -euo pipefail`.
 2. Source `funcs/helpers.sh`.
 3. Call `_setup` before touching project state.
-4. Use banner comments for major sections.
-5. Keep public command headers in this order: title line, `Usage:`, then examples/options blocks.
-
-Internal stage headers instead identify the stage number and contract, state that the file is not a public CLI command, and list only orchestration-facing options. They do not advertise dispatcher usage or aliases.
-
-Standalone scripts such as `install.sh` and `uninstall.sh` may stay self-contained, but should still follow the same header/comment style.
+4. Keep the file purpose at the top. Use implementation comments for non-obvious reasons, not a narrative of the steps.
+5. Keep command help in `funcs/help/<command>.txt`. Internal help identifies the stage, not a public alias. Check both help flags from the packaged tree.
 
 ### Layout and alignment
 
 - Treat aligned text as part of the house style, not incidental formatting.
 - Treat any visually aligned block as adjacent vertical lists, not one padded left blob.
-- In shell `case` arms, help listings, command menus, comment headers, flag groups, and other columnar blocks, start the next column exactly 2 spaces after the longest item in the previous column.
+- In shell `case` arms, help listings, command menus, flag groups, and other columnar blocks, start the next column exactly 2 spaces after the longest item in the previous column.
 - In `|`-separated command or alias blocks, each alias position is its own vertical column. The `— description` column is just the final column in that sequence.
 - In one contiguous block, shorter rows must preserve the width of later empty columns so the final description column still aligns with rows that have more aliases.
 - After the last real item on a row, do not render placeholder `|` separators for those empty trailing columns; pad with spaces only until the description column.
@@ -74,20 +70,13 @@ Standalone scripts such as `install.sh` and `uninstall.sh` may stay self-contain
 - In flag-parsing `case "$1"` blocks, a tiny `--help|-h` arm may stay one line, but other flag arms should prefer multi-line bodies for readability when they set state or shift arguments.
 - Apply the same scan-friendly alignment to Markdown tables in `README.md`, `AGENTS.md`, and `tests/README.md`.
 - Human-facing command lists use aligned columns plus an em dash before the description.
-- Use the `# ── Section ─────` banner form for shell section dividers in tracked scripts and tests. Do not mix it with older `# -- Section ---` dividers inside the same project.
 - Runtime banner framing should prefer ASCII boxes that match the actual CLI output.
 
 ### Applying the alignment rules
 
 Alignment drifts when it is edited row-by-row and checked by eye. Apply the rules above as a measured, whole-block, whole-surface operation:
 
-1. **Inventory every columnar surface before editing any of them.** For the public command family that means the interactive menu `printf` block, the help `printf` block, the dispatcher header comment block, the `case` dispatch arms, and the matching tables and examples in `README.md`, `AGENTS.md`, and `tests/README.md`. They are one shared surface; a row changed in one place must be re-checked in all of them.
-2. **Unify wording before aligning.** A command's description must be word-for-word identical across the menu, help output, header comment, and README. Pick the most accurate wording once, propagate it everywhere, then align. Aligning strings that are about to change is wasted work.
-3. **Parse each contiguous block as a grid, not as padded strings.** Split every row into its cells — in the menu, `N) name` is one cell; in help and header listings, the canonical name and each alias position are separate cells; the `— description` is always the final cell. Blocks are scoped: a new block (menu vs help vs header) gets its own measured widths.
-4. **Compute column widths — never eyeball them.** A column starts exactly 2 spaces after the widest cell in the previous column across *all* rows of the block. Include the awkward rows when measuring: double-digit menu numbers, alias cells that are flags, and rows with no aliases at all. When any cell changes width, recompute and rewrite the entire block — one longer item reflows every row.
-5. **Verify by counting characters, not by looking.** Confirm with byte-exact checks: `grep -F` for the exact expected row, or a diff of the full block against the intended layout. Terminal rendering can look aligned while being off by one, especially around `—` and `|`.
-6. **Compare the shipped CLI to the docs byte-for-byte.** Run `bash lumber-hack.sh help` and the menu, and diff the output against the `README.md` examples. Doc examples are exact transcripts of runtime output, not approximations.
-7. **Pin the drift-prone rows in tests.** Keep Bats assertions on the rows that historically fall off the grid: the widest row, rows with no aliases, rows whose alias is a flag, the first double-digit menu row, and the menu title banner. Extend these pins when adding commands or aliases.
+Measure columns across a whole block. Check the interactive menu, dispatcher help, dispatch arms and README together, including double-digit numbers, rows without aliases and aliases that are flags. Keep descriptions identical across surfaces. Verify the actual output against the README and preserve byte-exact layout tests.
 
 In Markdown tables, additionally escape any literal `|` inside a cell as `\|` so the cell does not split when rendered, and pad every cell so the pipes form straight vertical lines in the source.
 
@@ -95,7 +84,6 @@ In Markdown tables, additionally escape any literal `|` inside a cell as `\|` so
 
 - Shared `funcs/*.sh` files should start with a one-line purpose comment after the shebang.
 - If a file is re-source guarded, keep the purpose comment above the guard so the file still reads cleanly at the top.
-- Aggregator modules should use a banner comment before sourced submodule blocks.
 
 Example — simple two-column list:
 

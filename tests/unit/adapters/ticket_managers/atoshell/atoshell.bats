@@ -211,7 +211,7 @@ write_adapter_request() {
   echo '[]' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/empty.json"
   run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/empty.json --json"
   [ "$status" -eq 0 ]
-  echo "$output" | grep -q '"tickets_created": 0'
+  echo "$output" | jq -e '. == []' >/dev/null
 }
 
 # ── Error Handling Tests ──────────────────────────────────────────────────────
@@ -285,4 +285,101 @@ EOF
   [ "$status" -eq 1 ]
   echo "$output" | jq -e '.ok == false and .status == "not_initialized"' >/dev/null
   [[ ! -d "$TEST_PROJECT_DIR/.atoshell" ]]
+}
+
+@test "atoshell adapter: stops on the first failed item even with a valid tail" {
+  ./atoshell init
+  printf '%s\n' '[{"id":1,"title":"A"},{"id":2,"title":""},{"id":3,"title":"C"}]' > input.json
+  request_file=$(write_adapter_request import_tickets input.json)
+  run env ATOSHELL_IMPORT_ARG_TOO_LONG=1 bash "$RUNNER" "$request_file"
+  [ "$status" -ne 0 ]
+  jq -e '.ok == false and .imported_count == 1' .lumber-hack/runs/001/adapter-output.json
+  jq -e 'map(.id) == [1]' .atoshell/imported_tickets.json
+}
+
+@test "atoshell adapter: rejects a short successful response and does not replay a partial batch" {
+  create_test_tickets
+  ./atoshell init
+  request_file=$(write_adapter_request import_tickets .lumber-hack/runs/001/tickets.json)
+  cat > atoshell <<'EOF'
+#!/usr/bin/env bash
+printf 'called\n' >> calls
+printf '[{"id":1,"title":"Set up Node.js"}]\n'
+EOF
+  run bash "$RUNNER" "$request_file"
+  [ "$status" -ne 0 ]
+  [ "$(wc -l < calls)" -eq 1 ]
+  jq -e '.ok == false' .lumber-hack/runs/001/adapter-output.json
+}
+
+@test "atoshell adapter: no fallback if a failed batch already created tickets" {
+  create_test_tickets
+  ./atoshell init
+  request_file=$(write_adapter_request import_tickets .lumber-hack/runs/001/tickets.json)
+  cat > atoshell <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == list ]]; then cat .atoshell/imported_tickets.json; exit; fi
+printf 'called\n' >> calls
+printf '[{"id":1,"title":"Set up Node.js"}]\n' > .atoshell/imported_tickets.json
+printf '{"error":"VALIDATION_FAILED","errors":[{"type":"DEP_NOT_FOUND"}]}\n' >&2
+exit 1
+EOF
+  run bash "$RUNNER" "$request_file"
+  [ "$status" -ne 0 ]
+  [ "$(wc -l < calls)" -eq 1 ]
+}
+
+# ── Real Atoshell output ──────────────────────────────────────────────────────
+# The stub above is hand-written, so these tests also check the adapter against
+# what Atoshell itself prints: recorded output (tests/fixtures/atoshell) and, when
+# ATOSHELL_CHECKOUT names an Atoshell checkout, the real CLI.
+
+replay_recorded_atoshell() {
+  local recording="$1"
+  cat > atoshell <<STUB
+#!/usr/bin/env bash
+[[ "\$1" == add ]] || exit 1
+cat "$BATS_TEST_DIRNAME/../../../../fixtures/atoshell/$recording"
+STUB
+  chmod +x atoshell
+  mkdir -p .atoshell
+}
+
+@test "atoshell adapter: confirms a batch import from Atoshell's recorded output" {
+  create_test_tickets
+  replay_recorded_atoshell import-two-tickets.json
+  request_file="$(write_adapter_request import_tickets "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json")"
+  run bash "$RUNNER" "$request_file"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.ok == true and .status == "imported" and .imported_count == 2' >/dev/null
+}
+
+@test "atoshell adapter: confirms add_ticket from Atoshell's recorded output" {
+  create_test_tickets
+  replay_recorded_atoshell add-one-ticket.json
+  request_file="$(write_adapter_request add_ticket "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json")"
+  run bash "$RUNNER" "$request_file"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.ok == true and .status == "created" and .created_count == 1' >/dev/null
+}
+
+@test "atoshell adapter: imports and adds through a real Atoshell checkout" {
+  [[ -n "${ATOSHELL_CHECKOUT:-}" ]] || skip "set ATOSHELL_CHECKOUT to an Atoshell checkout to run"
+  [[ -f "$ATOSHELL_CHECKOUT/bin/atoshell" ]] || { echo "not an Atoshell checkout: $ATOSHELL_CHECKOUT" >&2; return 1; }
+  create_test_tickets
+  printf '#!/usr/bin/env bash\nexec bash "%s/bin/atoshell" "$@"\n' "$ATOSHELL_CHECKOUT" > atoshell
+  chmod +x atoshell
+  ./atoshell init >/dev/null
+
+  request_file="$(write_adapter_request import_tickets "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json")"
+  run bash "$RUNNER" "$request_file"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.ok == true and .imported_count == 2' >/dev/null
+  [ "$(./atoshell list --json | jq length)" -eq 2 ]
+
+  request_file="$(write_adapter_request add_ticket "$TEST_PROJECT_DIR/.lumber-hack/runs/001/tickets.json")"
+  run bash "$RUNNER" "$request_file"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.ok == true and .created_count == 1' >/dev/null
+  [ "$(./atoshell list --json | jq length)" -eq 3 ]
 }

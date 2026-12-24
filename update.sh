@@ -1,22 +1,10 @@
 #!/usr/bin/env bash
 # update.sh — Pull the latest lumber-hack CLI and sync project files
-#
-# Usage:
-#   lumberhack update [options]
-#
-# Aliases: whet, patch
-#
-# Options:
-#   --walk       Search parent directories for a project to sync (default: current dir only)
-#   --quiet|-q   Suppress human-readable output
-#   --help|-h    Show update usage help and exit
 
-# ── Setup ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/funcs/helpers.sh"
 
-# ── Help and output mode ──────────────────────────────────────────────────────
 quiet=0
 walk=false
 
@@ -27,7 +15,6 @@ _is_package_install() {
   [[ -f "$LUMBERHACK_DIR/package.json" && ! -d "$LUMBERHACK_DIR/.git" ]]
 }
 
-# ── Parse flags ───────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --walk)
@@ -51,7 +38,6 @@ _configure_output_mode "$quiet" 0
 
 print_banner "lumber-hack — update"
 
-# ── Phase 1: CLI self-update ──────────────────────────────────────────────────
 _outf '  Phase 1: CLI update\n\n'
 
 if _is_package_install; then
@@ -83,10 +69,8 @@ else
   printf '         Re-run manually: curl -fsSL %s | bash\n\n' "$INSTALLER_URL" >&2
 fi
 
-# ── Phase 2: Project sync ─────────────────────────────────────────────────────
 _outf '  Phase 2: Project sync\n\n'
 
-# Find project root — current dir only by default; walk upward if --walk was passed
 project_root=$(_resolve_project "$walk" 2>/dev/null) || true
 
 if [[ -z "$project_root" ]]; then
@@ -99,11 +83,9 @@ _outf '  Project: %s\n\n' "$project_root"
 
 _load_config "$project_root"
 
-# Ensure all data folders exist (creates any missing ones)
 _ensure_dirs
 _outf '  [OK]  .lumber-hack/\n'
 
-# Ensure config file exists (creates from template if missing)
 _ensure_config "$CONFIG_FILE"
 _outf '  [OK]  .lumber-hack/config.env\n'
 

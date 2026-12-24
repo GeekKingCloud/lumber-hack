@@ -140,3 +140,19 @@ EOF
   grep -q 'Wrap-up window: 1s' "$timeout_context_file"
   grep -q '^- Wrap-up context captured: ' "$timeout_context_file"
 }
+
+@test "adapter failures run once per dispatch and only twice under task retry" {
+  make_fake_coding_agent_adapter "$TEST_PROJECT_DIR" alpha
+  LUMBERHACK_DIR="$TEST_PROJECT_DIR"
+  CODING_AGENT=alpha
+  buildDeps
+  printf 'echo called >> calls\nexit 23\n' >> adapters/coding_agents/alpha/adapter.sh
+  run _coding_agent_run inspect "$PWD" inspect 0 scan
+  [ "$status" -ne 0 ]
+  [ "$(wc -l < calls)" -eq 1 ]
+  : > calls
+  printf 'draft' > prompt
+  run _agent_task_run_agent_with_retry response ticket "$PWD" prompt 0 ticket result
+  [ "$status" -ne 0 ]
+  [ "$(wc -l < calls)" -eq 2 ]
+}

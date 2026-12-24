@@ -1,26 +1,6 @@
 #!/usr/bin/env bash
 # install.sh — lumber-hack system installer
-#
-# Usage:
-#   lumberhack install [options]
-#   bash install.sh [options]  # with Bash 4.3+
-#
-# Install from the canonical repository:
-#   Linux/Git Bash:
-#     curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | bash
-#   macOS:
-#     brew install bash jq git
-#     curl -fsSL https://raw.githubusercontent.com/GeekKingCloud/lumber-hack/main/install.sh | "$(brew --prefix)/bin/bash"
-#
-# Or run directly after cloning:
-#   bash install.sh                         # Linux/Git Bash
-#   "$(brew --prefix)/bin/bash" install.sh  # macOS
-#
-# Options:
-#   --quiet|-q  Suppress human-readable output
-#   --help|-h   Show install usage help and exit
-#
-# ── Setup ─────────────────────────────────────────────────────────────────────
+
 set -euo pipefail
 
 REPO="https://github.com/GeekKingCloud/lumber-hack.git"
@@ -33,7 +13,8 @@ SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)"
 quiet=0
 
 show_help() {
-  awk 'NR==1{next} /^# ── /{exit} /^#/{sub(/^# ?/,""); print; next} /^[^#]/{exit}' "$0"
+  cat "$SCRIPT_DIR/funcs/help/install.txt"
+  printf '\n'
 }
 
 safe_arg() {
@@ -84,7 +65,6 @@ for _a in "$@"; do
   esac
 done
 
-# ── Output helpers ────────────────────────────────────────────────────────────
 _outf() {
   [[ "$quiet" == "1" ]] || printf "$@"
 }
@@ -136,7 +116,6 @@ if is_package_install; then
   exit 0
 fi
 
-# ── Dependencies ──────────────────────────────────────────────────────────────
 for _dep in bash git jq; do
   if ! command -v "$_dep" > /dev/null 2>&1; then
     printf 'Error: %s is required but not installed.\n' "$_dep" >&2
@@ -149,7 +128,6 @@ for _dep in bash git jq; do
   fi
 done
 
-# ── Install or update ─────────────────────────────────────────────────────────
 if [[ -d "$INSTALL_DIR/.git" ]]; then
   _outf 'Updating existing install at %s...\n' "$INSTALL_DIR"
   git -C "$INSTALL_DIR" pull --ff-only
@@ -162,7 +140,6 @@ else
   _outf '\n  [OK] lumber-hack cloned.\n'
 fi
 
-# ── Create bin wrappers ───────────────────────────────────────────────────────
 mkdir -p "$BIN_DIR"
 chmod +x "$INSTALL_DIR/lumber-hack.sh"
 for _cmd in lumberhack lumber lh lumber-hack; do
@@ -175,7 +152,6 @@ if [[ -f "$BIN_DIR/lumberhack.cmd" || -f "$BIN_DIR/lumber.cmd" || -f "$BIN_DIR/l
   _outf '  [OK] Installed: %s/{lumberhack.cmd,lumber.cmd,lh.cmd,lumber-hack.cmd}\n' "$BIN_DIR"
 fi
 
-# ── PATH test ─────────────────────────────────────────────────────────────────
 if ! command -v lumberhack > /dev/null 2>&1; then
   _outf '\n  Note: %s is not in your PATH.\n' "$BIN_DIR"
   _outf '  Add it to your shell config:\n\n'

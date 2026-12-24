@@ -33,7 +33,6 @@ _load_config() {
   CONFIG_FILE="$LH_DIR/config.env"
   RUNS_DIR="$LH_DIR/runs"
 
-  # Load canonical defaults first, then parse project config as inert key/value data.
   # shellcheck source=funcs/config_vars.sh
   config_vars_file="$(_config_vars_file)"
   _config_require_regular_file "$config_vars_file" || {

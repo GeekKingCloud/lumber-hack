@@ -1,0 +1,40 @@
+[
+  {
+    "id": 1,
+    "uuid": "0aed69a4-2d0b-4fbe-9367-866740df5391",
+    "title": "Set up Node.js",
+    "description": "Install Node and npm",
+    "status": "Ready",
+    "priority": "P0",
+    "size": "S",
+    "type": "Task",
+    "disciplines": [
+      "Cloud"
+    ],
+    "accountable": [],
+    "dependencies": [],
+    "comments": [],
+    "created_by": "[agent]",
+    "created_at": "2026-12-24T15:57:11Z"
+  },
+  {
+    "id": 2,
+    "uuid": "be6c666f-6598-4013-96af-6e9077599530",
+    "title": "Create Dockerfile",
+    "description": "Containerize",
+    "status": "Ready",
+    "priority": "P1",
+    "size": "M",
+    "type": "Task",
+    "disciplines": [
+      "Cloud"
+    ],
+    "accountable": [],
+    "dependencies": [
+      1
+    ],
+    "comments": [],
+    "created_by": "[agent]",
+    "created_at": "2026-12-24T15:57:12Z"
+  }
+]
