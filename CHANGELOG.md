@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Realign now requests a read-only JSON proposal and validates it locally. Resume refuses to cancel live work. Reference imports reject linked or out-of-scope paths.
+- Atoshell stages outside the run, verifies creation counts and stops on uncertain writes. Dependency checks and gate renumbering preserve the intended prerequisites.
+- A paused assessment no longer reports "Pipeline complete" and names the run to resume. Command help ships as plain text. Drafting requests omit repeated project context.
+
 ## [1.1.0] - 2026-08-10
 
 ### Changes

@@ -805,7 +805,7 @@ if ! _assessment_is_delegatable "${RUN_DIR}/development_plan.md"; then
     _outf '  Assessment needs review before downstream planning. Next: lumberhack resume %s\n\n' "$RUN_ID"
   elif [[ "$unanswered" -gt 0 ]]; then
     pipeline_status="assessment_needs_answers"
-    _outf '  Assessment needs %s answer(s). Next: lumberhack resume\n\n' "$unanswered"
+    _outf '  Assessment needs %s answer(s). Next: lumberhack resume %s\n\n' "$unanswered" "$RUN_ID"
   else
     pipeline_status="assessment_not_ready"
     _outf '  Assessment is not validated yet. Next: lumberhack resume %s\n\n' "$RUN_ID"
@@ -976,7 +976,11 @@ if [[ "$json" == "1" ]]; then
       next_steps: $next_steps
     }'
 else
-  print_section "Pipeline complete"
+  if [[ "$pipeline_status" == "pipeline_complete" ]]; then
+    print_section "Pipeline complete"
+  else
+    print_section "Pipeline paused"
+  fi
   _outf '  Run ID:         %s\n' "$RUN_ID"
   _outf '  Run directory:  %s\n' "$RUN_DIR"
   _outf '  Status:         %s\n\n' "$pipeline_status"

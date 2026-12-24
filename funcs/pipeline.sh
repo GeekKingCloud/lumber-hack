@@ -556,7 +556,7 @@ _pipeline_next_steps() {
   local run_dir="$2"
 
   if [[ "$pipeline_status" == "assessment_needs_answers" ]]; then
-    printf 'Answer questions with lumberhack resume; start a fresh run with --assume to change answer mode'
+    printf 'Answer questions with lumberhack resume %s or save answers.json before resuming; start a fresh run with --assume to change answer mode' "$RUN_ID"
   elif [[ "$pipeline_status" == "assessment_budget_reached" ]]; then
     printf 'Review saved questions, then run lumberhack resume %s' "${RUN_ID}"
   elif [[ "$pipeline_status" == "assessment_not_ready" ]]; then
