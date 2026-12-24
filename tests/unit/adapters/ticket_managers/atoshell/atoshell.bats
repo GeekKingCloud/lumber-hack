@@ -286,3 +286,45 @@ EOF
   echo "$output" | jq -e '.ok == false and .status == "not_initialized"' >/dev/null
   [[ ! -d "$TEST_PROJECT_DIR/.atoshell" ]]
 }
+
+@test "atoshell adapter: stops on the first failed item even with a valid tail" {
+  ./atoshell init
+  printf '%s\n' '[{"id":1,"title":"A"},{"id":2,"title":""},{"id":3,"title":"C"}]' > input.json
+  request_file=$(write_adapter_request import_tickets input.json)
+  run env ATOSHELL_IMPORT_ARG_TOO_LONG=1 bash "$RUNNER" "$request_file"
+  [ "$status" -ne 0 ]
+  jq -e '.ok == false and .imported_count == 1' .lumber-hack/runs/001/adapter-output.json
+  jq -e 'map(.id) == [1]' .atoshell/imported_tickets.json
+}
+
+@test "atoshell adapter: rejects a short successful response and does not replay a partial batch" {
+  create_test_tickets
+  ./atoshell init
+  request_file=$(write_adapter_request import_tickets .lumber-hack/runs/001/tickets.json)
+  cat > atoshell <<'EOF'
+#!/usr/bin/env bash
+printf 'called\n' >> calls
+printf '{"status":"success","tickets_created":1}\n'
+EOF
+  run bash "$RUNNER" "$request_file"
+  [ "$status" -ne 0 ]
+  [ "$(wc -l < calls)" -eq 1 ]
+  jq -e '.ok == false' .lumber-hack/runs/001/adapter-output.json
+}
+
+@test "atoshell adapter: no fallback if a failed batch already created tickets" {
+  create_test_tickets
+  ./atoshell init
+  request_file=$(write_adapter_request import_tickets .lumber-hack/runs/001/tickets.json)
+  cat > atoshell <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == list ]]; then cat .atoshell/imported_tickets.json; exit; fi
+printf 'called\n' >> calls
+printf '[{"id":1,"title":"Set up Node.js"}]\n' > .atoshell/imported_tickets.json
+printf '{"error":"VALIDATION_FAILED","errors":[{"type":"DEP_NOT_FOUND"}]}\n' >&2
+exit 1
+EOF
+  run bash "$RUNNER" "$request_file"
+  [ "$status" -ne 0 ]
+  [ "$(wc -l < calls)" -eq 1 ]
+}

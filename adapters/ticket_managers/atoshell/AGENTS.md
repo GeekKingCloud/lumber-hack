@@ -59,66 +59,19 @@ The ticket payload uses canonical lumber-hack ticket objects:
 
 ---
 
-## Step-by-step process
+## Import and recovery
 
-### Step 1 — Stage the payload safely
+`adapter.sh` stages the request outside the run, then uses `atoshell add --import <path> --json`.
+Success requires `status: success` and the exact numeric `tickets_created`. Some versions validate
+dependencies against existing tickets only. After `DEP_NOT_FOUND` or an argument-length failure,
+the adapter retries in the given order only if `atoshell list --json` confirms an empty board.
+Reordering would change auto-assigned IDs and redirect dependencies.
 
-Do not restage JSON through `echo`, because shell escape handling can corrupt `\n` inside ticket descriptions.
-Use the generated file directly or copy it byte-for-byte:
-
-```bash
-work_file="$(mktemp)"
-trap 'rm -f "$work_file" "${item_file:-}"' EXIT
-cp /path/to/run/tickets.json "$work_file"
-jq 'length' "$work_file"
-```
-
-### Step 2 — Import with `--import`
-
-Always create lumber-hack tickets through `atoshell add --import <path-to-json>`.
-That is the canonical import path for queue creation in atoshell.
-
-What `--import` is for:
-- It reads a JSON array of ticket objects from disk.
-- It preserves the structured ticket fields from lumber-hack, including `title`, `description`, `size`, `priority`, `disciplines`, and `dependencies`.
-- It avoids shell-escaping problems that can corrupt multiline descriptions.
-- It keeps ticket creation in one explicit file-based handoff instead of reconstructing tickets field-by-field at the command line.
-
-Try a single batch import first:
-
-```bash
-atoshell add --import "$work_file" --json
-```
-
-Do not switch to manual one-ticket command construction for normal queue imports.
-If batch import needs a fallback, the fallback should still use `atoshell add --import ...`, just with a smaller JSON file per retry.
-
-Important: some `atoshell` versions validate dependencies only against tickets that already exist at validation time.
-That means a valid batch can still fail with `DEP_NOT_FOUND` even when the dependency exists in the same import file.
-
-For the sequential fallback, preserve the original file order. Do not reorder the tickets during retry, because atoshell may auto-assign ticket IDs during creation and reordering can invalidate later dependency references.
-
-```bash
-item_file="$(mktemp)"
-
-count=$(jq 'length' "$work_file")
-for i in $(seq 0 $((count - 1))); do
-  jq ".[${i}] | [.]" "$work_file" > "$item_file"
-  atoshell add --import "$item_file" --json
-done
-```
-
-This preserves the intended numeric ID references for queues whose dependencies point backward in the original file order.
-If the queue still fails in original-order sequential import, stop and report the remaining dependency issue instead of inventing a reordering scheme that could corrupt dependency references.
-
-### Step 3 — Verify
-
-```bash
-atoshell list --json    # confirm all tickets exist with correct fields
-atoshell show board     # visual overview of the board
-```
-
----
+On interruption, an invalid result or a partial import, stop. Compare `atoshell list --json`
+with the attempt request, including created IDs, titles and dependencies. Preserve the attempt
+and result. Do not import again manually: a failed command can still have written tickets.
+`lumberhack check` diagnoses ambiguous effects. Record reconciliation only with independent
+evidence of a complete match or of no writes; a partial match is neither.
 
 ## Field mapping
 
@@ -131,16 +84,6 @@ atoshell show board     # visual overview of the board
 | `priority`        | `priority`     | P0/P1/P2/P3, from lumber-hack constants          |
 | `disciplines`     | `disciplines`  | Array: ["Backend"], not single string            |
 | `dependencies`    | `dependencies` | Array of numeric IDs: [1, 2]                     |
-
----
-
-## Error handling
-
-- If `atoshell` not found in PATH: stop and report
-- If staged JSON is invalid: re-copy the source file directly instead of using `echo`
-- If batch import fails with `DEP_NOT_FOUND`: retry sequentially in the original file order, still using `atoshell add --import` on per-ticket JSON files
-- If `--import` validation fails for other reasons: fix reported issues and retry
-- If `.atoshell/` directory is missing: stop, report fix (`atoshell init`); do not initialize it implicitly
 
 ---
 

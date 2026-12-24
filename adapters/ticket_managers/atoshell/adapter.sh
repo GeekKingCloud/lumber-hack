@@ -36,11 +36,13 @@ _capabilities() {
 _fail() {
   local status="$1" error="$2" output_path="${3:-}"
   local payload=""
+  local imported_count="${4:-0}"
 
   payload="$(jq -n \
     --arg status "$status" \
     --arg error "$error" \
-    '{ok:false,status:$status,imported_count:0,created_count:0,items:[],error:$error}')"
+    --argjson imported_count "$imported_count" \
+    '{ok:false,status:$status,imported_count:$imported_count,created_count:0,items:[],error:$error}')"
   _emit "$payload" "$output_path"
   exit 1
 }
@@ -64,15 +66,25 @@ _atoshell_import_file() {
   ( cd "$project_root" && atoshell add --import "$import_file" --json )
 }
 
-_atoshell_import_sequential() {
-  local project_root="$1" import_file="$2" work_dir="$3"
-  local count="" index="" item_file=""
+_confirmed_count() {
+  jq -se --argjson expected "$1" '
+    length == 1 and .[0].status == "success" and .[0].tickets_created == $expected
+  ' >/dev/null 2>&1
+}
 
-  count="$(jq 'length' "$import_file")"
-  for ((index = 0; index < count; index++)); do
-    item_file="${work_dir}/atoshell-ticket-${index}.json"
-    jq ".[${index}] | [.]" "$import_file" > "$item_file"
-    _atoshell_import_file "$project_root" "$item_file" >/dev/null
+_board_is_empty() {
+  # A batch can fail after creating tickets. Replay only on a known empty board;
+  # existing auto-assigned IDs could also redirect the new dependencies.
+  (cd "$project_root" && atoshell list --json) | jq -se 'length == 1 and .[0] == []' >/dev/null
+}
+
+_atoshell_import_sequential() {
+  local index item_file="$work_dir/item.json" result
+  for ((index = 0; index < expected; index++)); do
+    jq -e ".[${index}] | [.]" "$tickets_file" > "$item_file" || return 1
+    result=$(_atoshell_import_file "$project_root" "$item_file") || return 1
+    _confirmed_count 1 <<< "$result" || return 1
+    imported_count=$((imported_count + 1))
   done
 }
 
@@ -88,44 +100,52 @@ _require_request "$request_file"
 operation="$(jq -r '.operation' "$request_file")"
 project_root="$(jq -r '.project_root' "$request_file")"
 run_id="$(jq -r '.run_id' "$request_file")"
-run_dir="$(jq -r '.run_dir' "$request_file")"
 output_path="$(jq -r '.output_path // ""' "$request_file")"
 
 command -v atoshell >/dev/null 2>&1 || _fail "missing_dependency" "atoshell command not found in PATH" "$output_path"
 [[ -d "$project_root" ]] || _fail "invalid_request" "project_root does not exist: $project_root" "$output_path"
 [[ -d "$project_root/.atoshell" ]] || _fail "not_initialized" "project is not initialized for atoshell; run atoshell init from the project root" "$output_path"
-mkdir -p "$run_dir"
+# Apply fingerprints the run before invoking us; only its result may change.
+work_dir=$(mktemp -d)
+trap 'rm -rf -- "$work_dir"' EXIT
 
 case "$operation" in
   import_tickets)
     jq -e '.tickets | type == "array"' "$request_file" >/dev/null || _fail "invalid_request" "import_tickets requires tickets array" "$output_path"
-    tickets_file="${run_dir}/atoshell-import-${run_id}.json"
+    tickets_file="${work_dir}/import.json"
     jq '.tickets' "$request_file" > "$tickets_file"
-    imported_count="$(jq 'length' "$tickets_file")"
-    if ! import_output="$(_atoshell_import_file "$project_root" "$tickets_file" 2>&1)"; then
-      if printf '%s' "$import_output" | grep -Eq 'DEP_NOT_FOUND|Argument list too long'; then
-        _atoshell_import_sequential "$project_root" "$tickets_file" "$run_dir" || _fail "failed" "atoshell sequential import failed after dependency fallback" "$output_path"
-      else
-        _fail "failed" "atoshell import failed: $import_output" "$output_path"
-      fi
+    expected=$(jq 'length' "$tickets_file")
+    imported_count=0
+    if import_output=$(_atoshell_import_file "$project_root" "$tickets_file" 2> "$work_dir/error"); then
+      _confirmed_count "$expected" <<< "$import_output" ||
+        _fail failed "Unconfirmed atoshell batch result; reconcile before retrying" "$output_path"
+      imported_count=$(jq '.tickets_created' <<< "$import_output")
+    elif grep -Eq 'DEP_NOT_FOUND|Argument list too long' "$work_dir/error" ||
+         grep -q 'DEP_NOT_FOUND' <<< "$import_output"; then
+      _board_is_empty || _fail failed "Cannot prove an empty board; reconcile before retrying" "$output_path"
+      _atoshell_import_sequential ||
+        _fail failed "Sequential import stopped; reconcile before retrying" "$output_path" "$imported_count"
+    else
+      _fail failed "atoshell import failed: $(cat "$work_dir/error") $import_output" "$output_path"
     fi
     payload="$(jq -n \
       --arg run_id "$run_id" \
-      --arg import_file "$tickets_file" \
+      --arg import_file "$request_file" \
       --argjson imported_count "$imported_count" \
       '{ok:true,status:"imported",imported_count:$imported_count,created_count:0,items:[{run_id:$run_id,source:$import_file}],error:null}')"
     _emit "$payload" "$output_path"
     ;;
   add_ticket)
     jq -e '.ticket | type == "object"' "$request_file" >/dev/null || _fail "invalid_request" "add_ticket requires ticket object" "$output_path"
-    tickets_file="${run_dir}/atoshell-add-${run_id}.json"
+    tickets_file="${work_dir}/add.json"
     jq '[.ticket]' "$request_file" > "$tickets_file"
     if ! import_output="$(_atoshell_import_file "$project_root" "$tickets_file" 2>&1)"; then
       _fail "failed" "atoshell add_ticket failed: $import_output" "$output_path"
     fi
+    _confirmed_count 1 <<< "$import_output" || _fail failed "Unconfirmed atoshell add result" "$output_path"
     payload="$(jq -n \
       --arg run_id "$run_id" \
-      --arg import_file "$tickets_file" \
+      --arg import_file "$request_file" \
       '{ok:true,status:"created",imported_count:0,created_count:1,items:[{run_id:$run_id,source:$import_file}],error:null}')"
     _emit "$payload" "$output_path"
     ;;
