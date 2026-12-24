@@ -687,3 +687,56 @@ teardown() {
   [[ "$output" == *"1: implementation_complete"* ]]
   [[ "$output" != *"99: fully_complete"* ]]
 }
+
+@test "renumber maps each gate to its original prerequisite, never to a newly occupied ID" {
+  run _tickets_renumber_dependency_safe_order '[
+    {"id":1,"dependencies":[2]}, {"id":2,"dependencies":[]},
+    {"id":8,"dependencies":[1,2],"description":"## Notes\r\n- 1: fully_complete\r\n## Dependency Gates\r\n- 1: implementation_complete\r\n  - 2: fully_complete\r\n- 3: fully_complete"}]'
+  [ "$status" -eq 0 ]
+  jq -e '.[2].dependencies == [2,1] and (.[2].description | startswith("## Notes\r\n- 1: fully_complete"))' <<< "$output"
+  gates=$(_ticket_dependency_gates_json "$(jq '.[2]' <<< "$output")")
+  jq -e '.gates == {"2":"implementation_complete","1":"fully_complete"}' <<< "$gates"
+}
+
+@test "invalid dependency gate shows the literal syntax instead of running it" {
+  run _ticket_dependency_gate_issues '{"description":"## Dependency Gates\n- 4: invalid"}'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'Dependency Gates requires bullets in the form `- <ticket id>: implementation_complete|fully_complete`.' ]
+}
+
+@test "queue validation rejects missing dependency IDs" {
+  run _tickets_dependencies_are_valid '[{"id":1},{"id":2,"dependencies":[1,99]}]'
+  [ "$status" -ne 0 ]
+  _tickets_dependencies_are_valid '[{"id":1},{"id":2,"dependencies":[1]}]'
+}
+
+@test "check attributes the absent dependency to the right ticket" {
+  printf '%s\n' '[{"id":1},{"id":2,"dependencies":[1,99]}]' > "$BATS_TEST_TMPDIR/queue"
+  run _check_report_ticket_dependency_issues "$BATS_TEST_TMPDIR/queue" '[]'
+  [ "$status" -eq 0 ]
+  jq -e 'length == 1 and .[0].reason == "missing_ticket_dependency" and (.[0].what_happened | endswith("dependencies: 99"))' <<< "$output"
+}
+
+@test "realign distinguishes dependencies on different owners" {
+  queue='[{"id":3,"dependencies":[1]},{"id":4,"dependencies":[2]}]'
+  [ "$(_realign_ids_missing_dependency_on_any "$queue" '[3,4]' '[2]')" = '[3]' ]
+  [ "$(_realign_ids_with_dependency_on_any "$queue" '[2]')" = '[4]' ]
+}
+
+@test "proof rules distinguish ordinary words from explicit platform evidence" {
+  [ -z "$(_ticket_inferred_target_runtime 'Common utility')" ]
+  [ "$(_ticket_inferred_target_runtime 'Linux command line')" = linux ]
+  run _ticket_requires_verification_contract '{"title":"Serialize JSON","description":"Build a command line parser"}'
+  [ "$status" -ne 0 ]
+  _ticket_requires_verification_contract '{"title":"Connect the serial port over USB"}'
+  [ "$(_ticket_inferred_target_runtime 'Windows COM integration')" = windows ]
+}
+
+@test "large descriptions retain proof obligations under pipefail" {
+  set -o pipefail
+  local ticket
+  ticket=$(jq -nc '{title:"Windows USB driver",description:("context\n" * 30000)}')
+  _ticket_requires_verification_contract "$ticket"
+  _ticket_promises_live_platform_behavior "$ticket"
+  [ "$(_ticket_inferred_target_runtime "$(jq -r '.title,.description' <<< "$ticket")")" = windows ]
+}

@@ -288,7 +288,6 @@ while (( attempt <= max_attempts )); do
 
   printf '%s\n' "$normalized_tickets_json" > "$tickets_file"
   _realign_apply_size_only_repairs "$tickets_file" "$approval_findings_json"
-  _tickets_prune_invalid_dependency_gates "$(cat "$tickets_file")" > "${tickets_file}.tmp" && mv "${tickets_file}.tmp" "$tickets_file"
 
   contract_issues=$(_tickets_queue_contract_issues "$(cat "$tickets_file")")
   if [[ -n "$contract_issues" ]]; then

@@ -688,18 +688,18 @@ _ticket_description_bullets() {
 _ticket_inferred_target_runtime() {
   local text="$1"
 
-  if printf '%s\n' "$text" | grep -Eqi '(windows|win32|powershell|registry|run key|com|virtual desktop|desktop switch|notification area|system tray|tray icon)'; then
+  if grep -Eqiw '(windows|win32|powershell|registry|run key|virtual desktops?|desktop switch(es|ing)?|notification area|system tray|tray icon)' <<< "$text"; then
     printf 'windows'
-  elif printf '%s\n' "$text" | grep -Eqi '(macos|launchd|cocoa|applescript|menubar|menu bar)'; then
+  elif grep -Eqiw '(macos|launchd|cocoa|applescript|menubar|menu bar)' <<< "$text"; then
     printf 'macos'
-  elif printf '%s\n' "$text" | grep -Eqi '(browser|chrome|chromium|firefox|safari extension|webextension|extension api)'; then
+  elif grep -Eqiw '(browser|chrome|chromium|firefox|safari extension|webextension|extension api)' <<< "$text"; then
     printf 'browser'
-  elif printf '%s\n' "$text" | grep -Eqi '(device|hardware|usb|serial|bluetooth|driver|firmware|embedded)'; then
+  elif grep -Eqiw '(device|hardware|usb|serial|bluetooth|driver|firmware|embedded)' <<< "$text"; then
     printf 'device'
-  elif printf '%s\n' "$text" | grep -Eqi '(linux|dbus|d-bus|wayland|x11|udev|systemd)'; then
+  elif grep -Eqiw '(linux|dbus|d-bus|wayland|x11|udev|systemd)' <<< "$text"; then
     printf 'linux'
   else
-    printf 'linux'
+    return 0
   fi
 }
 
@@ -708,7 +708,7 @@ _ticket_promises_live_platform_behavior() {
   local combined_text=""
 
   combined_text=$(printf '%s' "$ticket_json" | jq -r '(.title // "") + "\n" + (.description // "")')
-  printf '%s\n' "$combined_text" | grep -Eqi '(virtual desktop|desktop switch|desktop notification|per-monitor|monitor lock|monitor pin|displaychange|win32|registry|run key|autostart|system tray|tray icon|notification area|shell hook|browser extension|device driver|hardware integration|usb|serial|bluetooth)'
+  grep -Eqiw '(virtual desktops?|desktop switch(es|ing)?|desktop notification|per-monitor|monitor lock|monitor pin|displaychange|win32|registry|run key|autostart|system tray|tray icon|notification area|shell hook|browser extension|device driver|hardware integration|usb|serial|bluetooth)' <<< "$combined_text"
 }
 
 _ticket_requires_verification_contract() {
@@ -716,7 +716,7 @@ _ticket_requires_verification_contract() {
   local combined_text=""
 
   combined_text=$(printf '%s' "$ticket_json" | jq -r '(.title // "") + "\n" + (.description // "")')
-  printf '%s\n' "$combined_text" | grep -Eqi '(virtual desktop|desktop switch|per-monitor|monitor lock|monitor pin|displaychange|win32|registry|run key|autostart|system tray|tray icon|notification area|shell hook|browser extension|device driver|hardware integration|usb|serial|bluetooth|live [A-Za-z0-9_-]+ runtime|target runtime)'
+  grep -Eqiw '(virtual desktops?|desktop switch(es|ing)?|per-monitor|monitor lock|monitor pin|displaychange|win32|registry|run key|autostart|system tray|tray icon|notification area|shell hook|browser extension|device driver|hardware integration|usb|serial|bluetooth|live [A-Za-z0-9_-]+ runtime|target runtime)' <<< "$combined_text"
 }
 
 _ticket_inferred_required_proof_json() {
@@ -783,7 +783,9 @@ _ticket_verification_contract_json() {
     inferred='true'
     completion_mode='target_runtime_required'
     target_runtime=$(_ticket_inferred_target_runtime "$(printf '%s' "$ticket_json" | jq -r '(.title // "") + "\n" + (.description // "")')")
-    required_proof_json=$(_ticket_inferred_required_proof_json "$ticket_json")
+    if [[ -n "$target_runtime" ]]; then
+      required_proof_json=$(_ticket_inferred_required_proof_json "$ticket_json")
+    fi
     disallowed_substitutions_json=$(_ticket_default_disallowed_substitutions_json)
   fi
 
@@ -975,7 +977,7 @@ _ticket_dependency_gate_issues() {
   dependencies_json=$(printf '%s' "$ticket_json" | jq -c '.dependencies // [] | map(tostring)')
 
   if [[ "$(printf '%s\n' "$invalid_lines_json" | jq 'length')" -gt 0 ]]; then
-    issues+=("Dependency Gates requires bullets in the form `- <ticket id>: implementation_complete|fully_complete`.")
+    issues+=('Dependency Gates requires bullets in the form `- <ticket id>: implementation_complete|fully_complete`.')
   fi
 
   if [[ "$(printf '%s\n' "$duplicate_ids_json" | jq 'length')" -gt 0 ]]; then
@@ -998,61 +1000,32 @@ _ticket_dependency_gate_issues() {
   printf '%s\n' "${issues[@]}"
 }
 
-_ticket_prune_invalid_dependency_gate_lines() {
-  local description="$1"
-  local dependencies_json="$2"
-  local valid_ids=""
-
-  valid_ids=$(printf '%s\n' "$dependencies_json" | jq -r 'map(tostring) | join(" ")')
-  awk -v valid_ids="$valid_ids" '
-    BEGIN {
-      split(valid_ids, ids, " ")
-      for (idx in ids) {
-        if (ids[idx] != "") {
-          valid[ids[idx]] = 1
-        }
-      }
-    }
-    /^## / {
-      in_dependency_gates = ($0 == "## Dependency Gates")
-      print
-      next
-    }
-    in_dependency_gates && /^- / {
-      line = $0
-      sub(/^- */, "", line)
-      split(line, parts, ":")
-      dep_id = parts[1]
-      gsub(/^[[:space:]]+|[[:space:]]+$/, "", dep_id)
-      if (dep_id in valid) {
-        print
-      }
-      next
-    }
-    { print }
-  ' <<< "$description"
-}
-
 _tickets_prune_invalid_dependency_gates() {
-  local tickets_json="$1"
-  local patched_json_file=""
-  local ticket_json=""
-  local dependencies_json=""
-  local description=""
-  local pruned_description=""
+  local tickets_json="$1" renumber="${2:-false}"
 
-  patched_json_file=$(mktemp)
-  while IFS= read -r ticket_json; do
-    [[ -n "$ticket_json" ]] || continue
-    dependencies_json=$(printf '%s\n' "$ticket_json" | jq -c '.dependencies // []')
-    description=$(printf '%s\n' "$ticket_json" | jq -r '.description // ""')
-    pruned_description=$(_ticket_prune_invalid_dependency_gate_lines "$description" "$dependencies_json")
-    ticket_json=$(printf '%s\n' "$ticket_json" | jq --arg description "$pruned_description" '.description = $description')
-    printf '%s\n' "$ticket_json" >> "$patched_json_file"
-  done < <(printf '%s\n' "$tickets_json" | jq -c '.[]')
-
-  jq -s '.' "$patched_json_file"
-  rm -f "$patched_json_file"
+  # Resolve gates against the old dependencies before reusing any numeric IDs.
+  jq --argjson renumber "$renumber" '
+    def gates($allowed; $ids):
+      reduce split("\n")[] as $line ({inside:false, lines:[]};
+        if ($line | startswith("## ")) then
+          .inside = (($line | rtrimstr("\r")) == "## Dependency Gates") | .lines += [$line]
+        elif .inside and ($line | test("^\\s*-\\s+")) then
+          ($line | capture("^\\s*-\\s+(?<id>[0-9]+)\\s*:") // {}) as $gate
+          | if $gate.id == null then .lines += [$line]
+            elif ($allowed | index($gate.id)) == null then .
+            elif $renumber then .lines += [($line | sub("[0-9]+"; ($ids[$gate.id] | tostring)))]
+            else .lines += [$line] end
+        else .lines += [$line] end
+      ) | .lines | join("\n");
+    (to_entries | map({key:(.value.id | tostring), value:(.key + 1)}) | from_entries) as $ids
+    | map(
+        (.dependencies | map(tostring)) as $allowed
+        | if (.description | type) == "string" then .description |= gates($allowed; $ids) else . end
+        | if $renumber then
+            .id = $ids[.id | tostring] | .dependencies |= map($ids[tostring])
+          else . end
+      )
+  ' <<< "$tickets_json"
 }
 
 _ticket_verification_contract_issues() {
@@ -1237,17 +1210,7 @@ _tickets_renumber_dependency_safe_order() {
     return 1
   fi
 
-  printf '%s' "$ordered" | jq '
-    to_entries as $entries
-    | ($entries | map({key: (.value.id | tostring), value: (.key + 1)}) | from_entries) as $id_map
-    | [
-        $entries[] |
-        .value
-        | .id as $old_id
-        | .id = $id_map[($old_id | tostring)]
-        | .dependencies = ((.dependencies // []) | map($id_map[(tostring)]))
-      ]
-  '
+  _tickets_prune_invalid_dependency_gates "$ordered" true
 }
 
 _tickets_validate_json() {
@@ -1635,12 +1598,17 @@ _tickets_ids_are_sequential() {
   [[ "$actual_ids" == "$expected_ids" ]]
 }
 
-_tickets_dependencies_are_valid() {
-  local tickets_json="$1"
-  printf '%s' "$tickets_json" | jq -e '
+_tickets_missing_dependencies() {
+  jq -c '
     [.[].id] as $ids
-    | all(.[]; all(.dependencies[]?; ($ids | index(.)) != null))
-  ' > /dev/null 2>&1
+    | map([.dependencies[]? as $dep | select(($ids | index($dep)) == null) | $dep] as $missing
+        | select(($missing | length) > 0)
+        | {id, missing_dependencies:$missing})
+  '
+}
+
+_tickets_dependencies_are_valid() {
+  [[ "$(_tickets_missing_dependencies <<< "$1")" == '[]' ]]
 }
 
 _tickets_queue_contract_issues() {

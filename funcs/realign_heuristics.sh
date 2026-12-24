@@ -165,6 +165,31 @@ _realign_dependency_amendments_json() {
   return "$status"
 }
 
+_realign_owned_scope() {
+  jq -c '
+    def owned_scope_text($text):
+      [
+        ($text | ascii_downcase)
+        | splits("[\\n.;,]+|\\b(and|but|however|while|although|whereas)\\b")
+        | gsub("^\\s+|\\s+$"; "")
+        | select(length > 0)
+        | select(
+            test("\\b(do not|does not|must not|should not|cannot|can.?t|never|not responsible for|without|avoid(s|ed|ing)?|exclude(s|d|ing)?|out of scope|outside (this|the) ticket|free of)\\b|^no\\b|\\b(has|have|with|requires?|[a-z]+s?) no\\b")
+            | not
+          )
+      ]
+      | join("\\n");
+    def ticket_context_text:
+      (
+        (
+          try ((.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
+          catch ""
+        ) // ""
+      );
+    . + {scope: (((.title // "") + "\n" + ticket_context_text) | owned_scope_text(.))}
+  '
+}
+
 _realign_ids_for_ticket_filter() {
   local tickets_json="$1"
   local filter_name="$2"
@@ -205,30 +230,8 @@ _realign_ids_for_ticket_filter() {
         fi
         ;;
       final_proof_or_packaging)
-        if [[ "$(printf '%s' "$ticket_json" | jq -r '
-          def owned_scope_text($text):
-            [
-              ($text | ascii_downcase)
-              | splits("[\\n.;,]+|\\b(and|but|however|while|although|whereas)\\b")
-              | gsub("^\\s+|\\s+$"; "")
-              | select(length > 0)
-              | select(
-                  test("\\b(do not|does not|must not|should not|cannot|can.?t|never|not responsible for|without|avoid(s|ed|ing)?|exclude(s|d|ing)?|out of scope|outside (this|the) ticket|free of)\\b|^no\\b|\\b(has|have|with|requires?|[a-z]+s?) no\\b")
-                  | not
-                )
-            ]
-            | join("\\n");
-          def ticket_context_text:
-            (
-              (
-                try ((.description // "") | capture("(?s)## Ticket Context\\n(?<body>.*?)(\\n## |$)").body)
-                catch ""
-              ) // ""
-            );
-          (if ((.title // null) | type) == "string" then .title else "" end)
-          + "\n"
-          + ticket_context_text
-          | owned_scope_text(.)
+        if [[ "$(printf '%s' "$ticket_json" | _realign_owned_scope | jq -r '
+          .scope
           | test("(\\b(package|packaging|installer|installable|msi|rollout)\\b|zip bundle|\\b(release|publish|ship)\\b[^\\n.]{0,40}\\b(artifact|bundle|build|candidate|package|deployment)\\b|acceptance proof|final acceptance|confirm the repaired behavior|validate the repaired branch|prove the repaired behavior)"; "i")
         ')" == 'true' ]]; then
           ids=$(jq -nc --argjson current "$ids" --argjson id "$ticket_id" '$current + [$id]')
@@ -258,7 +261,7 @@ _realign_ids_missing_dependency_on_any() {
       .[] as $ticket
       | select(($ids | index($ticket.id)) != null)
       | select(($deps | length) > 0)
-      | select(([$ticket.dependencies[]? | select($deps | index(.) != null)] | length) == 0)
+      | select(([$ticket.dependencies[]? as $dep | select($deps | index($dep) != null) | $dep] | length) == 0)
       | $ticket.id
     ]
   '
@@ -272,7 +275,7 @@ _realign_ids_with_dependency_on_any() {
     --argjson deps "$dependency_ids_json" '
     [
       .[]
-      | select(([.dependencies[]? | select($deps | index(.) != null)] | length) > 0)
+      | select(([.dependencies[]? as $dep | select($deps | index($dep) != null) | $dep] | length) > 0)
       | .id
     ]
   '
@@ -720,27 +723,16 @@ _realign_heuristic_recommendations() {
   local ui_runtime_ids='[]'
   local missing_backing_dep_ids='[]'
 
-  ui_runtime_ids=$(printf '%s' "$tickets_json" | jq -c --arg ui "$ui_surface_pattern" --arg runtime "$ui_runtime_pattern" '
-    [
-      .[] |
-      select(
-        ((.disciplines // []) | index("Frontend") != null)
-        and (((.title // "") + "\n" + (.description // "")) | test($ui; "i"))
-        and (((.title // "") + "\n" + (.description // "")) | test($runtime; "i"))
-      ) |
-      .id
-    ]
-  ')
-  backing_runtime_ids=$(printf '%s' "$tickets_json" | jq -c --arg runtime "$ui_runtime_pattern" '
-    [
-      .[] |
-      select(
-        ((.disciplines // []) | index("Frontend") == null)
-        and (((.title // "") + "\n" + (.description // "")) | test($runtime; "i"))
-      ) |
-      .id
-    ]
-  ')
+  local runtime_scopes
+  runtime_scopes=$(jq -c '.[]' <<< "$tickets_json" | _realign_owned_scope)
+  ui_runtime_ids=$(jq -sc --arg ui "$ui_surface_pattern" --arg runtime "$ui_runtime_pattern" '
+    [.[] | select((.disciplines // [] | index("Frontend") != null)
+      and (.scope | test($ui; "i")) and (.scope | test($runtime; "i"))) | .id]
+  ' <<< "$runtime_scopes")
+  backing_runtime_ids=$(jq -sc --arg runtime "$ui_runtime_pattern" '
+    [.[] | select((.disciplines // [] | index("Frontend") == null)
+      and (.scope | test($runtime; "i"))) | .id]
+  ' <<< "$runtime_scopes")
   if [[ "$(printf '%s' "$ui_runtime_ids" | jq 'length')" -gt 0 ]]; then
     if [[ "$(printf '%s' "$backing_runtime_ids" | jq 'length')" -eq 0 ]]; then
       missing_json=$(_realign_append_missing_ticket \
