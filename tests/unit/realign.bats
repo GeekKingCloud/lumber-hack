@@ -486,6 +486,13 @@ EOF
   [[ "$output" == "" ]]
 }
 
+@test "realign accepts a fenced JSON reply with a preface" {
+  run env REALIGN_PATCH=1 REALIGN_FENCED_REPLY=1 PATH="$TEST_PROJECT_DIR:$MOCK_BIN_DIR:$PATH" bash "$LUMBERHACK_DIR/realign.sh" --run 001 --json
+  [ "$status" -eq 0 ]
+  [[ $(json_output | jq -r '.status') == "realign_complete" ]]
+  jq -e '.realign.status == "completed"' .lumber-hack/runs/001/meta.json > /dev/null
+}
+
 @test "realign requests read-only JSON and leaves a prior approval intact on malformed responses" {
   local dir=.lumber-hack/runs/001
   cp "$dir/unapproved_tickets.json" "$dir/tickets.json"

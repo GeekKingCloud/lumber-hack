@@ -211,7 +211,7 @@ write_adapter_request() {
   echo '[]' > "$TEST_PROJECT_DIR/.lumber-hack/runs/001/empty.json"
   run bash -c "cd $TEST_PROJECT_DIR && ./atoshell init && ./atoshell add --import .lumber-hack/runs/001/empty.json --json"
   [ "$status" -eq 0 ]
-  echo "$output" | grep -q '"tickets_created": 0'
+  echo "$output" | jq -e '. == []' >/dev/null
 }
 
 # ── Error Handling Tests ──────────────────────────────────────────────────────
@@ -304,7 +304,7 @@ EOF
   cat > atoshell <<'EOF'
 #!/usr/bin/env bash
 printf 'called\n' >> calls
-printf '{"status":"success","tickets_created":1}\n'
+printf '[{"id":1,"title":"Set up Node.js"}]\n'
 EOF
   run bash "$RUNNER" "$request_file"
   [ "$status" -ne 0 ]

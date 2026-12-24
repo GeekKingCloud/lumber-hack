@@ -66,9 +66,10 @@ _atoshell_import_file() {
   ( cd "$project_root" && atoshell add --import "$import_file" --json )
 }
 
+# `atoshell add --import FILE --json` prints the array of created tickets.
 _confirmed_count() {
   jq -se --argjson expected "$1" '
-    length == 1 and .[0].status == "success" and .[0].tickets_created == $expected
+    length == 1 and (.[0] | type == "array" and length == $expected)
   ' >/dev/null 2>&1
 }
 
@@ -119,7 +120,7 @@ case "$operation" in
     if import_output=$(_atoshell_import_file "$project_root" "$tickets_file" 2> "$work_dir/error"); then
       _confirmed_count "$expected" <<< "$import_output" ||
         _fail failed "Unconfirmed atoshell batch result; reconcile before retrying" "$output_path"
-      imported_count=$(jq '.tickets_created' <<< "$import_output")
+      imported_count=$(jq 'length' <<< "$import_output")
     elif grep -Eq 'DEP_NOT_FOUND|Argument list too long' "$work_dir/error" ||
          grep -q 'DEP_NOT_FOUND' <<< "$import_output"; then
       _board_is_empty || _fail failed "Cannot prove an empty board; reconcile before retrying" "$output_path"

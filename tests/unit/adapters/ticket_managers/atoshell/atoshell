@@ -104,8 +104,8 @@ case "$CMD" in
     fi
     
     if [[ "$JSON" == "1" ]]; then
-      count=$(jq 'length' "$IMPORT_FILE" | tr -d '\r')
-      printf '{"status": "success", "tickets_created": %d}\n' "$count"
+      # Like the real CLI: the created tickets as an array.
+      jq -c '[.[] | . + {status: "Backlog"}]' "$IMPORT_FILE"
     else
       echo "Tickets imported successfully"
     fi

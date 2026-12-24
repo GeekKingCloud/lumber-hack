@@ -213,6 +213,7 @@ while (( attempt <= max_attempts )); do
     continue
   fi
 
+  response=$(_extract_json "$response" 2>/dev/null) || response=''
   if ! jq -se '
     length == 1 and (.[0] | type == "object"
       and (.report | type == "string" and test("\\S"))

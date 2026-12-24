@@ -552,7 +552,12 @@ if [[ "$prompt" == *"Task kind: realign"* ]]; then
     if [[ -f "$candidate" ]]; then
       jq -n --slurpfile queue "$candidate" --rawfile report "$output_file" \
         '{tickets:$queue[0],report:$report}' > "${output_file}.json"
-      mv "${output_file}.json" "$output_file"
+      if [[ "${REALIGN_FENCED_REPLY:-0}" == "1" ]]; then
+        { printf 'Here is the corrected queue.\n\n```json\n'; cat "${output_file}.json"; printf '```\n'; } > "$output_file"
+        rm -f "${output_file}.json"
+      else
+        mv "${output_file}.json" "$output_file"
+      fi
       rm -f "$candidate"
     fi
     exit 0

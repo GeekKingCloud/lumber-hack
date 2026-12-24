@@ -62,7 +62,7 @@ The ticket payload uses canonical lumber-hack ticket objects:
 ## Import and recovery
 
 `adapter.sh` stages the request outside the run, then uses `atoshell add --import <path> --json`.
-Success requires `status: success` and the exact numeric `tickets_created`. Some versions validate
+Success requires a JSON array of created tickets whose length matches the request. Some versions validate
 dependencies against existing tickets only. After `DEP_NOT_FOUND` or an argument-length failure,
 the adapter retries in the given order only if `atoshell list --json` confirms an empty board.
 Reordering would change auto-assigned IDs and redirect dependencies.
