@@ -208,7 +208,7 @@ jobs:
 
           npm pack --dry-run --json --pack-destination "$package_dir" > "$package_dir/dry-run.json"
           jq -e '
-            .[0].files
+            (if type == "array" then .[0] else .["lumber-hak"] end).files
             | map(.path) as $paths
             | ($paths | index("package.json"))
             and ($paths | index("lumber-hack.sh"))
@@ -305,7 +305,8 @@ jobs:
           $dryRunJson = npm pack $env:GITHUB_WORKSPACE --dry-run --json --pack-destination $packageDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $dryRun = $dryRunJson | ConvertFrom-Json
-          $paths = @($dryRun[0].files | ForEach-Object { $_.path })
+          $package = if ($dryRun.'lumber-hak') { $dryRun.'lumber-hak' } else { $dryRun[0] }
+          $paths = @($package.files | ForEach-Object { $_.path })
           foreach ($requiredPath in @('package.json', 'lumber-hack.sh', 'resume.sh', 'retry.sh', 'clean.sh', 'bin/lumberhack.js', 'bin/lumberhack', 'bin/lumber', 'bin/lh', 'bin/lumber-hack', 'funcs/helpers.sh', 'funcs/run_cleanup.sh', 'funcs/run_retry.sh', 'prompts/commands/ASSESS.md', 'adapters/coding_agents/codex/adapter.sh', '.lumber-hack.example/config.env')) {
             if ($paths -notcontains $requiredPath) {
               throw "Package dry-run did not include $requiredPath."
